@@ -11,15 +11,19 @@ def get_context(context):
 	context.no_cache = 1
 	context.show_sidebar = False
 
+	context.enabled_mode_of_payments = []
+	reference_document = None
+
 	if frappe.form_dict.link:
 		reference_document = frappe.get_doc("Payment Request", dict(payment_key=frappe.form_dict.link))
-		context.payment_gateways = get_payment_gateways(reference_document)
 	elif all(k in frappe.form_dict for k in ("reference_doctype","reference_name")):
 		reference_document = frappe.get_doc(frappe.form_dict.reference_doctype, frappe.form_dict.reference_name)
-		context.payment_gateways = get_payment_gateways(reference_document)
 
-	if not reference_document or not context.payment_gateways:
+	if not reference_document or reference_document.docstatus != 1:
 		return
+
+	if reference_document:
+		context.enabled_mode_of_payments = get_modes_of_payment()
 
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
@@ -31,36 +35,22 @@ def get_context(context):
 		reference_document.get("grand_total") or reference_document.get("amount"), currency=reference_document.get("currency")
 	)
 
-
-def get_payment_gateways(reference_document):
-	payment_gateways = []
-	for gateway in reference_document.get("payment_gateways"):
-		result = check_and_add_gateway(gateway.payment_gateway, currency=reference_document.get("currency"))
-		if result:
-			payment_gateways.append(result)
-
-	if not payment_gateways and reference_document.get("payment_gateway"):
-		result = check_and_add_gateway(reference_document.get("payment_gateway"), currency=reference_document.get("currency"))
-		if result:
-			payment_gateways.append(result)
-
-	return payment_gateways
-
-
-def check_and_add_gateway(gateway, currency):
-	if frappe.db.exists(
-		"Payment Gateway Account", dict(payment_gateway=gateway, currency=currency)
-	):
-		return frappe.db.get_value("Payment Gateway", gateway, ["name", "title", "icon"], as_dict=True)
+def get_modes_of_payment():
+	return frappe.get_all("Mode of Payment", filters={"enabled": 1}, fields=["name", "icon"]) # TODO: better mode of payment determination (Customer / Customer Group / Selling Settings)
 
 
 @frappe.whitelist(allow_guest=True)
-def get_payment_url(reference_doctype, reference_name, gateway):
+def get_payment_url(reference_doctype, reference_name, mode_of_payment):
 	reference_document = frappe.get_doc(reference_doctype, reference_name)
-	if frappe.get_meta(reference_doctype).has_field("payment_gateway"):
-		reference_document.db_set("payment_gateway", gateway)
+	payment_gateway = frappe.get_cached_value("Mode of Payment", mode_of_payment, "payment_gateway")
+
+	if payment_gateway and frappe.get_meta(reference_doctype).has_field("payment_gateway"):
+		reference_document.db_set("payment_gateway", payment_gateway)
+
+	if not payment_gateway:
+		return get_url("/payment-success") # TODO: Get a page or some content from the mode of payment
 
 	if hasattr(reference_document, "get_payment_url"):
-		return reference_document.get_payment_url(gateway)
+		return reference_document.get_payment_url(payment_gateway)
 	else:
 		return get_url("/payment-failed")
