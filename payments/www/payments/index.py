@@ -44,8 +44,14 @@ def get_payment_url(reference_doctype, reference_name, mode_of_payment):
 	reference_document = frappe.get_doc(reference_doctype, reference_name)
 	payment_gateway = frappe.get_cached_value("Mode of Payment", mode_of_payment, "payment_gateway")
 
-	if payment_gateway and frappe.get_meta(reference_doctype).has_field("payment_gateway"):
+	if frappe.get_meta(reference_doctype).has_field("mode_of_payment"):
+		reference_document.db_set("mode_of_payment", mode_of_payment)
+
+	if frappe.get_meta(reference_doctype).has_field("payment_gateway"):
 		reference_document.db_set("payment_gateway", payment_gateway)
+
+	if frappe.get_meta(reference_doctype).has_field("payment_gateway_account"):
+		reference_document.db_set("payment_gateway_account", None)
 
 	if not payment_gateway:
 		return get_url("/payment-success") # TODO: Get a page or some content from the mode of payment
