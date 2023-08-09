@@ -23,6 +23,7 @@ def get_context(context):
 		return
 
 	if reference_document:
+		# TODO: Mode of payment depends on Dokos, we should provide a fallback or move Mode of Payment to this App
 		context.enabled_mode_of_payments = get_modes_of_payment()
 
 	if hasattr(reference_document, "get_payment_status"):
@@ -36,7 +37,9 @@ def get_context(context):
 	)
 
 def get_modes_of_payment():
-	return frappe.get_all("Mode of Payment", filters={"enabled": 1}, fields=["name", "icon"]) # TODO: better mode of payment determination (Customer / Customer Group / Selling Settings)
+	e_commerce_settings = frappe.get_cached_doc("E Commerce Settings")
+	enabled_modes_of_payment = [mop.mode_of_payment for mop in e_commerce_settings.authorized_modes_of_payment]
+	return frappe.get_all("Mode of Payment", filters={"enabled": 1, "name": ("in", enabled_modes_of_payment)}, fields=["name", "icon"])
 
 
 @frappe.whitelist(allow_guest=True)
@@ -54,7 +57,15 @@ def get_payment_url(reference_doctype, reference_name, mode_of_payment):
 		reference_document.db_set("payment_gateway_account", None)
 
 	if not payment_gateway:
-		return get_url("/payment-success") # TODO: Get a page or some content from the mode of payment
+		return frappe.redirect_to_message(
+			_("Payment Instructions"),
+			frappe.get_cached_value("Mode of Payment", mode_of_payment, "portal_description"),
+			context=dict(
+				primary_action="/me",
+				primary_label=_("My Account"),
+				fullpage=True,
+			)
+		)
 
 	if hasattr(reference_document, "get_payment_url"):
 		return reference_document.get_payment_url(payment_gateway)
