@@ -6,6 +6,15 @@ import frappe
 from frappe import _
 from frappe.utils import fmt_money, get_url
 
+ICON_MAP = {
+	"Bank Draft": "fas fa-file-invoice",
+	"Cash": "fas fa-money-bill-alt",
+	"Cheque": "fas fa-money-check-alt",
+	"Credit Card": "far fa-credit-card",
+	"Wire Transfer": "fas fa-university",
+	"Other": "fas fa-coins",
+}
+
 
 def get_context(context):
 	context.no_cache = 1
@@ -35,6 +44,7 @@ def get_context(context):
 	context.formattedAmount = fmt_money(
 		reference_document.get("grand_total") or reference_document.get("amount"), currency=reference_document.get("currency")
 	)
+	context.icon_map = ICON_MAP
 
 def get_modes_of_payment():
 	e_commerce_settings = frappe.get_cached_doc("E Commerce Settings")
