@@ -1,27 +1,33 @@
 frappe.ready(() => {
 	document.getElementById("payment-method-selection-page").addEventListener('click', (e) => {
-		const isButton = e.target.nodeName === 'BUTTON'; 
+		const button = e.target.closest(".payment-button");
+		if (!button || !button.getAttribute("data-mode-of-payment")) { return; }
 
-		if (!isButton || !e.target.getAttribute("data-payment-gateway")) {
-			return;
-		}
-		
-		e.target.disabled = true;
-		e.target.innerHTML = __("Redirecting...")
+		button.disabled = true;
+		frappe.freeze({{ _("Redirecting...") | json }})
+
+		const timeout = setTimeout(reenableButton, 10000); // Handle network timeout
+		window.addEventListener("pageshow", reenableButton, { once: true }); // Handle browser back button
 
 		frappe.call({
 			method: "payments.www.payments.index.get_payment_url",
 			args: {
-				reference_doctype: e.target.getAttribute("data-reference_doctype"),
-				reference_name: e.target.getAttribute("data-reference_name"),
-				gateway: e.target.getAttribute("data-payment-gateway")
+				reference_doctype: button.getAttribute("data-reference_doctype"),
+				reference_name: button.getAttribute("data-reference_name"),
+				mode_of_payment: button.getAttribute("data-mode-of-payment")
 			}
 		}).then(r => {
 			if (r.message) {
 				window.location.href = r.message;
 			} else {
-				frappe.msgprint(__("An error occured. <br>Please contact us."))
+				frappe.msgprint({{ _("An error occured. <br>Please contact us.") | json }})
 			}
-		})
+		});
+
+		function reenableButton() {
+			button.disabled = false;
+			frappe.unfreeze();
+			clearTimeout(timeout);
+		};
 	})
 })

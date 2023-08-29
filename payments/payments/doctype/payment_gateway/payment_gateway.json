@@ -10,11 +10,7 @@
   "disabled",
   "gateway_settings",
   "gateway_controller",
-  "column_break_4",
-  "portal_section",
-  "title",
-  "column_break_9",
-  "icon"
+  "column_break_4"
  ],
  "fields": [
   {
@@ -42,28 +38,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "Credit Card",
-   "fieldname": "icon",
-   "fieldtype": "Select",
-   "label": "Portal Icon",
-   "options": "Credit Card\nWire Transfer"
-  },
-  {
-   "fieldname": "title",
-   "fieldtype": "Data",
-   "label": "Portal Title",
-   "translatable": 1
-  },
-  {
-   "fieldname": "portal_section",
-   "fieldtype": "Section Break",
-   "label": "Portal"
-  },
-  {
-   "fieldname": "column_break_9",
-   "fieldtype": "Column Break"
-  },
-  {
    "default": "0",
    "fieldname": "disabled",
    "fieldtype": "Check",
@@ -72,7 +46,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2022-07-28 07:47:45.044457",
+ "modified": "2023-08-07 14:38:03.480154",
  "modified_by": "Administrator",
  "module": "Payments",
  "name": "Payment Gateway",
