@@ -89,7 +89,7 @@ unittests:
     - su -c "cd /home/dokotest/dokos-bench && sed -i 's/^redis_socketio:/# redis_socketio:/g' Procfile"
     - su -c "cd /home/dokotest/dokos-bench && cat Procfile"
     - su -c "cd /home/dokotest/dokos-bench && /home/dokotest/dokos-bench/env/bin/python -m pip install --quiet unittest-xml-reporting"
-    - su -c "cd /home/dokotest/dokos-bench && bench add-to-hosts" dokotest
+    - su -c "cd /home/dokotest/dokos-bench && bench --site test_site add-to-hosts" dokotest
     - su -c "cd /home/dokotest/dokos-bench && bench start &> bench_start.log &" dokotest
     - su -c "cd /home/dokotest/dokos-bench && bench --site test_site reinstall --yes --mariadb-root-password test_dodock" dokotest
     - su -c "cd /home/dokotest/dokos-bench && bench --site test_site install-app dokos" dokotest
