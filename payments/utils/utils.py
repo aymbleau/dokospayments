@@ -66,9 +66,7 @@ def get_payment_gateway_controller(payment_gateway):
 
 def get_gateway_controller(doctype, docname):
 	payment_gateway = frappe.db.get_value(doctype, docname, "payment_gateway")
-	gateway_controller = frappe.db.get_value(
-		"Payment Gateway", payment_gateway, "gateway_controller"
-	)
+	gateway_controller = frappe.db.get_value("Payment Gateway", payment_gateway, "gateway_controller")
 	return gateway_controller
 
 
@@ -104,49 +102,48 @@ def create_payment_gateway(gateway, settings=None, controller=None):
 		)
 		payment_gateway.insert(ignore_permissions=True)
 
+
 def after_migrate():
 	make_custom_fields()
+
 
 def make_custom_fields():
 	click.secho("* Updating Payment Custom Fields in Web Form")
 	create_custom_fields(get_custom_fields())
 	frappe.clear_cache(doctype="Web Form")
 
+
 def get_custom_fields():
 	return {
-		'Web Form': [
+		"Web Form": [
 			{
 				"fieldname": "payments_tab",
 				"fieldtype": "Tab Break",
 				"label": "Payments",
-				"insert_after": "custom_css"
+				"insert_after": "custom_css",
 			},
 			{
 				"default": "0",
 				"fieldname": "accept_payment",
 				"fieldtype": "Check",
 				"label": "Accept Payment",
-				"insert_after": "payments_tab"
+				"insert_after": "payments_tab",
 			},
 			# Payment options section
 			{
 				"depends_on": "accept_payment",
 				"fieldname": "payments_sb01",
 				"fieldtype": "Section Break",
-				"insert_after": "accept_payment"
+				"insert_after": "accept_payment",
 			},
 			{
 				"fieldname": "payment_gateway",
 				"fieldtype": "Link",
 				"label": "Payment Gateway",
 				"options": "Payment Gateway",
-				"insert_after": "payments_sb01"
+				"insert_after": "payments_sb01",
 			},
-			{
-				"fieldname": "payments_cb01",
-				"fieldtype": "Column Break",
-				"insert_after": "payment_gateway"
-			},
+			{"fieldname": "payments_cb01", "fieldtype": "Column Break", "insert_after": "payment_gateway"},
 			{
 				"default": "Immediate payment",
 				"fieldname": "payment_type",
@@ -161,14 +158,14 @@ def get_custom_fields():
 				"depends_on": "eval:doc.accept_payment && (typeof doc.payment_type !== 'string' || doc.payment_type.match(/immediate|initial/i))",
 				"fieldname": "payments_amount_section",
 				"fieldtype": "Section Break",
-				"insert_after": "payment_type"
+				"insert_after": "payment_type",
 			},
 			{
 				"default": "0",
 				"fieldname": "amount_based_on_field",
 				"fieldtype": "Check",
 				"label": "Amount Based On Field",
-				"insert_after": "payments_amount_section"
+				"insert_after": "payments_amount_section",
 			},
 			{
 				"depends_on": "eval:doc.amount_based_on_field",
@@ -186,17 +183,13 @@ def get_custom_fields():
 				"insert_after": "amount_field",
 				"translatable": "0",
 			},
-			{
-				"fieldname": "payments_cb02",
-				"fieldtype": "Column Break",
-				"insert_after": "amount"
-			},
+			{"fieldname": "payments_cb02", "fieldtype": "Column Break", "insert_after": "amount"},
 			{
 				"default": "0",
 				"fieldname": "currency_based_on_field",
 				"fieldtype": "Check",
 				"label": "Currency Based On Field",
-				"insert_after": "payments_cb02"
+				"insert_after": "payments_cb02",
 			},
 			{
 				"depends_on": "eval:doc.currency_based_on_field",
@@ -219,7 +212,7 @@ def get_custom_fields():
 			{
 				"fieldname": "payments_misc_section",
 				"fieldtype": "Section Break",
-				"insert_after": "currency"
+				"insert_after": "currency",
 			},
 			{
 				"default": "Pay now",
@@ -235,10 +228,27 @@ def get_custom_fields():
 				"fieldname": "payment_button_help",
 				"fieldtype": "Text",
 				"label": "Button Help",
-				"insert_after": "payment_button_label"
+				"insert_after": "payment_button_label",
 			},
 		],
 	}
+
+	if "erpnext" in frappe.get_installed_apps():
+		custom_fields = {
+			"GoCardless Mandate": [
+				{
+					"fieldname": "customer",
+					"fieldtype": "Link",
+					"in_list_view": 1,
+					"label": "Customer",
+					"options": "Customer",
+					"reqd": 1,
+					"insert_after": "disabled",
+				}
+			]
+		}
+
+		create_custom_fields(custom_fields)
 
 
 def delete_custom_fields():
@@ -262,6 +272,7 @@ def delete_custom_fields():
 			frappe.db.delete("Custom Field", {"name": "Web Form-" + fieldname})
 
 		frappe.clear_cache(doctype="Web Form")
+
 
 def before_install():
 	# TODO: remove this
