@@ -234,40 +234,6 @@ def get_custom_fields():
 		],
 	}
 
-	if "erpnext" in frappe.get_installed_apps():
-		custom_fields = {
-			"GoCardless Mandate": [
-				{
-					"fieldname": "customer",
-					"fieldtype": "Link",
-					"in_list_view": 1,
-					"label": "Customer",
-					"options": "Customer",
-					"reqd": 1,
-					"insert_after": "disabled",
-				}
-			]
-		}
-
-		create_custom_fields(custom_fields)
-
-	if "erpnext" in frappe.get_installed_apps():
-		custom_fields = {
-			"GoCardless Mandate": [
-				{
-					"fieldname": "customer",
-					"fieldtype": "Link",
-					"in_list_view": 1,
-					"label": "Customer",
-					"options": "Customer",
-					"reqd": 1,
-					"insert_after": "disabled",
-				}
-			]
-		}
-
-		create_custom_fields(custom_fields)
-
 
 def delete_custom_fields():
 	if frappe.get_meta("Web Form").has_field("payments_tab"):
@@ -307,12 +273,11 @@ def before_install():
 
 @contextmanager
 def erpnext_app_import_guard():
-	marketplace_link = '<a href="https://frappecloud.com/marketplace/apps/erpnext">Marketplace</a>'
-	github_link = '<a href="https://github.com/frappe/erpnext">GitHub</a>'
-	msg = _("erpnext app is not installed. Please install it from {} or {}").format(
-		marketplace_link, github_link
+	gitlab_link = '<a href="https://gitlab.com/dokos/dokos">Gitlab</a>'
+	msg = _("Dokos app is not installed. Please install it from {0}").format(
+		gitlab_link
 	)
 	try:
 		yield
 	except ImportError:
-		frappe.throw(msg, title=_("Missing ERPNext App"))
+		frappe.throw(msg, title=_("Missing Dokos App"))
