@@ -3,7 +3,7 @@ import json
 import frappe
 from frappe import _
 
-from erpnext.erpnext_integrations.doctype.gocardless_settings.api import (
+from payments.payment_gateways.doctype.gocardless_settings.api import (
 	GoCardlessMandates,
 	GoCardlessPayments,
 )

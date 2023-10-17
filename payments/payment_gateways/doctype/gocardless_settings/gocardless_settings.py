@@ -21,7 +21,8 @@ from payments.payment_gateways.doctype.gocardless_settings.api import (
 from payments.payment_gateways.doctype.gocardless_settings.webhook_events import (
 	GoCardlessWebhookHandler,
 )
-from erpnext.utilities import payment_app_import_guard
+
+from payments.utils import create_payment_gateway
 
 
 class GoCardlessSettings(PaymentGatewayController):
@@ -47,9 +48,6 @@ class GoCardlessSettings(PaymentGatewayController):
 			frappe.throw(str(e))
 
 	def on_update(self):
-		with payment_app_import_guard():
-			from payments.utils import create_payment_gateway
-
 		create_payment_gateway(
 			"GoCardless-" + self.gateway_name, settings="GoCardLess Settings", controller=self.gateway_name
 		)

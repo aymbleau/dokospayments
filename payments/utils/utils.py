@@ -2,6 +2,7 @@ import click
 from urllib.parse import urlencode
 
 import frappe
+from frappe.model.document import Document
 from frappe import _
 from contextlib import contextmanager
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
