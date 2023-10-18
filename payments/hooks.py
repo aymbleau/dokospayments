@@ -66,7 +66,7 @@ app_license = "MIT"
 before_install = "payments.utils.before_install"
 after_install = "payments.utils.utils.make_custom_fields"
 
-after_migrate = "payments.utils.after_migrate"
+after_migrate = "payments.utils.utils.after_migrate"
 
 # Uninstallation
 # ------------
@@ -96,9 +96,7 @@ before_uninstall = "payments.utils.delete_custom_fields"
 # ---------------
 # Override standard doctype classes
 
-override_doctype_class = {
-	"Web Form": "payments.overrides.payment_webform.PaymentWebForm"
-}
+override_doctype_class = {"Web Form": "payments.overrides.payment_webform.PaymentWebForm"}
 
 webhooks_handler = {
 	"Stripe": "payments.payment_gateways.doctype.stripe_settings.stripe_settings.handle_webhooks"
@@ -128,7 +126,7 @@ scheduler_events = {
 # Testing
 # -------
 
-before_tests = "payments.install.before_tests"
+before_tests = "erpnext.setup.utils.before_tests"  # To setup company and accounts
 
 # Overriding Methods
 # ------------------------------
