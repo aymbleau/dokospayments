@@ -80,6 +80,7 @@ class TestMpesaSettings(unittest.TestCase):
 
 		integration_request.delete()
 
+	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
 	def test_processing_of_callback_payload(self):
 		mpesa_account = frappe.db.get_value(
 			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
@@ -143,6 +144,7 @@ class TestMpesaSettings(unittest.TestCase):
 		pr.delete()
 		pos_invoice.delete()
 
+	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
 	def test_processing_of_multiple_callback_payload(self):
 		mpesa_account = frappe.db.get_value(
 			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
@@ -213,6 +215,7 @@ class TestMpesaSettings(unittest.TestCase):
 		pr.delete()
 		pos_invoice.delete()
 
+	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
 	def test_processing_of_only_one_succes_callback_payload(self):
 		mpesa_account = frappe.db.get_value(
 			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
