@@ -2,11 +2,13 @@
 # For license information, please see license.txt
 
 
-import hashlib
-import hmac
 import json
+from urllib.parse import parse_qs
 
 import frappe
+from frappe import _
+from gocardless_pro import webhooks as gocardless_webhooks
+from gocardless_pro.errors import InvalidSignatureError
 
 
 @frappe.whitelist(allow_guest=True)
@@ -15,75 +17,80 @@ def webhooks():
 	if not r:
 		return
 
-	if not authenticate_signature(r):
-		raise frappe.AuthenticationError
+	account, events = get_events(r)
+	for event in events:
+		try:
+			doc = create_new_integration_log(event, account)
 
-	gocardless_events = json.loads(r.get_data()) or []
-	for event in gocardless_events["events"]:
-		set_status(event)
-
-	return 200
-
-
-def set_status(event):
-	resource_type = event.get("resource_type", {})
-
-	if resource_type == "mandates":
-		set_mandate_status(event)
-
-
-def set_mandate_status(event):
-	mandates = []
-	if isinstance(event["links"], (list,)):
-		for link in event["links"]:
-			mandates.append(link["mandate"])
-	else:
-		mandates.append(event["links"]["mandate"])
-
-	if (
-		event["action"] == "pending_customer_approval"
-		or event["action"] == "pending_submission"
-		or event["action"] == "submitted"
-		or event["action"] == "active"
-	):
-		disabled = 0
-	else:
-		disabled = 1
-
-	for mandate in mandates:
-		frappe.db.set_value("GoCardless Mandate", mandate, "disabled", disabled)
-
-
-def authenticate_signature(r):
-	"""Returns True if the received signature matches the generated signature"""
-	received_signature = frappe.get_request_header("Webhook-Signature")
-
-	if not received_signature:
-		return False
-
-	for key in get_webhook_keys():
-		computed_signature = hmac.new(key.encode("utf-8"), r.get_data(), hashlib.sha256).hexdigest()
-		if hmac.compare_digest(str(received_signature), computed_signature):
-			return True
-
-	return False
-
-
-def get_webhook_keys():
-	def _get_webhook_keys():
-		webhook_keys = [
-			d.webhooks_secret
-			for d in frappe.get_all(
-				"GoCardless Settings",
-				fields=["webhooks_secret"],
+			frappe.enqueue(
+				method="erpnext.erpnext_integrations.doctype.gocardless_settings.gocardless_settings.handle_webhooks",
+				queue="long",
+				timeout=600,
+				is_async=True,
+				**{"doctype": "Integration Request", "docname": doc.name}
 			)
-			if d.webhooks_secret
-		]
+		except Exception:
+			frappe.log_error(_("GoCardless webhooks processing error"))
 
-		return webhook_keys
+	frappe.response.message = "Webhook received and event type handled"
+	frappe.response.http_status_code = 200
 
-	return frappe.cache().get_value("gocardless_webhooks_secret", _get_webhook_keys)
+
+def get_events(request):
+	account, secret = get_api_key(request)
+	received_signature = frappe.get_request_header("Webhook-Signature")
+	payload = request.get_data()
+	try:
+		data = gocardless_webhooks.parse(payload, secret, received_signature)
+		return account, data
+
+	except InvalidSignatureError:
+		frappe.log_error(_("GoCardless webhook error"))
+	except Exception:
+		frappe.log_error(_("GoCardless webhook error"))
 
 
-def clear_cache():
-	frappe.cache().delete_value("gocardless_webhooks_secret")
+def get_api_key(request):
+	account = None
+	if request.query_string:
+		parsed_qs = parse_qs(frappe.safe_decode(request.query_string))
+		account = parsed_qs.get("account")
+
+		if isinstance(account, list):
+			account = account[0]
+
+	if account:
+		return account, frappe.db.get_value("GoCardless Settings", account, "webhooks_secret")
+	else:
+		gocardless_accounts = frappe.get_all("GoCardless Settings")
+		if len(gocardless_accounts) > 1:
+			frappe.log_error(
+				message=_("Please define your GoCardless account in the webhook URL's query string"),
+				title=_("GoCardless webhook error"),
+			)
+		else:
+			return gocardless_accounts[0].get("name"), frappe.db.get_value(
+				"GoCardless Settings", gocardless_accounts[0].get("name"), "webhooks_secret"
+			)
+
+
+def create_new_integration_log(event, account):
+	integration_request = frappe.get_doc(
+		{
+			"doctype": "Integration Request",
+			"request_description": "Webhook",
+			"integration_request_service": "GoCardless",
+			"service_document": event.attributes.get("resource_type"),
+			"service_status": event.attributes.get("action"),
+			"service_id": event.attributes.get("id"),
+			"data": json.dumps(event.attributes, indent=4),
+			"payment_gateway_controller": account,
+		}
+	)
+
+	integration_request.flags._name = event.attributes.get("id")
+
+	integration_request.insert(ignore_permissions=True)
+	frappe.db.commit()
+
+	return integration_request
