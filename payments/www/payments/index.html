@@ -81,7 +81,7 @@
 		{%- for mop in enabled_mode_of_payments -%}
 		<li class="m-0 p-0" style="flex: 1 1 30ch;">
 			<button class="payment-button flex flex-wrap justify-between align-items-center btn-reset w-100 h-100" data-mode-of-payment={{ mop.name | json }} data-reference_doctype={{ reference_doctype | json }} data-reference_name={{ reference_name | json }}>
-				<span class="payment-button__label font-weight-bold">{{ mop.name }}</span>
+				<span class="payment-button__label font-weight-bold">{{ mop.name or "" }}</span>
 				<i aria-hidden="true" class="font-size-4xl {{ icon_map.get(mop.icon, 'fas fa-coins') }}"></i>
 			</button>
 		</li>
