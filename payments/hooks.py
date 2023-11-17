@@ -139,9 +139,9 @@ before_tests = "erpnext.setup.utils.before_tests"  # To setup company and accoun
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
-# override_doctype_dashboards = {
-# 	"Task": "pay.task.get_dashboard_data"
-# }
+override_doctype_dashboards = {
+	"Customer": "payments.overrides.customer_dashboard.get_dashboard_data"
+}
 
 # exempt linked doctypes from being automatically cancelled
 #
