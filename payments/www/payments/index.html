@@ -1,6 +1,10 @@
 {% extends "templates/web.html" %}
 
+{% if formattedAmount %}
 {% set title = _("Payment") + " ⋅ " + formattedAmount %}
+{% else %}
+{% set title = _("Payment") %}
+{% endif %}
 
 {% block head_include %}
 <link rel="stylesheet" href="/assets/frappe/css/fonts/fontawesome/css/all.min.css">
