@@ -105,6 +105,7 @@ class GoCardlessWebhookHandler:
 			self.integration_request.handle_success(response={"message": response})
 
 		except Exception:
+			frappe.db.rollback()
 			self.integration_request.handle_failure(
 				response={"message": frappe.get_traceback()}, status="Failed"
 			)
