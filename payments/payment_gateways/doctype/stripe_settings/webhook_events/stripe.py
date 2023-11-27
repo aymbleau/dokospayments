@@ -39,6 +39,7 @@ class StripeWebhooksController(BaseStripeWebhooksController):
 			response = reference_document.run_method("on_payment_authorized", status=self.STATUS_MAP[action], reference_no=self.payment_intent)
 			self.success(response)
 		except Exception:
+			frappe.db.rollback()
 			self.failure(frappe.get_traceback())
 
 STATUS_MAP = StripeWebhooksController.STATUS_MAP
