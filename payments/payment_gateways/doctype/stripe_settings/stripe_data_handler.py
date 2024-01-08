@@ -65,7 +65,7 @@ class _StripeTokenHandlerFromController(_BaseTokenHandler):
 		else:
 			self.stripe_settings = gateway_controller
 
-		self.secret = self.stripe_settings.get_password("secret_key")
+		self.secret = self.stripe_settings.get_secret_key()
 
 	def get_controller(self):
 		return self.stripe_settings
