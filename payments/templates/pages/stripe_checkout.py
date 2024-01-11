@@ -46,7 +46,7 @@ def get_context(context):
 
 	# Set-up API key for Stripe
 	stripe_settings = token_handler.get_controller()
-	stripe.api_key = stripe_settings.get_password("secret_key")
+	stripe.api_key = stripe_settings.get_secret_key()
 
 	# Retrieve the customer's Stripe ID if it exists
 	reference_document = frappe.get_doc(data.reference_doctype, data.reference_docname)
