@@ -59,8 +59,11 @@ class StripeSettings(PaymentGatewayController):
 		"""stripe is moved to property because it would be pickled by frappe.get_cached_doc"""
 		return stripe
 
+	def get_secret_key(self):
+		return self.get_password("secret_key", raise_exception=False)
+
 	def configure_stripe(self):
-		self.stripe.api_key = self.get_password(fieldname="secret_key", raise_exception=False)
+		self.stripe.api_key = self.get_secret_key()
 		self.stripe.default_http_client = stripe.http_client.RequestsClient()
 
 	def get_supported_currencies(self):
