@@ -51,9 +51,7 @@ def get_modes_of_payment():
 	An additional value `portal_description` can be provided for modes of payment not linked to a payment gateway
 	"""
 	if methods := frappe.get_hooks("authorized_modes_of_payment"):
-		enabled_modes_of_payment = []
-		for method in methods:
-			enabled_modes_of_payment.extend(frappe.get_attr(method)())
+		enabled_modes_of_payment = frappe.get_attr(methods[-1])()
 
 	else:
 		fields = ["name", "name as payment_gateway"]
