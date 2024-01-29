@@ -7,6 +7,7 @@ from payments.payment_gateways.doctype.stripe_settings.idempotency import Idempo
 class StripeCustomer:
 	def __init__(self, gateway):
 		self.gateway = gateway
+		self.gateway.run_method("configure_stripe")
 
 	@handle_stripe_errors
 	def get_or_create(self, customer_docname, stripe_id=None):
