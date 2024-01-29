@@ -1,11 +1,10 @@
-import frappe
-
 from payments.payment_gateways.doctype.stripe_settings.api.errors import handle_stripe_errors
 
 
 class StripePaymentMethod:
 	def __init__(self, gateway):
 		self.gateway = gateway
+		self.gateway.run_method("configure_stripe")
 
 	@handle_stripe_errors
 	def create(self, payment_method_type, **kwargs):
