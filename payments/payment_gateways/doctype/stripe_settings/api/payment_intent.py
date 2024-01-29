@@ -5,6 +5,7 @@ from payments.payment_gateways.doctype.stripe_settings.idempotency import Idempo
 class StripePaymentIntent:
 	def __init__(self, gateway, reference=None):
 		self.gateway = gateway
+		self.gateway.run_method("configure_stripe")
 		self.reference = reference
 
 	@handle_idempotency
