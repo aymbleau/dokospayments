@@ -5,6 +5,7 @@ from payments.payment_gateways.doctype.stripe_settings.idempotency import Idempo
 class StripeInvoice:
 	def __init__(self, gateway):
 		self.gateway = gateway
+		self.gateway.run_method("configure_stripe")
 
 	@handle_idempotency
 	@handle_stripe_errors
