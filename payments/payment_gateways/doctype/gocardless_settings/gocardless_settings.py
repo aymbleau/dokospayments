@@ -29,7 +29,7 @@ class GoCardlessSettings(PaymentGatewayController):
 	supported_currencies = ["AUD", "CAD", "DKK", "EUR", "GBP", "NZD", "SEK", "USD"]
 
 	def __init__(self, *args, **kwargs):
-		super(GoCardlessSettings, self).__init__(*args, **kwargs)
+		super().__init__(*args, **kwargs)
 		if not self.is_new():
 			self.initialize_client()
 
@@ -49,7 +49,7 @@ class GoCardlessSettings(PaymentGatewayController):
 
 	def on_update(self):
 		create_payment_gateway(
-			"GoCardless-" + self.gateway_name, settings="GoCardLess Settings", controller=self.gateway_name
+			"GoCardless-" + self.gateway_name, settings="GoCardless Settings", controller=self.gateway_name
 		)
 		call_hook_method("payment_gateway_enabled", gateway="GoCardless-" + self.gateway_name)
 
@@ -76,7 +76,7 @@ class GoCardlessSettings(PaymentGatewayController):
 
 		except Exception:
 			self.log_error(
-				_("GoCardless direct processing failed for {0}".format(reference)),
+				_(f"GoCardless direct processing failed for {reference}"),
 			)
 
 	def check_mandate_validity(self, customer=None):
@@ -115,7 +115,7 @@ class GoCardlessSettings(PaymentGatewayController):
 			)
 
 	def get_payment_url(self, **kwargs):
-		return get_url("./integrations/gocardless_checkout?{0}".format(urlencode(kwargs)))
+		return get_url(f"./integrations/gocardless_checkout?{urlencode(kwargs)}")
 
 	def handle_redirect_flow(self, redirect_flow, reference_document):
 		customer = reference_document.get("customer") or reference_document.get_customer()
@@ -163,25 +163,21 @@ class GoCardlessSettings(PaymentGatewayController):
 	@staticmethod
 	def get_base_amount(payout_items, payments):
 		paid_amount = sum(
-			[
-				flt(record.amount)
-				for record in payout_items
-				if (record.type == "payment_paid_out" and record.links.payment == payments)
-			]
+			flt(record.amount)
+			for record in payout_items
+			if (record.type == "payment_paid_out" and record.links.payment == payments)
 		)
 		return paid_amount / 100
 
 	@staticmethod
 	def get_fee_amount(payout_items, payments):
 		fee_amount = sum(
-			[
-				flt(record.amount)
-				for record in payout_items
-				if (
-					(record.type == "gocardless_fee" or record.type == "app_fee")
-					and record.links.payment == payments
-				)
-			]
+			flt(record.amount)
+			for record in payout_items
+			if (
+				(record.type == "gocardless_fee" or record.type == "app_fee")
+				and record.links.payment == payments
+			)
 		)
 		return abs(fee_amount) / 100
 
@@ -192,7 +188,7 @@ class GoCardlessSettings(PaymentGatewayController):
 			if (x.type == "gocardless_fee" or x.type == "app_fee") and x.links.payment == payments:
 				taxes.extend(x.taxes)
 
-		return abs(sum([flt(x.get("amount")) for x in taxes])) / 100
+		return abs(sum(flt(x.get("amount")) for x in taxes)) / 100
 
 	@staticmethod
 	def get_exchange_rate(payout):
