@@ -234,7 +234,19 @@ class StripeSettings(PaymentGatewayController):
 			"quantity": 1,
 		}
 
-	def create_payment_checkout_session(self, *, customer, customer_email, item, redirect_urls, metadata, also_setup_future_usage=False):
+	def get_base_options(self, customer, redirect_urls, metadata, payment_method_types=None):
+		if not payment_method_types:
+			payment_method_types = self.get_supported_payment_methods()
+
+		return dict(
+			customer=customer,
+			metadata=metadata,
+			payment_method_types=payment_method_types,
+			success_url=get_url(redirect_urls["success"]),
+			cancel_url=get_url(redirect_urls["cancel"]),
+		)
+
+	def get_payment_options(self, *, customer, customer_email, item, redirect_urls, metadata, also_setup_future_usage=False, payment_method_types=None):
 		payment_intent_data = { "metadata": metadata }
 		more_options = {}
 
@@ -250,36 +262,40 @@ class StripeSettings(PaymentGatewayController):
 			if not customer and check_format(customer_email):
 				more_options["customer_email"] = customer_email
 
-		checkout_session = stripe.checkout.Session.create(
-			mode="payment",
-			customer=customer,
-			metadata=metadata,
-			line_items=[self.make_line_item(**item)],
-			payment_intent_data=payment_intent_data,
-			payment_method_types=self.get_supported_payment_methods(),
-			success_url=get_url(redirect_urls["success"]),
-			cancel_url=get_url(redirect_urls["cancel"]),
-			**more_options,
+		base_options = self.get_base_options(customer, redirect_urls, metadata, payment_method_types)
+
+		return dict(**base_options,
+			**dict(
+				mode="payment",
+				line_items=[self.make_line_item(**item)],
+				payment_intent_data=payment_intent_data,
+				**more_options,
+			)
 		)
+
+	def get_setup_options(self, *, customer, redirect_urls, metadata, also_setup_future_usage=False, payment_method_types=None):
+		base_options = self.get_base_options(customer, redirect_urls, metadata, payment_method_types)
+
+		return dict(**base_options,
+			**dict(
+				mode="setup",
+				setup_intent_data={"metadata": metadata}
+			)
+		)
+
+	def create_payment_checkout_session(self, **kwargs):
+		options = self.get_payment_options(**kwargs)
+		checkout_session = stripe.checkout.Session.create(**options)
 
 		# NOTE: A PaymentIntent is no longer created during Checkout Session creation in payment mode.
 		# https://stripe.com/docs/upgrades#2022-08-01
-		self.trigger_on_payment_authorized(metadata, payment_intent=None)
+		self.trigger_on_payment_authorized(options["metadata"], payment_intent=None)
+
 		return checkout_session
 
-	def create_setup_checkout_session(self, *, customer, redirect_urls, metadata, payment_method_types=None):
-		if not payment_method_types:
-			payment_method_types = self.get_supported_payment_methods()
-
-		checkout_session = stripe.checkout.Session.create(
-			mode="setup",
-			customer=customer,
-			metadata=metadata,
-			setup_intent_data={"metadata": metadata},
-			payment_method_types=payment_method_types,
-			success_url=get_url(redirect_urls["success"]),
-			cancel_url=get_url(redirect_urls["cancel"]),
-		)
+	def create_setup_checkout_session(self, **kwargs):
+		options = self.get_setup_options(**kwargs)
+		checkout_session = stripe.checkout.Session.create(**options)
 		return checkout_session
 
 	def trigger_on_payment_authorized(self, metadata, payment_intent=None):
