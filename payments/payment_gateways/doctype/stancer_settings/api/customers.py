@@ -7,13 +7,12 @@ from payments.payment_gateways.doctype.stancer_settings.api.base import StancerA
 class StancerCustomersAPI(StancerAPI):
 	def __init__(self, gateway):
 		super().__init__(gateway)
-
 		self.url = "customers"
 
 	def get_list(self, params={}):
 		super().get_list(params)
 
-	def create(self):
+	def create_one(self):
 		pass
 
 

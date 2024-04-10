@@ -8,7 +8,9 @@
  "field_order": [
   "gateway_name",
   "public_key",
-  "private_key"
+  "private_key",
+  "column_break_hypy",
+  "webhook_secret_key"
  ],
  "fields": [
   {
@@ -28,11 +30,20 @@
    "fieldname": "private_key",
    "fieldtype": "Password",
    "label": "Private Key"
+  },
+  {
+   "fieldname": "webhook_secret_key",
+   "fieldtype": "Password",
+   "label": "Webhook Secret Key"
+  },
+  {
+   "fieldname": "column_break_hypy",
+   "fieldtype": "Column Break"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2024-03-16 14:32:00.856186",
+ "modified": "2024-04-10 15:48:38.150614",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "Stancer Settings",

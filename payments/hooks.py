@@ -29,7 +29,7 @@ app_license = "MIT"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {"Payment Request" : "public/js/payment_request.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -100,7 +100,8 @@ override_doctype_class = {"Web Form": "payments.overrides.payment_webform.Paymen
 
 webhooks_handler = {
 	"Stripe": "payments.payment_gateways.doctype.stripe_settings.stripe_settings.handle_webhooks",
-	"GoCardless": "payments.payment_gateways.doctype.gocardless_settings.gocardless_settings.handle_webhooks"
+	"GoCardless": "payments.payment_gateways.doctype.gocardless_settings.gocardless_settings.handle_webhooks",
+	"Stancer": "payments.payment_gateways.doctype.stancer_settings.stancer_settings.handle_webhooks"
 }
 
 # Document Events
