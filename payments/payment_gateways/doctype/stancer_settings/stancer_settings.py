@@ -3,18 +3,17 @@
 
 import frappe
 from frappe import _
-from frappe.utils import call_hook_method, cint
+from frappe.utils import call_hook_method, cint, get_url
 
 from payments.utils.utils import PaymentGatewayController
 from payments.utils import create_payment_gateway
 
-import stancer
+from payments.payment_gateways.doctype.stancer_settings.api import (StancerCustomer, StancerCustomersAPI, StancerPaymentIntentsAPI, StancerPaymentIntent)
 
 class StancerSettings(PaymentGatewayController):
-	@property
-	def stancer(self):
-		"""stancer is moved to property because it would be pickled by frappe.get_cached_doc"""
-		return stancer
+	currency_wise_minimum_charge_amount = {
+		"EUR": 0.50,
+	}
 
 	def get_secret_key(self):
 		return self.get_password("private_key", raise_exception=False)
@@ -22,13 +21,8 @@ class StancerSettings(PaymentGatewayController):
 	def get_public_key(self):
 		return self.public_key
 
-	def configure_stancer(self):
-		self.stancer_conf = self.stancer.Config()
-		self.stancer_conf.mode = "test"
-		self.stancer_conf.keys = (self.get_secret_key(), self.get_public_key())
-
 	def validate_transaction_currency(self, currency):
-		if currency not in ["EUR", "USD", "GBP", "CAD", "AUD"]:
+		if currency not in ["EUR", "USD", "GBP", "CAD", "AUD", "CHF", "DKK", "NOK", "PLN", "SEK"]:
 			frappe.throw(
 				_(
 					"Please select another payment method. Stancer does not support transactions in currency '{0}'"
@@ -44,26 +38,25 @@ class StancerSettings(PaymentGatewayController):
 	def get_payment_url(self, **kwargs):
 		data = kwargs
 
-		payment = self.create_payment(**data)
+		payment_intent = self.create_payment(**data)
 
-		return f"https://payment.stancer.com/{self.get_public_key()}/{payment.id}?lang=fr"
+		if payment_intent and payment_intent.get("url"):
+			return f"{payment_intent.get('url')}?lang=fr"
+		else:
+			return get_url("payment-failed")
 
 	def create_payment(self, **kwargs):
-		self.configure_stancer()
-
 		data = kwargs
 
+		api = StancerPaymentIntentsAPI(self)
 
-		auth = self.stancer.Auth()
+		payment_intent = StancerPaymentIntent(
+			description = data.get("description") or data.get("title"),
+			amount = cint(data.get("amount")) * 100,
+			currency = data.get("currency").lower(),
+			order_id = data.get("order_id"),
+			return_url = get_url("payment-success"),
+			methods_allowed=["card", "sepa"]
+		)
 
-		payment = self.stancer.Payment()
-
-		payment.description = data.get("description") or data.get("title")
-		payment.amount = cint(data.get("amount")) * 100
-		payment.currency = data.get("currency") or "EUR"
-		payment.order_id = data.get("order_id")
-		payment.unique_id = data.get("order_id")
-		payment.auth = auth
-		payment.return_url = "https://dokos.io"
-
-		return payment.send()
+		return api.create(data=dict(**payment_intent))
