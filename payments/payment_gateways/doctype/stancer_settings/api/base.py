@@ -1,8 +1,9 @@
 from requests.auth import HTTPBasicAuth
 
 import frappe
+from frappe.utils import get_request_session
 
-from frappe.integrations.utils import make_get_request, make_post_request
+from frappe.integrations.utils import make_get_request, make_post_request, make_patch_request
 
 class StancerAPI:
 	def __init__(self, gateway):
@@ -26,6 +27,26 @@ class StancerAPI:
 		)
 
 
+	def patch(self, data={}):
+		return make_patch_request(
+			url=f"{self.base}{self.url}",
+			auth=self.auth,
+			json=data
+		)
+
+	def delete(self):
+		# We can't use make_delete_request because of a JSONDecodeError with the response
+		try:
+			s = get_request_session()
+			response = frappe.flags.integration_request = s.request(
+				"DELETE", f"{self.base}{self.url}", auth=self.auth
+			)
+			return response
+		except Exception as exc:
+			frappe.log_error()
+			raise exc
+
+
 	def get_list(self, params={}):
 		return self.get(params)
 
@@ -35,4 +56,4 @@ class StancerAPI:
 
 
 	def update(self, data):
-		return self.post(data)
+		return self.patch(data)

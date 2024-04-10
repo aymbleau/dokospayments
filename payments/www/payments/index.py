@@ -40,9 +40,10 @@ def get_context(context):
 	context.reference_doctype = reference_document.doctype
 	context.reference_name = reference_document.name
 	context.subject = reference_document.get("subject") or reference_document.get("description")
-	context.formattedAmount = fmt_money(
-		reference_document.get("grand_total") or reference_document.get("amount"), currency=reference_document.get("currency")
-	)
+	if amount := reference_document.get("grand_total") or reference_document.get("amount"):
+		context.formattedAmount = fmt_money(
+			amount, currency=reference_document.get("currency")
+		)
 	context.icon_map = ICON_MAP
 
 def get_modes_of_payment():

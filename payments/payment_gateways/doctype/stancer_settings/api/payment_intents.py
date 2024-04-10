@@ -7,17 +7,16 @@ from payments.payment_gateways.doctype.stancer_settings.api.base import StancerA
 class StancerPaymentIntentsAPI(StancerAPI):
 	def __init__(self, gateway):
 		super().__init__(gateway)
-
 		self.url = "payment_intents"
 
 	def get_list(self, params={}):
 		return super().get_list(params)
 
-	def get(self, id):
+	def get_one(self, id):
 		self.url = f"payment_intents/{id}"
 		return super().get()
 
-	def create(self, data):
+	def create_one(self, data):
 		return super().create(data=data)
 
 	def get_payments(self, id, params={}):
