@@ -9,6 +9,10 @@ class StancerCustomersAPI(StancerAPI):
 		super().__init__(gateway)
 		self.url = "customers"
 
+	def get_one(self, id):
+		self.url = f"customers/{id}"
+		return super().get()
+
 @dataclass
 class StancerCustomer(frappe._dict):
 	email: str | None

@@ -77,11 +77,7 @@ class StancerSettings(PaymentGatewayController):
 
 	def get_or_create_customer(self, payment_request):
 		payment_request_doc = frappe.db.get_value("Payment Request", payment_request, ["customer", "email_to"], as_dict=True)
-		if frappe.db.exists("Integration References", dict(customer=payment_request_doc.customer)):
-			doc = frappe.get_doc("Integration References", dict(customer=payment_request_doc.customer))
-		else:
-			doc = frappe.new_doc("Integration References")
-			doc.customer = payment_request_doc.customer
+		doc = self.get_integration_references(payment_request_doc)
 
 		if doc.stancer_settings == self.name and doc.stancer_customer_id:
 			return doc.stancer_customer_id
@@ -108,6 +104,16 @@ class StancerSettings(PaymentGatewayController):
 		doc.save(ignore_permissions=True)
 
 		return stancer_customer.get("id")
+
+	@staticmethod
+	def get_integration_references(payment_request_doc):
+		if frappe.db.exists("Integration References", dict(customer=payment_request_doc.customer)):
+			doc = frappe.get_doc("Integration References", dict(customer=payment_request_doc.customer))
+		else:
+			doc = frappe.new_doc("Integration References")
+			doc.customer = payment_request_doc.customer
+
+		return doc
 
 	@staticmethod
 	def get_primary_contact(customer):
@@ -180,9 +186,19 @@ class StancerSettings(PaymentGatewayController):
 			elif any(payment.get("status") for payment in payments.get("payments") if payment.get("status") in PAYMENT_STATUSES["failure"]):
 				status = "Failed"
 
-			reference_no = payments.get("payments")[0].get("id")
+			reference = payments.get("payments")[0]
+			reference_no = reference.get("id")
+			self.register_customer(payment_request_doc, reference)
 
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
+
+	def register_customer(self, payment_request, payment):
+		if payment.get("customer"):
+			doc = self.get_integration_references(payment_request)
+			if (not doc.stancer_settings or doc.stancer_settings == self.name) and doc.stancer_customer_id != payment.get("customer", {}).get("id"):
+				doc.stancer_customer_id = payment.get("customer", {}).get("id")
+				doc.stancer_settings = self.name
+				doc.save()
 
 
 @frappe.whitelist()
