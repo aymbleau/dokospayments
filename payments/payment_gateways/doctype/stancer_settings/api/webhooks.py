@@ -9,15 +9,6 @@ class StancerWebhooksAPI(StancerAPI):
 		super().__init__(gateway)
 		self.url = "webhooks"
 
-	def get_list(self, params={}):
-		return super().get_list(params)
-
-	def get(self, id):
-		return super().get(id)
-
-	def create(self, data):
-		return super().create(data)
-
 	def enable(self, id):
 		return self.update(id, dict(enabled=1))
 

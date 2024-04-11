@@ -9,15 +9,9 @@ class StancerPaymentIntentsAPI(StancerAPI):
 		super().__init__(gateway)
 		self.url = "payment_intents"
 
-	def get_list(self, params={}):
-		return super().get_list(params)
-
 	def get_one(self, id):
 		self.url = f"payment_intents/{id}"
 		return super().get()
-
-	def create_one(self, data):
-		return super().create(data=data)
 
 	def get_payments(self, id, params={}):
 		self.url = f"payment_intents/{id}/payments"

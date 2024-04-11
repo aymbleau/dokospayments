@@ -4,6 +4,8 @@
 import frappe
 from frappe import _
 from frappe.utils import call_hook_method, cint, get_url
+from frappe.contacts.doctype.contact.contact import get_default_contact
+from frappe.contacts.doctype.address.address import get_default_address
 
 from payments.utils.utils import PaymentGatewayController, get_payment_gateway_controller
 from payments.utils import create_payment_gateway
@@ -30,6 +32,10 @@ class StancerSettings(PaymentGatewayController):
 	currency_wise_minimum_charge_amount = {
 		"EUR": 0.50,
 	}
+
+	def validate(self):
+		if not self.get_payment_methods():
+			frappe.throw(_("Please select at least one payment method"))
 
 	def get_secret_key(self):
 		return self.get_password("private_key", raise_exception=False)
@@ -61,21 +67,93 @@ class StancerSettings(PaymentGatewayController):
 		else:
 			return get_url("payment-failed")
 
+	def get_payment_methods(self):
+		payment_methods = []
+		if self.card:
+			payment_methods.append("card")
+		if self.sepa:
+			payment_methods.append("sepa")
+		return payment_methods
+
+	def get_or_create_customer(self, payment_request):
+		payment_request_doc = frappe.db.get_value("Payment Request", payment_request, ["customer", "email_to"], as_dict=True)
+		if frappe.db.exists("Integration References", dict(customer=payment_request_doc.customer)):
+			doc = frappe.get_doc("Integration References", dict(customer=payment_request_doc.customer))
+		else:
+			doc = frappe.new_doc("Integration References")
+			doc.customer = payment_request_doc.customer
+
+		if doc.stancer_settings == self.name and doc.stancer_customer_id:
+			return doc.stancer_customer_id
+
+		customer_doc = frappe.get_doc("Customer", payment_request_doc.customer)
+		primary_contact = self.get_primary_contact(customer_doc)
+		primary_address = self.get_primary_address(customer_doc)
+		country_code = None
+		if primary_address.country:
+			country_code = frappe.db.get_value("Country", primary_address.country, "code")
+		customer_api = StancerCustomersAPI(self)
+		customer_obj = StancerCustomer(
+			name = customer_doc.customer_name,
+			email=payment_request_doc.email_to or primary_contact.get("email_id"),
+			mobile = primary_contact.mobile_no,
+			legal_id = customer_doc.tax_id,
+			country = country_code,
+			external_id = customer_doc.name
+		)
+
+		stancer_customer = customer_api.create(data=dict(**customer_obj))
+		doc.stancer_customer_id = stancer_customer.get("id")
+		doc.stancer_settings = self.name
+		doc.save(ignore_permissions=True)
+
+		return stancer_customer.get("id")
+
+	@staticmethod
+	def get_primary_contact(customer):
+		if customer.customer_primary_contact:
+			contact = frappe.db.get_value(
+				"Contact",
+				customer.customer_primary_contact,
+				"name"
+			)
+		else:
+			contact = get_default_contact(customer.doctype, customer.name)
+
+		if contact:
+			return frappe.get_doc("Contact", contact)
+
+	@staticmethod
+	def get_primary_address(customer):
+		if customer.customer_primary_address:
+			address = frappe.db.get_value(
+				"Address",
+				customer.customer_primary_address,
+				"name"
+			)
+		else:
+			address = get_default_address(customer.doctype, customer.name)
+
+		if address:
+			return frappe.get_doc("Address", address)
+
 	def create_payment(self, **kwargs):
 		data = kwargs
 
-		api = StancerPaymentIntentsAPI(self)
+		customer_id = self.get_or_create_customer(data.get("order_id"))
 
+		payment_intent_api = StancerPaymentIntentsAPI(self)
 		payment_intent = StancerPaymentIntent(
 			description = data.get("description") or data.get("title"),
 			amount = cint(data.get("amount")) * 100,
 			currency = data.get("currency").lower(),
 			order_id = data.get("order_id"),
 			return_url = get_url(f"payment-success?payment_key={data.get('payment_key')}" if data.get("payment_key") else "payment-success"),
-			methods_allowed=["card", "sepa"]
+			methods_allowed=self.get_payment_methods(),
+			customer = customer_id
 		)
 
-		stancer_payment_intent = api.create(data=dict(**payment_intent))
+		stancer_payment_intent = payment_intent_api.create(data=dict(**payment_intent))
 
 		if data.get("reference_doctype") == "Payment Request":
 			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "transaction_reference", stancer_payment_intent.get("id"))
