@@ -2,6 +2,7 @@
  "actions": [],
  "allow_rename": 1,
  "autoname": "field:gateway_name",
+ "beta": 1,
  "creation": "2024-03-16 07:50:32.890917",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -71,7 +72,7 @@
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2024-04-11 11:22:22.017234",
+ "modified": "2024-04-23 17:59:02.361504",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "Stancer Settings",
