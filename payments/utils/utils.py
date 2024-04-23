@@ -103,6 +103,32 @@ def create_payment_gateway(gateway, settings=None, controller=None):
 		)
 		payment_gateway.insert(ignore_permissions=True)
 
+def can_make_immediate_payment(payment_request, controller):
+	from payments.payment_gateways.doctype.stripe_settings.api.customer import StripeCustomer
+
+	customer = payment_request.get_customer()
+	if not customer:
+		return
+
+	if controller.doctype == "Stripe Settings":
+		stripe_customer_id = frappe.db.get_value(
+				"Integration References",
+				dict(customer=customer, stripe_settings=controller.name),
+				"stripe_customer_id",
+		)
+
+		if stripe_customer_id:
+				stripe_customer = StripeCustomer(controller).get(stripe_customer_id)
+				has_default_source = bool(stripe_customer.get("default_source"))
+				has_default_payment_method = bool(stripe_customer.get("invoice_settings", {}).get("default_payment_method"))
+				return has_default_source or has_default_payment_method
+
+	elif controller.doctype == "GoCardless Settings":
+			return bool(controller.check_mandate_validity(payment_request.get_customer()).get("mandate"))
+
+	elif payment_request.payment_gateway and (reference := frappe.get_cached_doc("Customer", customer).getone("payment_gateways_references", dict(payment_gateway=payment_request.payment_gateway))):
+		return bool(reference.payment_method_id)
+
 
 def after_migrate():
 	make_custom_fields()

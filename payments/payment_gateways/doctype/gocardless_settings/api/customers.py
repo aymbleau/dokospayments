@@ -37,7 +37,7 @@ class GoCardlessCustomers:
 					"payment_gateway": payment_gateway,
 					"customer_id": gocardless_id
 				})
+			customer.flags.ignore_permissions = True
 			customer.save()
-			frappe.db.commit()
 		except Exception as e:
 			frappe.log_error(e, "GoCardless Customer ID Registration Error")

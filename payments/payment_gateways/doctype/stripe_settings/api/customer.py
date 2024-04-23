@@ -65,8 +65,8 @@ class StripeCustomer:
 				"payment_gateway": payment_gateway,
 				"customer_id": stripe_id
 			})
+		customer.flags.ignore_permissions = True
 		customer.save()
-		frappe.db.commit()
 
 	@handle_stripe_errors
 	def update_default_payment_method(self, stripe_id, payment_method_id):
