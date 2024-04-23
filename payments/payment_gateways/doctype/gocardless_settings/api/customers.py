@@ -26,21 +26,18 @@ class GoCardlessCustomers:
 
 	def register(self, gocardless_id, customer):
 		try:
-			if frappe.db.exists("Integration References", dict(customer=customer)):
-				doc = frappe.get_doc("Integration References", dict(customer=customer))
-				doc.gocardless_customer_id = gocardless_id
-				doc.gocardless_settings = self.gateway.name
-				doc.save(ignore_permissions=True)
-
+			customer = frappe.get_cached_doc("Customer", customer)
+			payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="GoCardless Settings", gateway_controller=self.gateway.name, disabled=0))
+			if row_exists := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway)):
+				if row_exists[0].customer_id == gocardless_id:
+					return
+				row_exists[0].customer_id = gocardless_id
 			else:
-				frappe.get_doc(
-					{
-						"doctype": "Integration References",
-						"customer": customer,
-						"gocardless_customer_id": gocardless_id,
-						"gocardless_settings": self.gateway.name,
-					}
-				).insert(ignore_permissions=True)
+				customer.append("payment_gateways_references", {
+					"payment_gateway": payment_gateway,
+					"customer_id": gocardless_id
+				})
+			customer.save()
 			frappe.db.commit()
 		except Exception as e:
 			frappe.log_error(e, "GoCardless Customer ID Registration Error")

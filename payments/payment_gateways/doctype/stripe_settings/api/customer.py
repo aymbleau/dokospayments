@@ -12,11 +12,7 @@ class StripeCustomer:
 	@handle_stripe_errors
 	def get_or_create(self, customer_docname, stripe_id=None):
 		if not stripe_id:
-			stripe_id = frappe.db.get_value(
-				"Integration References",
-				dict(customer=customer_docname, stripe_settings=self.gateway.name),
-				"stripe_customer_id",
-			)
+			stripe_id = self.gateway.get_stripe_customer_id(customer_docname)
 
 		if stripe_id:
 			customer = self.get(stripe_id)
@@ -58,28 +54,19 @@ class StripeCustomer:
 		return self.gateway.stripe.Customer.delete(stripe_id)
 
 	def register(self, stripe_id, customer_docname):
-		existing = frappe.db.exists(
-			"Integration References",
-			dict(customer=customer_docname),
-		)
-		data = {
-			"stripe_settings": self.gateway.name,
-			"stripe_customer_id": stripe_id,
-		}
-
-		if existing:
-			doc = frappe.get_doc("Integration References", existing)
-			doc.update(data)
-			doc.save(ignore_permissions=True)
+		customer = frappe.get_cached_doc("Customer", customer_docname)
+		payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stripe Settings", gateway_controller=self.gateway.name, disabled=0))
+		if row_exists := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway)):
+			if row_exists[0].customer_id == stripe_id:
+				return
+			row_exists[0].customer_id = stripe_id
 		else:
-			frappe.get_doc(
-				{
-					"doctype": "Integration References",
-					"customer": customer_docname,
-					**data
-				}
-			).insert(ignore_permissions=True)
-			frappe.db.commit()
+			customer.append("payment_gateways_references", {
+				"payment_gateway": payment_gateway,
+				"customer_id": stripe_id
+			})
+		customer.save()
+		frappe.db.commit()
 
 	@handle_stripe_errors
 	def update_default_payment_method(self, stripe_id, payment_method_id):

@@ -75,12 +75,24 @@ class StancerSettings(PaymentGatewayController):
 			payment_methods.append("sepa")
 		return payment_methods
 
+	def get_stripe_customer_id(self, customer):
+		if payment_gateway := frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0)):
+			return frappe.db.get_value(
+				"Payment Gateways References",
+				dict(
+					parenttype="Customer",
+					parent=customer,
+					payment_gateway=payment_gateway,
+				),
+				"customer_id"
+			)
+
 	def get_or_create_customer(self, payment_request):
 		payment_request_doc = frappe.db.get_value("Payment Request", payment_request, ["customer", "email_to"], as_dict=True)
-		doc = self.get_integration_references(payment_request_doc)
+		customer = frappe.get_cached_doc("Customer", payment_request_doc.customer)
 
-		if doc.stancer_settings == self.name and doc.stancer_customer_id:
-			return doc.stancer_customer_id
+		if stancer_id := customer.get("payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)):
+			return stancer_id[0].customer_id
 
 		customer_doc = frappe.get_doc("Customer", payment_request_doc.customer)
 		primary_contact = self.get_primary_contact(customer_doc)
@@ -99,21 +111,14 @@ class StancerSettings(PaymentGatewayController):
 		)
 
 		stancer_customer = customer_api.create(data=dict(**customer_obj))
-		doc.stancer_customer_id = stancer_customer.get("id")
-		doc.stancer_settings = self.name
-		doc.save(ignore_permissions=True)
+
+		customer.append("payment_gateways_references", {
+			"payment_gateway": payment_request_doc.payment_gateway,
+			"customer_id": stancer_customer.get("id")
+		})
+		customer.save(ignore_permissions=True)
 
 		return stancer_customer.get("id")
-
-	@staticmethod
-	def get_integration_references(payment_request_doc):
-		if frappe.db.exists("Integration References", dict(customer=payment_request_doc.customer)):
-			doc = frappe.get_doc("Integration References", dict(customer=payment_request_doc.customer))
-		else:
-			doc = frappe.new_doc("Integration References")
-			doc.customer = payment_request_doc.customer
-
-		return doc
 
 	@staticmethod
 	def get_primary_contact(customer):
@@ -193,13 +198,19 @@ class StancerSettings(PaymentGatewayController):
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 
 	def register_customer(self, payment_request, payment):
-		if payment.get("customer"):
-			doc = self.get_integration_references(payment_request)
-			if (not doc.stancer_settings or doc.stancer_settings == self.name) and doc.stancer_customer_id != payment.get("customer", {}).get("id"):
-				doc.stancer_customer_id = payment.get("customer", {}).get("id")
-				doc.stancer_settings = self.name
-				doc.save()
-
+		if payment.get("customer") and payment.get("customer", {}).get("id"):
+			customer = frappe.get_cached_doc("Customer", payment_request.customer)
+			payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stancer Settings", gateway_controller=self.name, disabled=0))
+			if row_exists := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway)):
+				if row_exists[0].customer_id == payment.get("customer", {}).get("id"):
+					return
+				row_exists[0].customer_id = payment.get("customer", {}).get("id")
+			else:
+				customer.append("payment_gateways_references", {
+					"payment_gateway": payment_gateway,
+					"customer_id": payment.get("customer", {}).get("id")
+				})
+			customer.save()
 
 @frappe.whitelist()
 def update_payment_request_status(payment_request):
