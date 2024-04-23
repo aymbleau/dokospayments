@@ -130,6 +130,14 @@ def can_make_immediate_payment(payment_request, controller):
 		return bool(reference.payment_method_id)
 
 
+def get_customer_from_integration_id(payment_gateway, customer_id):
+	return frappe.db.get_value(
+		"Payment Gateways References",
+		dict(parenttype="Customer", payment_gateway=payment_gateway, customer_id=customer_id),
+		"parent",
+	)
+
+
 def after_migrate():
 	make_custom_fields()
 

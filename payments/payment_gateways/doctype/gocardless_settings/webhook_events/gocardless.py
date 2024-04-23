@@ -8,7 +8,7 @@ from payments.payment_gateways.doctype.gocardless_settings.api import (
 	GoCardlessPayments,
 )
 
-from erpnext.selling.doctype.customer.customer import get_customer_from_integration_id
+from payments.utils.utils import get_customer_from_integration_id
 
 MANDATES_STATUS = {
 	"customer_approval_granted": "Pending Customer Approval",
