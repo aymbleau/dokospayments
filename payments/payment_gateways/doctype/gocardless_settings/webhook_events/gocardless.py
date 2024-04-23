@@ -8,6 +8,8 @@ from payments.payment_gateways.doctype.gocardless_settings.api import (
 	GoCardlessPayments,
 )
 
+from payments.utils.utils import get_customer_from_integration_id
+
 MANDATES_STATUS = {
 	"customer_approval_granted": "Pending Customer Approval",
 	"customer_approval_skipped": "Pending Submission",
@@ -140,11 +142,8 @@ class GoCardlessWebhookHandler:
 	def create_mandate(self, mandate):
 		gc_mandate = GoCardlessMandates(self.gocardless_settings).get(mandate) or {}
 		gocardless_customer = gc_mandate.links.customer
-		customer = frappe.db.get_value(
-			"Integration References", {"gocardless_customer_id": gocardless_customer}, ["customer"]
-		)
-
-		if customer:
+		payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="GoCardless Settings", gateway_controller=self.gocardless_settings.name, disabled=0))
+		if payment_gateway and (customer := get_customer_from_integration_id(payment_gateway, gocardless_customer)):
 			GoCardlessMandates(self.gocardless_settings).register(mandate, customer)
 
 	def set_mandate_status(self, mandate, status):
