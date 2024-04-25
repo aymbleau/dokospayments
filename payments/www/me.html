@@ -1,0 +1,109 @@
+{% from "frappe/templates/includes/avatar_macro.html" import avatar %}
+{% extends "frappe/www/me.html" %}
+
+{% block head_include %}
+{% if enable_stripe %}
+<script src="https://js.stripe.com/v3/"></script>
+{% endif %}
+{% endblock %}
+
+
+{% block account_content %}
+{% if credits_balance %}
+<div class="col d-flex justify-content-between align-items-center">
+	<span>
+		<div class="my-account-item">{{_("Available booking credits") }}</div>
+		{% for bal in credits_balance %}
+		<div class="my-account-item-desc">{{ bal }}: <span class="muted">{{ credits_balance[bal] or "" }}</span>
+		</div>
+		{% endfor %}
+	</span>
+</div>
+{% endif %}
+{% if enable_stripe %}
+<div class="col d-flex justify-content-between align-items-center">
+	<span>
+		<div class="my-account-item">{{ _("Manage your payment methods") }}</div>
+		{% for details in stripe_payment_methods.data %}
+		<div class="my-account-item-desc">{{ details.card.brand or '' }}: {{ details.card.name or '' }} xxxxx-{{
+			details.card.last4 or '' }} ({{ details.card.exp_month }}/{{ details.card.exp_year }})
+			{% if stripe_payment_methods.data|length > 1 %}
+			<button class="remove-card">
+				<svg class="right-icon icon icon-sm" id="{{ details.id }}">
+					<use xlink:href="#icon-delete">
+					</use>
+				</svg>
+			</button>
+			<!-- <button class="btn btn-xs btn-danger remove-card" id="{{ details.id }}">{{ _("Delete card") }}</button> -->
+			{% endif %}
+		</div>
+		{% endfor %}
+	</span>
+	<span class="my-account-item-link">
+		<button id="add-card" class="btn btn-secondary">
+			<span class="item-link-text">{{_("Add a new card") }}</span>
+		</button>
+	</span>
+</div>
+<div class="d-none" id="card-form">
+	<form method="post">
+		<div class="mt-5 mb-5">
+			<label for="card-element" class="my-account-item">
+				{{ _("Credit or debit card") }}
+			</label>
+			<div id="card-element">
+				<!-- A Stripe Element will be inserted here. -->
+			</div>
+
+			<!-- Used to display form errors. -->
+			<div id="card-errors" role="alert"></div>
+		</div>
+		<div class="text-right">
+			<button class="btn btn-primary" id="card-submit">{{ _("Add this card") }}</button>
+		</div>
+	</form>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block script %}
+<script>
+	{% include "templates/includes/payment_methods.js" %}
+</script>
+{{ include_script("dialog.bundle.js") }}
+{{ include_script("controls.bundle.js") }}
+{% endblock %}
+
+
+{% block style %}
+<style>
+	.StripeElement {
+		box-sizing: border-box;
+
+		height: 40px;
+
+		padding: 10px 12px;
+
+		border: 1px solid transparent;
+		border-radius: 4px;
+		background-color: white;
+
+		box-shadow: 0 1px 3px 0 #e6ebf1;
+		-webkit-transition: box-shadow 150ms ease;
+		transition: box-shadow 150ms ease;
+	}
+
+	.StripeElement--focus {
+		box-shadow: 0 1px 3px 0 #cfd7df;
+	}
+
+	.StripeElement--invalid {
+		border-color: #fa755a;
+	}
+
+	.StripeElement--webkit-autofill {
+		background-color: #fefde5 !important;
+	}
+</style>
+{% endblock %}
