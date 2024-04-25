@@ -63,7 +63,7 @@ class TestStancerSettings(FrappeTestCase):
 			patch.object(StancerPaymentIntentsAPI, "create", return_value=payment_intent_object),
 		):
 			url = settings.get_payment_url(**payment_data)
-			self.assertEqual(url, "https://dokos.io?lang=f")
+			self.assertEqual(url, "https://dokos.io?lang=fr")
 
 
 def make_payment_request(reference_doctype=None, reference_name=None):
