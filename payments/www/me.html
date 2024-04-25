@@ -1,4 +1,3 @@
-{% from "frappe/templates/includes/avatar_macro.html" import avatar %}
 {% extends "frappe/www/me.html" %}
 
 {% block head_include %}
@@ -28,13 +27,13 @@
 		<div class="my-account-item-desc">{{ details.card.brand or '' }}: {{ details.card.name or '' }} xxxxx-{{
 			details.card.last4 or '' }} ({{ details.card.exp_month }}/{{ details.card.exp_year }})
 			{% if stripe_payment_methods.data|length > 1 %}
-			<button class="remove-card">
-				<svg class="right-icon icon icon-sm" id="{{ details.id }}">
+			<button class="remove-stripe-card btn btn-xs btn-danger" id="{{ details.id }}">
+				<svg class="right-icon icon icon-sm">
 					<use xlink:href="#icon-delete">
 					</use>
 				</svg>
 			</button>
-			<!-- <button class="btn btn-xs btn-danger remove-card" id="{{ details.id }}">{{ _("Delete card") }}</button> -->
+			<!-- <button class="btn btn-xs btn-danger remove-stripe-card" id="{{ details.id }}">{{ _("Delete card") }}</button> -->
 			{% endif %}
 		</div>
 		{% endfor %}
@@ -62,6 +61,23 @@
 			<button class="btn btn-primary" id="card-submit">{{ _("Add this card") }}</button>
 		</div>
 	</form>
+</div>
+{% endif %}
+
+{% if stancer_payment_methods %}
+<div class="col d-flex justify-content-between align-items-center">
+	<span>
+		<div class="my-account-item">{{ _("Manage your payment methods") }}</div>
+		<div class="my-account-item-desc">{{ stancer_payment_methods.brand or '' }}: {{ stancer_payment_methods.name or '' }} xxxxx-{{
+			stancer_payment_methods.last4 or '' }} ({{ stancer_payment_methods.exp_month }}/{{ stancer_payment_methods.exp_year }})
+			<button class="remove-stancer-card btn btn-xs btn-danger" id="{{ stancer_payment_methods.id }}">
+				<svg class="right-icon icon icon-sm">
+					<use xlink:href="#icon-delete">
+					</use>
+				</svg>
+			</button>
+		</div>
+	</span>
 </div>
 {% endif %}
 
