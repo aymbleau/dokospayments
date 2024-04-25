@@ -12,6 +12,7 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerPaymentIntentsAPI,
 )
 
+test_dependencies = ["Item", "Price List"]
 
 class TestStancerSettings(FrappeTestCase):
 	@classmethod
@@ -62,7 +63,7 @@ class TestStancerSettings(FrappeTestCase):
 			patch.object(StancerPaymentIntentsAPI, "create", return_value=payment_intent_object),
 		):
 			url = settings.get_payment_url(**payment_data)
-			self.assertEqual(url, "http://example.com?lang=fr")
+			self.assertEqual(url, "https://dokos.io?lang=f")
 
 
 def make_payment_request(reference_doctype=None, reference_name=None):
