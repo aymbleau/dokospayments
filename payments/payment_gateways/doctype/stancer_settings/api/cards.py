@@ -1,7 +1,3 @@
-from dataclasses import dataclass
-
-import frappe
-
 from payments.payment_gateways.doctype.stancer_settings.api.base import StancerAPI
 
 class StancerCardsAPI(StancerAPI):
@@ -12,3 +8,7 @@ class StancerCardsAPI(StancerAPI):
 	def get_one(self, id):
 		self.url = f"cards/{id}"
 		return super().get()
+
+	def delete(self, id):
+		self.url = f"cards/{id}"
+		return super().delete()
