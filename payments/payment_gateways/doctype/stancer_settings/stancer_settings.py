@@ -99,10 +99,10 @@ class StancerSettings(PaymentGatewayController):
 			return stancer_id[0].customer_id
 
 		customer_doc = frappe.get_doc("Customer", payment_request_doc.customer)
-		primary_contact = self.get_primary_contact(customer_doc)
-		primary_address = self.get_primary_address(customer_doc)
+		primary_contact = self.get_primary_contact(customer_doc) or frappe._dict()
+		primary_address = self.get_primary_address(customer_doc) or frappe._dict()
 		country_code = None
-		if primary_address.country:
+		if primary_address and primary_address.country:
 			country_code = frappe.db.get_value("Country", primary_address.country, "code")
 		customer_api = StancerCustomersAPI(self)
 		customer_obj = StancerCustomer(
