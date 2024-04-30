@@ -13,3 +13,7 @@ def get_context(context):
 			payment_gateway = frappe.db.get_value("Payment Request", payment_request, "payment_gateway")
 			gateway_controller = get_payment_gateway_controller(payment_gateway)
 			gateway_controller.run_method("on_payment_success", payment_request=payment_request)
+
+	else:
+		frappe.local.flags.redirect_location = "payment-failed"
+		raise frappe.Redirect
