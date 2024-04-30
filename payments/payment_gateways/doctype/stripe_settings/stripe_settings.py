@@ -179,11 +179,16 @@ class StripeSettings(PaymentGatewayController):
 		)
 
 	def get_stripe_customer_id(self, customer):
-		return frappe.db.get_value(
-			"Integration References",
-			dict(customer=customer, stripe_settings=self.name),
-			"stripe_customer_id",
-		)
+		if payment_gateway := frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0)):
+			return frappe.db.get_value(
+				"Payment Gateways References",
+				dict(
+					parenttype="Customer",
+					parent=customer,
+					payment_gateway=payment_gateway,
+				),
+				"customer_id"
+			)
 
 	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata):
 		try:
