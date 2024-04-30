@@ -39,7 +39,7 @@ class StripeSetupWebhooksController(BaseStripeWebhooksController):
 				return self.failure("Missing customer in reference document: " + repr(self.get_reference_document()))
 
 		if customer_docname:
-			# Update/Create the Integration References
+			# Update/Create the references in customer
 			customer_api.register(stripe_customer_id, customer_docname)
 
 		# Update the default payment method
