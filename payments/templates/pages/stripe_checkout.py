@@ -83,7 +83,7 @@ def get_context(context):
 				frappe.log_error(msg[:140], msg, **metadata)
 				return redirect_to_settings_incorrect()
 
-		# Create/update Integration References
+		# Create/update the references in customer
 		customer_api.register(stripe_customer_id, customer_docname)
 
 		# If an email is already set, the user won't be able to change it on the Stripe Checkout page.
