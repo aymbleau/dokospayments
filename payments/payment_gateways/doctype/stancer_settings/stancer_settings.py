@@ -3,7 +3,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import call_hook_method, cint, get_url
+from frappe.utils import call_hook_method, cint, get_url, flt
 from frappe.contacts.doctype.contact.contact import get_default_contact
 from frappe.contacts.doctype.address.address import get_default_address
 
@@ -206,7 +206,7 @@ class StancerSettings(PaymentGatewayController):
 		payment_request_doc = frappe.get_doc("Payment Request", payment_request)
 		payment_intents_api = StancerPaymentIntentsAPI(self)
 
-		payments = []
+		payments = {}
 		if payment_request_doc.transaction_reference:
 			payments = payment_intents_api.get_payments(payment_request_doc.transaction_reference)
 
@@ -282,6 +282,15 @@ class StancerSettings(PaymentGatewayController):
 				message=frappe.get_traceback(),
 				reference_doctype=isinstance(metadata, dict) and metadata.get("reference_doctype"),
 			)
+
+	def get_transaction_fees(self, payment_intent):
+		payment_intents_api = StancerPaymentIntentsAPI(self)
+		payment_intent_payments = payment_intents_api.get_payments(payment_intent)
+		return frappe._dict(
+			base_amount = flt(payment_intent_payments.amount) / 100.0,
+			fee_amount = flt(payment_intent_payments.fee) / 100.0,
+			exchange_rate = 1
+		)
 
 @frappe.whitelist()
 def update_payment_request_status(payment_request):
