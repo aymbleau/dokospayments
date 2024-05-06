@@ -287,8 +287,8 @@ class StancerSettings(PaymentGatewayController):
 		payment_intents_api = StancerPaymentIntentsAPI(self)
 		payment_intent_payments = payment_intents_api.get_payments(payment_intent)
 		return frappe._dict(
-			base_amount = flt(payment_intent_payments.amount) / 100.0,
-			fee_amount = flt(payment_intent_payments.fee) / 100.0,
+			base_amount = flt(payment_intent_payments.get("amount")) / 100.0,
+			fee_amount = flt(payment_intent_payments.get("fee")) / 100.0,
 			exchange_rate = 1
 		)
 
