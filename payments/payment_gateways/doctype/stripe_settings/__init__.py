@@ -88,7 +88,7 @@ def create_new_integration_log(event, account):
 	if event.id != TEST_EVENT_ID:
 		integration_request.flags._name = event.id
 
-	integration_request.insert(ignore_permissions=True)
+	integration_request.insert(ignore_permissions=True, ignore_if_duplicate=True)
 	frappe.db.commit()
 
 	return integration_request
