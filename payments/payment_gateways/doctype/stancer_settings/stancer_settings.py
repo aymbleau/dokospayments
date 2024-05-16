@@ -204,32 +204,37 @@ class StancerSettings(PaymentGatewayController):
 
 	def on_payment_success(self, payment_request: str):
 		payment_request_doc = frappe.get_doc("Payment Request", payment_request)
-		payment_intents_api = StancerPaymentIntentsAPI(self)
-
-		payments = {}
+		payment = {}
 		if payment_request_doc.transaction_reference:
-			payments = payment_intents_api.get_payments(payment_request_doc.transaction_reference)
+			payment = self.get_processed_payment(payment_request_doc.transaction_reference)
 
-		if not payments.get("payments"):
+		if not payment:
 			payments_api = StancerPaymentsAPI(self)
-			payments = payments_api.get_list(dict(order_id=payment_request))
+			if payments := payments_api.get_list(dict(order_id=payment_request)):
+				payment = payments[0]
 
 		status = "Pending"
 		reference_no = None
-		if payments.get("payments"):
-			if any(payment.get("status") for payment in payments.get("payments") if payment.get("status") in PAYMENT_STATUSES["success"]):
+		if payment:
+			if payment.get("status") in PAYMENT_STATUSES["success"]:
 				status = "Paid"
-			elif any(payment.get("status") for payment in payments.get("payments") if payment.get("status") in PAYMENT_STATUSES["failure"]):
+			elif payment.get("status") in PAYMENT_STATUSES["failure"]:
 				status = "Failed"
 
-			reference = payments.get("payments")[0]
-			reference_no = reference.get("id")
-			self.register_customer(payment_request_doc, reference)
+			reference_no = payment.get("id")
+			self.register_customer(payment_request_doc, payment)
 
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 
 		frappe.local.flags.redirect_location = "payment-failed" if status == "Failed" else "payment-success"
 		raise frappe.Redirect
+
+	def get_processed_payment(self, payment_intent):
+		payment_intents_api = StancerPaymentIntentsAPI(self)
+		if payments := payment_intents_api.get_payments(payment_intent):
+			return next(iter(payments.get("payments")))
+
+		return {}
 
 	def register_customer(self, payment_request, payment):
 		if payment.get("customer") and payment.get("customer", {}).get("id"):
@@ -283,12 +288,12 @@ class StancerSettings(PaymentGatewayController):
 				reference_doctype=isinstance(metadata, dict) and metadata.get("reference_doctype"),
 			)
 
-	def get_transaction_fees(self, payment_intent):
-		payment_intents_api = StancerPaymentIntentsAPI(self)
-		payment_intent_payments = payment_intents_api.get_payments(payment_intent)
+	def get_transaction_fees(self, payment):
+		payments_api = StancerPaymentsAPI(self)
+		stancer_payment = payments_api.get_one(payment)
 		return frappe._dict(
-			base_amount = flt(payment_intent_payments.get("amount")) / 100.0,
-			fee_amount = flt(payment_intent_payments.get("fee")) / 100.0,
+			base_amount = flt(stancer_payment.get("amount")) / 100.0,
+			fee_amount = flt(stancer_payment.get("fee")) / 100.0,
 			exchange_rate = 1
 		)
 
