@@ -89,7 +89,11 @@ class StancerSettings(PaymentGatewayController):
 			)
 
 	def get_customer_references(self, customer, payment_gateway):
-		return frappe.get_cached_doc("Customer", customer).getone("payment_gateways_references", dict(payment_gateway=payment_gateway))
+		customer = frappe.get_cached_doc("Customer", customer)
+		if references := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway), limit=1):
+			return references[0]
+
+		return {}
 
 	def get_or_create_customer(self, payment_request):
 		payment_request_doc = frappe.db.get_value("Payment Request", payment_request, ["customer", "email_to", "payment_gateway"], as_dict=True)
