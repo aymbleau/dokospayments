@@ -56,12 +56,10 @@
    "label": "Debit/Credit Card"
   },
   {
-   "default": "0",
-   "description": "Available soon",
+   "default": "1",
    "fieldname": "sepa",
    "fieldtype": "Check",
-   "label": "Sepa Direct Debit",
-   "read_only": 1
+   "label": "Sepa Direct Debit"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -72,7 +70,7 @@
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2024-04-25 11:09:44.553612",
+ "modified": "2024-06-24 11:09:44.553612",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "Stancer Settings",
