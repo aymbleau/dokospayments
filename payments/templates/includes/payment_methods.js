@@ -135,7 +135,6 @@ stancer_payment_methods = class {
 			event.target.setAttribute("disabled", "disabled");
 			event.target.classList.add("disabled")
 			event.target.innerText = __("Processing...");
-			console.log(event.target.id)
 			me.delete_card(event.target.id)
 		})
 	}
