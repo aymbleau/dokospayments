@@ -55,7 +55,7 @@ def get_context(context):
 
 			elif gateway.gateway_settings == "Stancer Settings" and not context.stancer_payment_methods:
 				settings = frappe.get_cached_doc("Stancer Settings", gateway.gateway_controller)
-				if payment_gateways_reference.payment_method_id:
+				if payment_gateways_reference.payment_method == "card" and payment_gateways_reference.payment_method_id:
 					context.stancer_payment_methods = StancerCardsAPI(settings).get_one(payment_gateways_reference.payment_method_id)
 
 		context.credits_balance = get_balance(customer.name)
