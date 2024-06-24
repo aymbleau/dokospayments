@@ -13,6 +13,10 @@ class StancerCustomersAPI(StancerAPI):
 		self.url = f"customers/{id}"
 		return super().get()
 
+	def delete(self, id):
+		self.url = f"customers/{id}"
+		return super().delete()
+
 @dataclass
 class StancerCustomer(frappe._dict):
 	email: str | None

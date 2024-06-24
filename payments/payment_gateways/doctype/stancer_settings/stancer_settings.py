@@ -97,12 +97,11 @@ class StancerSettings(PaymentGatewayController):
 
 	def get_or_create_customer(self, payment_request):
 		payment_request_doc = frappe.db.get_value("Payment Request", payment_request, ["customer", "email_to", "payment_gateway"], as_dict=True)
-		customer = frappe.get_cached_doc("Customer", payment_request_doc.customer)
+		customer_doc = frappe.get_cached_doc("Customer", payment_request_doc.customer)
 
-		if stancer_id := customer.get("payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)):
+		if stancer_id := customer_doc.get("payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)):
 			return stancer_id[0].customer_id
 
-		customer_doc = frappe.get_doc("Customer", payment_request_doc.customer)
 		primary_contact = self.get_primary_contact(customer_doc) or frappe._dict()
 		primary_address = self.get_primary_address(customer_doc) or frappe._dict()
 		country_code = None
@@ -120,12 +119,12 @@ class StancerSettings(PaymentGatewayController):
 
 		stancer_customer = customer_api.create(data=dict(**customer_obj))
 
-		customer.append("payment_gateways_references", {
+		customer_doc.append("payment_gateways_references", {
 			"payment_gateway": payment_request_doc.payment_gateway,
 			"customer_id": stancer_customer.get("id")
 		})
-		customer.flags.ignore_permissions = True
-		customer.save()
+		customer_doc.flags.ignore_permissions = True
+		customer_doc.save()
 
 		return stancer_customer.get("id")
 
