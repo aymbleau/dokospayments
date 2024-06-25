@@ -164,7 +164,7 @@ class StancerSettings(PaymentGatewayController):
 		payment_intent_api = StancerPaymentIntentsAPI(self)
 		payment_intent = StancerPaymentIntent(
 			description = data.get("description") or data.get("title"),
-			amount = cint(data.get("amount")) * 100,
+			amount = round(flt(data.get("amount")) * 100),
 			currency = data.get("currency").lower(),
 			order_id = data.get("order_id"),
 			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else "payment-success"),
@@ -189,7 +189,7 @@ class StancerSettings(PaymentGatewayController):
 		payment_api = StancerPaymentsAPI(self)
 		payment = StancerPayment(
 			description = data.get("description") or data.get("title"),
-			amount = cint(data.get("amount")) * 100,
+			amount = round(flt(data.get("amount")) * 100),
 			currency = data.get("currency").lower(),
 			order_id = data.get("order_id"),
 			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else "payment-success"),
