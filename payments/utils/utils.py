@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING
 import click
 from urllib.parse import urlencode
 
@@ -6,6 +7,9 @@ from frappe.model.document import Document
 from frappe import _
 from contextlib import contextmanager
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+if TYPE_CHECKING:
+	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import PaymentGatewaysReferences
 
 
 class PaymentGatewayController(Document):
@@ -113,16 +117,21 @@ def can_make_immediate_payment(payment_request, controller):
 	customer_doc = frappe.get_cached_doc("Customer", customer)
 	payment_gateway_references = customer_doc.get("payment_gateways_references", dict(payment_gateway=payment_request.payment_gateway), limit=1)
 	if payment_request.payment_gateway and payment_gateway_references:
-		reference = payment_gateway_references[0]
+		reference: "PaymentGatewaysReferences" = payment_gateway_references[0]
+
 		if controller.doctype == "Stripe Settings":
 			if reference.customer_id:
-					stripe_customer = StripeCustomer(controller).get(reference.customer_id)
-					has_default_source = bool(stripe_customer.get("default_source"))
-					has_default_payment_method = bool(stripe_customer.get("invoice_settings", {}).get("default_payment_method"))
-					return has_default_source or has_default_payment_method
+				stripe_customer = StripeCustomer(controller).get(reference.customer_id)
+				has_default_source = bool(stripe_customer.get("default_source"))
+				has_default_payment_method = bool(stripe_customer.get("invoice_settings", {}).get("default_payment_method"))
+				return has_default_source or has_default_payment_method
 
 		elif controller.doctype == "GoCardless Settings":
 			return bool(controller.check_mandate_validity(payment_request.get_customer()).get("mandate"))
+
+		elif controller.doctype == "Stancer Settings":
+			if reference.customer_id and reference.payment_method_id:
+				return True
 
 		else:
 			return bool(reference.payment_method_id)
