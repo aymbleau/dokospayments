@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING
 from requests.auth import HTTPBasicAuth
 
 import frappe
@@ -5,11 +6,15 @@ from frappe.utils import get_request_session
 
 from frappe.integrations.utils import make_get_request, make_post_request, make_patch_request
 
+if TYPE_CHECKING:
+	from payments.payment_gateways.doctype.stancer_settings.stancer_settings import StancerSettings
+
+
 class StancerAPI:
 	def __init__(self, gateway):
 		self.base = "https://api.stancer.com/v2/"
-		self.gateway = gateway
-		self.auth = HTTPBasicAuth(gateway.get_secret_key(), None)
+		self.gateway: "StancerSettings" = gateway
+		self.auth = HTTPBasicAuth(gateway.get_secret_key(), "")
 
 	def get(self, params={}):
 		return make_get_request(
