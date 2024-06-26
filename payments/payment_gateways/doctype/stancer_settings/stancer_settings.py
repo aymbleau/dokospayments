@@ -243,8 +243,13 @@ class StancerSettings(PaymentGatewayController):
 		if payment.get("customer") and payment.get("customer", {}).get("id"):
 			customer = frappe.get_cached_doc("Customer", payment_request.customer)
 			payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stancer Settings", gateway_controller=self.name, disabled=0))
-			payment_method = "sepa" if payment.get("sepa") else ("card" if payment.get("card") else None)
-			payment_method_id = payment.get("sepa", {}).get("id") or payment.get("card", {}).get("id")
+
+			payment_methods = ["sepa", "card"]
+			for pm_name in payment_methods:
+				if pm_info := payment.get(pm_name):
+					payment_method = pm_name
+					payment_method_id = pm_info.get("id")
+					break
 
 			if row_exists := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway)):
 				if (
