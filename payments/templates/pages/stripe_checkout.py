@@ -190,23 +190,24 @@ def make_payment_intent(
 	return payment_intent
 
 
-def create_payment_request(**kwargs):
-	# TODO: Refactor implementation
+def create_payment_request(
+	reference_doctype=None,
+	reference_name=None,
+	grand_total=None,
+	currency=None,
+	payment_gateway=None,
+):
 	from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
 
-	return frappe.get_doc(
-		make_payment_request(
-			**{
-				"dt": kwargs.get("reference_doctype"),
-				"dn": kwargs.get("reference_name"),
-				"grand_total": kwargs.get("grand_total"),
-				"submit_doc": True,
-				"return_doc": True,
-				"mute_email": 1,
-				"currency": kwargs.get("currency"),
-				"payment_gateway": kwargs.get("payment_gateway"),
-			}
-		)
+	return make_payment_request(
+		dt=reference_doctype,
+		dn=reference_name,
+		grand_total=grand_total,
+		submit_doc=True,
+		return_doc=True,
+		mute_email=1,
+		currency=currency,
+		payment_gateway=payment_gateway
 	)
 
 
