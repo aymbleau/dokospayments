@@ -97,3 +97,7 @@ unittests:
 
   script:
     - su -c "cd /home/dokotest/dokos-bench && bench --site test_site run-parallel-tests --app payments" dokotest
+
+  after_script:
+    - bench generate-pot-file --app payments
+    - bench update-po-files --app payments --locale fr
