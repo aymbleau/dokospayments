@@ -17,13 +17,16 @@ PAYMENT_STATUSES = {
 	"pending": ["Pending", "Unknown", "Registered", "Refunding", "Waiting", "Contested", "WaitingBankValidation", "WaitingBankWithdraw", "WaitingAuthentication", "Init"],
 	"success": ["Authorized", "AuthorizedPreprod", "Corrected", "NoDonation"],
 	"failure": ["Refused", "Error", "Refunded", "Canceled", "Abandoned", "Inconsistent"],
-	"techical": ["Deleted"]
+	"technical": ["Deleted"]
 }
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.helloasso_settings.webhooks?account="
 
 class HelloAssoSettings(PaymentGatewayController):
 	supported_currencies = ["EUR"]
+
+	def validate(self):
+		self.callback_url = get_url(f"{WEBHOOK_ENDPOINT}{self.name}")
 
 	def get_access_token(self):
 		if not (self.client_id and self.client_secret):
