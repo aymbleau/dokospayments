@@ -13,7 +13,9 @@
   "use_sandbox",
   "column_break_totz",
   "organization_slug",
-  "connected_application"
+  "connected_application",
+  "section_break_fboz",
+  "callback_url"
  ],
  "fields": [
   {
@@ -55,6 +57,16 @@
    "fieldname": "use_sandbox",
    "fieldtype": "Check",
    "label": "Use Sandbox"
+  },
+  {
+   "fieldname": "section_break_fboz",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "callback_url",
+   "fieldtype": "Data",
+   "label": "Callback URL",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
@@ -65,7 +77,7 @@
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2024-08-23 15:44:34.248314",
+ "modified": "2024-08-23 16:09:55.083877",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "HelloAsso Settings",
