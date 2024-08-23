@@ -229,7 +229,7 @@ class StancerSettings(PaymentGatewayController):
 
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 
-		frappe.local.flags.redirect_location = "payment-failed" if status == "Failed" else "payment-success"
+		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
 		raise frappe.Redirect
 
 	def get_processed_payment(self, ref: str):
