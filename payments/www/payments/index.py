@@ -32,7 +32,15 @@ def get_context(context):
 		return
 
 	if reference_document:
-		context.enabled_mode_of_payments = get_modes_of_payment()
+		mode_of_payments = get_modes_of_payment()
+		for mop in mode_of_payments:
+			# Specific mandatory message for HelloAsso
+			if mop.payment_gateway and frappe.get_cached_value("Payment Gateway", mop.payment_gateway, "gateway_settings") == "HelloAsso Settings":
+				mop.description = """
+					Le modèle solidaire de HelloAsso garantit que 100% de votre paiement sera versé à l’association choisie.<br>
+					Vous pouvez soutenir l’aide qu’ils apportent aux associations en laissant une contribution volontaire à HelloAsso au moment de votre paiement.
+					"""
+		context.enabled_mode_of_payments = mode_of_payments
 
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
