@@ -89,7 +89,7 @@ class TestStancerSettings(FrappeTestCase):
 			frappe.db.commit()
 
 			# 2. Landing after payment has been registered
-			self.assertRaises(frappe.exceptions.Redirect, settings.on_payment_success, payment_request.name)
+			self.assertRaises(frappe.exceptions.Redirect, settings.on_payment_success, "Payment Request", payment_request.name)
 
 			# 2. Card should be registered after landing
 			customer = frappe.get_doc("Customer", so.customer)
