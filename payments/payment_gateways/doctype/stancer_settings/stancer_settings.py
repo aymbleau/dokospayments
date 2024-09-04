@@ -1,6 +1,8 @@
 # Copyright (c) 2024, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from urllib.parse import quote_plus
+
 import frappe
 from frappe import _
 from frappe.utils import call_hook_method, cint, get_url, flt
@@ -95,8 +97,11 @@ class StancerSettings(PaymentGatewayController):
 
 		return {}
 
-	def get_or_create_customer(self, payment_request):
-		payment_request_doc = frappe.db.get_value("Payment Request", payment_request, ["customer", "email_to", "payment_gateway"], as_dict=True)
+	def get_or_create_customer(self, payment_request_doctype, payment_request):
+		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
+		if not payment_request_doc.customer:
+			return
+
 		customer_doc = frappe.get_cached_doc("Customer", payment_request_doc.customer)
 
 		if stancer_id := customer_doc.get("payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)):
@@ -110,7 +115,7 @@ class StancerSettings(PaymentGatewayController):
 		customer_api = StancerCustomersAPI(self)
 		customer_obj = StancerCustomer(
 			name = customer_doc.customer_name,
-			email=payment_request_doc.email_to or primary_contact.get("email_id"),
+			email=payment_request_doc.get("email_to") or payment_request_doc.get("email") or primary_contact.get("email_id"),
 			mobile = primary_contact.mobile_no,
 			legal_id = customer_doc.tax_id,
 			country = country_code,
@@ -158,22 +163,21 @@ class StancerSettings(PaymentGatewayController):
 
 	def create_payment_intent(self, **kwargs):
 		data = kwargs
+		customer_id = data.get("customer_id") or self.get_or_create_customer(data.get("reference_doctype"), data.get("reference_docname"))
 
-		customer_id = data.get("customer_id") or self.get_or_create_customer(data.get("order_id"))
-
+		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		payment_intent_api = StancerPaymentIntentsAPI(self)
 		payment_intent = StancerPaymentIntent(
 			description = data.get("description") or data.get("title"),
 			amount = round(flt(data.get("amount")) * 100),
 			currency = data.get("currency").lower(),
 			order_id = data.get("order_id"),
-			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else "payment-success"),
+			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else default_return_url),
 			methods_allowed=self.get_payment_methods(),
 			customer = customer_id,
 			card=data.get("card"),
 			sepa=data.get("sepa")
 		)
-
 		stancer_payment_intent = payment_intent_api.create(data=dict(**payment_intent))
 
 		if data.get("reference_doctype") == "Payment Request":
@@ -186,13 +190,14 @@ class StancerSettings(PaymentGatewayController):
 
 		customer_id = data.get("customer_id") or self.get_or_create_customer(data.get("order_id"))
 
+		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		payment_api = StancerPaymentsAPI(self)
 		payment = StancerPayment(
 			description = data.get("description") or data.get("title"),
 			amount = round(flt(data.get("amount")) * 100),
 			currency = data.get("currency").lower(),
 			order_id = data.get("order_id"),
-			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else "payment-success"),
+			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else default_return_url),
 			methods_allowed=self.get_payment_methods(),
 			customer = customer_id,
 			card=data.get("card"),
@@ -200,21 +205,21 @@ class StancerSettings(PaymentGatewayController):
 			unique_id=data.get("unique_id")
 		)
 
-		stancer_payment_intent = payment_api.create(data=dict(**payment))
+		stancer_payment = payment_api.create(data=dict(**payment))
 
-		return stancer_payment_intent
+		return stancer_payment
 
 
-	def on_payment_success(self, payment_request: str):
-		payment_request_doc = frappe.get_doc("Payment Request", payment_request)
+	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
+		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		payment = {}
-		if payment_request_doc.transaction_reference:
+		if payment_request_doc.get("transaction_reference"):
 			payment = self.get_processed_payment(payment_request_doc.transaction_reference)
 
 		if not payment:
 			payments_api = StancerPaymentsAPI(self)
 			if payments := payments_api.get_list(dict(order_id=payment_request)):
-				payment = payments[0]
+				payment = next(iter(payments.get("payments")))
 
 		status = "Pending"
 		reference_no = None

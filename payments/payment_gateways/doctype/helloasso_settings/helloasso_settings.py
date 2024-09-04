@@ -162,10 +162,10 @@ class HelloAssoSettings(PaymentGatewayController):
 		return {}
 
 
-	def on_payment_success(self, payment_request: str):
-		payment_request_doc = frappe.get_doc("Payment Request", payment_request)
+	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
+		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		payment = {}
-		if payment_request_doc.transaction_reference:
+		if payment_request_doc.get("transaction_reference"):
 			payment = self.get_processed_payment(payment_request_doc.transaction_reference)
 
 		status = "Pending"
