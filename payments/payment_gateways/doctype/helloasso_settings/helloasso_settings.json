@@ -42,7 +42,8 @@
    "fieldname": "connected_application",
    "fieldtype": "Link",
    "label": "Connected Application",
-   "options": "Connected App"
+   "options": "Connected App",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_totz",
@@ -79,7 +80,7 @@
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2024-08-23 16:19:13.398706",
+ "modified": "2024-08-24 16:19:13.398706",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "HelloAsso Settings",
