@@ -234,6 +234,9 @@ class StancerSettings(PaymentGatewayController):
 			reference_no = payment.get("id")
 			self.register_customer(payment_request_doc, payment)
 
+		if not reference_no and payment_request_doc.get("transaction_reference"):
+			reference_no = payment_request_doc.transaction_reference
+
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 
 		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
