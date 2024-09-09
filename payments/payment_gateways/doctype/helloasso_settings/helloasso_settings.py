@@ -118,13 +118,14 @@ class HelloAssoSettings(PaymentGatewayController):
 			frappe.throw(_("HelloAsso checkout can only be used on a secure HTTPS site."))
 
 		url = f"organizations/{self.organization_slug}/checkout-intents"
+		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		params = {
 			"totalAmount": round(flt(kwargs.get("amount")) * 100),
 			"initialAmount": round(flt(kwargs.get("amount")) * 100),
 			"itemName": kwargs.get("description"),
 			"backUrl": frappe.request.headers.get("Referer"),
 			"errorUrl": get_url("payment-failed"),
-			"returnUrl": get_url(f"payment-return?payment_key={kwargs.get('payment_key')}" if kwargs.get("payment_key") else "payment-success"),
+			"returnUrl": get_url(f"payment-return?payment_key={kwargs.get('payment_key')}" if kwargs.get("payment_key") else default_return_url),
 			"containsDonation": False, # TODO: Add option to HelloAsso Settings and webforms
 			"payer": self.get_payer(**kwargs),
 			"metadata": {
@@ -135,7 +136,7 @@ class HelloAssoSettings(PaymentGatewayController):
 		if payment_intent := client.post(url, params):
 			if kwargs.get("reference_doctype") == "Payment Request":
 				frappe.db.set_value(kwargs["reference_doctype"], kwargs["reference_docname"], "transaction_reference", payment_intent.get("id"))
-	
+
 			return payment_intent
 
 	def get_payer(self, **kwargs):
@@ -165,8 +166,8 @@ class HelloAssoSettings(PaymentGatewayController):
 	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
 		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		payment = {}
-		if payment_request_doc.get("transaction_reference"):
-			payment = self.get_processed_payment(payment_request_doc.transaction_reference)
+		if payment_intent_id := payment_request_doc.get("transaction_reference") or (frappe.form_dict and frappe.form_dict.checkoutIntentId):
+			payment = self.get_processed_payment(payment_intent_id)
 
 		status = "Pending"
 		reference_no = None
