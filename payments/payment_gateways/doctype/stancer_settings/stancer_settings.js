@@ -4,6 +4,7 @@
 frappe.ui.form.on("Stancer Settings", {
 	refresh(frm) {
 		if (!frm.is_new()) {
+			return // Webhooks are not yet available
 			frm.add_custom_button(__('Create Stancer Webhooks'), () => {
 				frappe.confirm(
 					__("Configure webhooks on your Stancer Dashboard"),
