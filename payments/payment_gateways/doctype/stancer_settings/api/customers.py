@@ -9,6 +9,10 @@ class StancerCustomersAPI(StancerAPI):
 		super().__init__(gateway)
 		self.url = "customers"
 
+	def create(self, data):
+		self.url = "customers"
+		return super().create(data)
+
 	def get_one(self, id):
 		self.url = f"customers/{id}"
 		return super().get()

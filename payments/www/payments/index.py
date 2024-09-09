@@ -45,6 +45,15 @@ def get_context(context):
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
 
+	if len(context.enabled_mode_of_payments) == 1:
+		if payment_url := get_payment_url(
+			reference_doctype=reference_document.doctype,
+			reference_name=reference_document.name,
+			mode_of_payment=context.enabled_mode_of_payments[0].name
+		):
+			frappe.local.flags.redirect_location = payment_url
+			raise frappe.Redirect
+
 	context.reference_doctype = reference_document.doctype
 	context.reference_name = reference_document.name
 	context.subject = reference_document.get("subject") or reference_document.get("description")

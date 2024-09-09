@@ -103,16 +103,21 @@ class StancerSettings(PaymentGatewayController):
 			return
 
 		customer_doc = frappe.get_cached_doc("Customer", payment_request_doc.customer)
+		customer_api = StancerCustomersAPI(self)
 
 		if stancer_id := customer_doc.get("payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)):
-			return stancer_id[0].customer_id
+			try:
+				res = customer_api.get_one(stancer_id[0].customer_id)
+				return stancer_id[0].customer_id
+			except Exception:
+				frappe.delete_doc("Payment Gateways References", stancer_id[0].name, force=True, ignore_permissions=True)
 
 		primary_contact = self.get_primary_contact(customer_doc) or frappe._dict()
 		primary_address = self.get_primary_address(customer_doc) or frappe._dict()
 		country_code = None
 		if primary_address and primary_address.country:
 			country_code = frappe.db.get_value("Country", primary_address.country, "code")
-		customer_api = StancerCustomersAPI(self)
+
 		customer_obj = StancerCustomer(
 			name = customer_doc.customer_name,
 			email=payment_request_doc.get("email_to") or payment_request_doc.get("email") or primary_contact.get("email_id"),
@@ -219,11 +224,13 @@ class StancerSettings(PaymentGatewayController):
 		if not payment:
 			payments_api = StancerPaymentsAPI(self)
 			if payments := payments_api.get_list(dict(order_id=payment_request)):
-				payment = next(iter(payments.get("payments")))
+				if payments.get("payments"):
+					payment = next(iter(payments.get("payments")))
 
-		status = "Pending"
+		status = "Failed"
 		reference_no = None
 		if payment:
+			status = "Pending"
 			if payment.get("status") in PAYMENT_STATUSES["success"]:
 				status = "Paid"
 			elif payment.get("status") in PAYMENT_STATUSES["failure"]:
@@ -231,6 +238,9 @@ class StancerSettings(PaymentGatewayController):
 
 			reference_no = payment.get("id")
 			self.register_customer(payment_request_doc, payment)
+
+		if not reference_no and payment_request_doc.get("transaction_reference"):
+			reference_no = payment_request_doc.transaction_reference
 
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 
@@ -244,7 +254,8 @@ class StancerSettings(PaymentGatewayController):
 		if ref.startswith("pi_"):
 			payment_intents_api = StancerPaymentIntentsAPI(self)
 			if payments := payment_intents_api.get_payments(ref):
-				return next(iter(payments.get("payments")))
+				if payments.get("payments"):
+					return next(iter(payments.get("payments")))
 		else:
 			payments_api = StancerPaymentsAPI(self)
 			if payment := payments_api.get_one(ref):
@@ -322,7 +333,10 @@ class StancerSettings(PaymentGatewayController):
 def update_payment_request_status(payment_request):
 	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
 	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
-	gateway_controller.run_method("on_payment_success", payment_request=payment_request)
+	try:
+		gateway_controller.run_method("on_payment_success", payment_request_doctype="Payment Request", payment_request=payment_request)
+	except frappe.exceptions.Redirect:
+		pass
 
 
 @frappe.whitelist()
