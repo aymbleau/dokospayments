@@ -103,16 +103,21 @@ class StancerSettings(PaymentGatewayController):
 			return
 
 		customer_doc = frappe.get_cached_doc("Customer", payment_request_doc.customer)
+		customer_api = StancerCustomersAPI(self)
 
 		if stancer_id := customer_doc.get("payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)):
-			return stancer_id[0].customer_id
+			try:
+				res = customer_api.get_one(stancer_id[0].customer_id)
+				return stancer_id[0].customer_id
+			except Exception:
+				frappe.delete_doc("Payment Gateways References", stancer_id[0].name, force=True, ignore_permissions=True)
 
 		primary_contact = self.get_primary_contact(customer_doc) or frappe._dict()
 		primary_address = self.get_primary_address(customer_doc) or frappe._dict()
 		country_code = None
 		if primary_address and primary_address.country:
 			country_code = frappe.db.get_value("Country", primary_address.country, "code")
-		customer_api = StancerCustomersAPI(self)
+
 		customer_obj = StancerCustomer(
 			name = customer_doc.customer_name,
 			email=payment_request_doc.get("email_to") or payment_request_doc.get("email") or primary_contact.get("email_id"),
