@@ -222,9 +222,10 @@ class StancerSettings(PaymentGatewayController):
 				if payments.get("payments"):
 					payment = next(iter(payments.get("payments")))
 
-		status = "Pending"
+		status = "Failed"
 		reference_no = None
 		if payment:
+			status = "Pending"
 			if payment.get("status") in PAYMENT_STATUSES["success"]:
 				status = "Paid"
 			elif payment.get("status") in PAYMENT_STATUSES["failure"]:
