@@ -51,6 +51,7 @@ def get_context(context):
 			reference_name=reference_document.name,
 			mode_of_payment=context.enabled_mode_of_payments[0].name
 		):
+			frappe.db.commit() # Explicitely commit since the request is GET
 			frappe.local.flags.redirect_location = payment_url
 			raise frappe.Redirect
 
