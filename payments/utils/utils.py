@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 import frappe
 from frappe.model.document import Document
 from frappe import _
+from frappe.utils import nowdate, add_months
 from contextlib import contextmanager
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
@@ -143,6 +144,23 @@ def get_customer_from_integration_id(payment_gateway, customer_id):
 		dict(parenttype="Customer", payment_gateway=payment_gateway, customer_id=customer_id),
 		"parent",
 	)
+
+@frappe.whitelist()
+def update_payment_request_status(payment_request):
+	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
+	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
+	try:
+		gateway_controller.run_method("on_payment_success", payment_request_doctype="Payment Request", payment_request=payment_request)
+	except frappe.exceptions.Redirect:
+		pass
+
+
+def update_payment_requests_statuses():
+	gateways_with_on_payment_success_method = ["Stancer Settings", "HelloAsso Settings"]
+	payment_gateways = frappe.get_all("Payment Gateway", filters={"disabled": 0, "gateway_settings": ("in", gateways_with_on_payment_success_method)}, pluck="name")
+	pending_statuses = ["Requested", "Pending", "Failed"]
+	for pr in frappe.get_all("Payment Request", filters={"status": ("in", pending_statuses), "payment_gateway": ("in", payment_gateways), "transaction_date": (">=", add_months(nowdate(), -3))}):
+		update_payment_request_status(pr.name)
 
 
 def after_migrate():
