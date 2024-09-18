@@ -204,7 +204,7 @@ msgstr "Solde actuel"
 #. Label of the card (Check) field in DocType 'Stancer Settings'
 #: payment_gateways/doctype/stancer_settings/stancer_settings.json
 msgid "Debit/Credit Card"
-msgstr "Est une carte de débit/crédit"
+msgstr "Carte de débit/crédit"
 
 #: payment_gateways/doctype/stancer_settings/stancer_settings.js:35
 msgid "Delete Stancer Webhooks"
