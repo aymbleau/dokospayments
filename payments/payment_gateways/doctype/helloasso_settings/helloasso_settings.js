@@ -7,6 +7,7 @@ frappe.ui.form.on("HelloAsso Settings", {
 	},
 
 	show_headline(frm) {
+		frm.dashboard.clear_headline()
 		frm.dashboard.set_headline(`
 			<img src="https://api.helloasso.com/v5/img/logo-ha.svg" alt="" style="padding: 0.2rem; height: 2.25rem;"/>
 			<span style="font-size: 1rem; font-weight: 500;">HelloAsso</span>

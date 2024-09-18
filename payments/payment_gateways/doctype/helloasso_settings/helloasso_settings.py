@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import re
+from urllib.parse import quote_plus
 
 import frappe
 from frappe import _
@@ -113,17 +114,17 @@ class HelloAssoSettings(PaymentGatewayController):
 			frappe.throw(_("The configuration of the HelloAsso checkout is completed. This payment request can only be generated after its completion."))
 
 		client = self.get_client()
-
-		if not frappe.request.headers.get("Referer").startswith("https://"):
+		back_url = get_url(uri = frappe.get_request_header("REQUEST_URI", ""))
+		if not get_url(uri = frappe.get_request_header("REQUEST_URI", "")).startswith("https://"):
 			frappe.throw(_("HelloAsso checkout can only be used on a secure HTTPS site."))
 
 		url = f"organizations/{self.organization_slug}/checkout-intents"
-		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
+		default_return_url = f"payment-return?reference_doctype={quote_plus(kwargs.get('reference_doctype'))}&reference_docname={quote_plus(kwargs.get('reference_docname'))}"
 		params = {
 			"totalAmount": round(flt(kwargs.get("amount")) * 100),
 			"initialAmount": round(flt(kwargs.get("amount")) * 100),
 			"itemName": kwargs.get("description"),
-			"backUrl": frappe.request.headers.get("Referer"),
+			"backUrl": back_url,
 			"errorUrl": get_url("payment-failed"),
 			"returnUrl": get_url(f"payment-return?payment_key={kwargs.get('payment_key')}" if kwargs.get("payment_key") else default_return_url),
 			"containsDonation": False, # TODO: Add option to HelloAsso Settings and webforms
@@ -194,13 +195,6 @@ class HelloAssoSettings(PaymentGatewayController):
 
 		if payments := payment_intent.get("order", {}).get("payments"):
 			return next(iter(payments))
-
-
-@frappe.whitelist()
-def update_payment_request_status(payment_request):
-	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
-	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
-	gateway_controller.run_method("on_payment_success", payment_request=payment_request)
 
 
 def validate_first_last_name(txt):
