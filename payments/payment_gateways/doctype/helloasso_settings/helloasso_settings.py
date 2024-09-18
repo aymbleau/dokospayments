@@ -114,8 +114,8 @@ class HelloAssoSettings(PaymentGatewayController):
 			frappe.throw(_("The configuration of the HelloAsso checkout is completed. This payment request can only be generated after its completion."))
 
 		client = self.get_client()
-
-		if not (frappe.request.headers.get("Referer") and frappe.request.headers.get("Referer").startswith("https://")):
+		back_url = get_url(uri = frappe.get_request_header("REQUEST_URI", ""))
+		if not get_url(uri = frappe.get_request_header("REQUEST_URI", "")).startswith("https://"):
 			frappe.throw(_("HelloAsso checkout can only be used on a secure HTTPS site."))
 
 		url = f"organizations/{self.organization_slug}/checkout-intents"
@@ -124,7 +124,7 @@ class HelloAssoSettings(PaymentGatewayController):
 			"totalAmount": round(flt(kwargs.get("amount")) * 100),
 			"initialAmount": round(flt(kwargs.get("amount")) * 100),
 			"itemName": kwargs.get("description"),
-			"backUrl": frappe.request.headers.get("Referer"),
+			"backUrl": back_url,
 			"errorUrl": get_url("payment-failed"),
 			"returnUrl": get_url(f"payment-return?payment_key={kwargs.get('payment_key')}" if kwargs.get("payment_key") else default_return_url),
 			"containsDonation": False, # TODO: Add option to HelloAsso Settings and webforms
