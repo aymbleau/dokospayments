@@ -26,8 +26,8 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
 PAYMENT_STATUSES = {
-	"pending": ["authorized", "capture_sent", "available", "requested", "attempted"],
-	"success": ["to_capture", "captured", "success"],
+	"pending": ["authorized", "capture_sent", "available", "requested", "attempted", "to_capture"],
+	"success": ["captured", "success"],
 	"failure": ["disputed", "expired", "failed", "refused", "declined", "unavailable"],
 }
 
@@ -328,15 +328,6 @@ class StancerSettings(PaymentGatewayController):
 			fee_amount = flt(stancer_payment.get("fee")) / 100.0,
 			exchange_rate = 1
 		)
-
-@frappe.whitelist()
-def update_payment_request_status(payment_request):
-	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
-	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
-	try:
-		gateway_controller.run_method("on_payment_success", payment_request_doctype="Payment Request", payment_request=payment_request)
-	except frappe.exceptions.Redirect:
-		pass
 
 
 @frappe.whitelist()
