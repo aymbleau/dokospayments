@@ -26,8 +26,8 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
 PAYMENT_STATUSES = {
-	"pending": ["authorized", "capture_sent", "available", "requested", "attempted", "to_capture"],
-	"success": ["captured", "success"],
+	"pending": ["authorized", "available", "requested", "attempted"],
+	"success": ["capture_sent", "to_capture", "captured", "success"],
 	"failure": ["disputed", "expired", "failed", "refused", "declined", "unavailable"],
 }
 
@@ -120,8 +120,8 @@ class StancerSettings(PaymentGatewayController):
 
 		customer_obj = StancerCustomer(
 			name = customer_doc.customer_name,
-			email=payment_request_doc.get("email_to") or payment_request_doc.get("email") or primary_contact.get("email_id"),
-			mobile = primary_contact.mobile_no,
+			email = payment_request_doc.get("email_to") or payment_request_doc.get("email") or primary_contact.get("email_id"),
+			mobile = parse_phone_number(primary_contact.mobile_no, country_code),
 			legal_id = customer_doc.tax_id,
 			country = country_code,
 			external_id = customer_doc.name
@@ -381,3 +381,12 @@ def handle_webhooks(**kwargs):
 	integration_request.handle_failure(
 		{"message": _("This type of event is not handled")}, "Not Handled"
 	)
+
+def parse_phone_number(number: str, country_code: str):
+	try:
+		if country_code:
+			phonenumbers.parse(number, country_code.upper())
+		else:
+			phonenumbers.parse(number, None)
+	except Exception:
+		return None
