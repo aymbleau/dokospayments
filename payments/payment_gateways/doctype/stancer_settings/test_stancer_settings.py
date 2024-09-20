@@ -50,13 +50,13 @@ class TestStancerSettings(FrappeTestCase):
 			patch.object(
 				StancerCustomersAPI, "create", return_value={"id": "x115644654651dcsdcs"}
 			),
-			patch.object(StancerPaymentIntentsAPI, "create", return_value=payment_intent_object),
+			patch.object(StancerPaymentIntentsAPI, "create", return_value=successful_payment_intent_object),
 		):
 			url = settings.get_payment_url(**payment_data)
 			self.assertEqual(url, "https://dokos.io?lang=fr")
 
 			payment_request.reload()
-			self.assertEqual(payment_request.transaction_reference, payment_intent_object["id"])
+			self.assertEqual(payment_request.transaction_reference, successful_payment_intent_object["id"])
 
 	def test_payment_method_registration(self):
 		so = make_sales_order(
@@ -79,9 +79,9 @@ class TestStancerSettings(FrappeTestCase):
 			patch.object(
 				StancerCustomersAPI, "create", return_value={"id": mock_customer_id}
 			),
-			patch.object(StancerPaymentIntentsAPI, "create", return_value=payment_intent_object),
+			patch.object(StancerPaymentIntentsAPI, "create", return_value=successful_payment_intent_object),
 			patch.object(
-				StancerPaymentIntentsAPI, "get_payments", return_value=payment_intent_object
+				StancerPaymentIntentsAPI, "get_payments", return_value=successful_payment_intent_object
 			),
 		):
 			# 1. Generate payment URL to create payment intent
@@ -96,6 +96,7 @@ class TestStancerSettings(FrappeTestCase):
 			self.assertEqual(customer.payment_gateways_references[0].customer_id, mock_customer_id)
 			self.assertEqual(customer.payment_gateways_references[0].payment_method, "card")
 			self.assertEqual(customer.payment_gateways_references[0].payment_method_id, mock_card_id)
+
 
 
 def make_payment_request(reference_doctype=None, reference_name=None):
@@ -131,7 +132,7 @@ def get_payment_data(payment_request):
 mock_customer_id = "cust_yWYfCSzsUUhr9KwMv7vuLZHX"
 mock_card_id = "card_yWYfCSzsUUhr9KwMv7vuLZHX"
 
-payment_intent_object = {
+successful_payment_intent_object = {
 	"id": "pi_yWYfCSzsUUhr9KwMv7vuLZHX",
 	"customer": mock_customer_id,
 	"payment": "paym_yWYfCSzsUUhr9KwMv7vuLZHX",

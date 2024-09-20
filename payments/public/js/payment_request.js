@@ -5,7 +5,7 @@ frappe.ui.form.on("Payment Request", {
 				if (["Stancer Settings", "HelloAsso Settings"].includes(r.gateway_settings)) {
 					frm.add_custom_button(__('Update payment status'), function(){
 						frappe.call({
-							method: "payments.utils.utils import update_payment_request_status",
+							method: "payments.utils.utils.update_payment_request_status",
 							args: {
 								"payment_request": frm.doc.name,
 							},
