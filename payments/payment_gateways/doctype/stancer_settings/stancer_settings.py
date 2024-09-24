@@ -293,6 +293,10 @@ class StancerSettings(PaymentGatewayController):
 					"payment_method": payment_method,
 					"payment_method_id": payment_method_id
 				})
+			if not customer.mode_of_payment:
+				customer.mode_of_payment = frappe.get_cached_value(
+					"Mode of Payment", dict(payment_gateway=payment_gateway, enabled=True)
+				)
 			customer.flags.ignore_permissions = True
 			customer.save()
 
@@ -309,7 +313,9 @@ class StancerSettings(PaymentGatewayController):
 				"order_id": payment_request.name,
 				"card": customer_reference.payment_method_id if customer_reference.payment_method == "card" else None,
 				"sepa": customer_reference.payment_method_id if customer_reference.payment_method == "sepa" else None,
-				"unique_id": payment_request.name
+				"unique_id": payment_request.name,
+				"reference_doctype": payment_request.doctype,
+				"reference_docname": payment_request.name
 			})
 
 			return payment.get("id")
