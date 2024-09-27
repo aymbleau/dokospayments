@@ -12,7 +12,16 @@ from payments.templates.pages.stripe_checkout import get_api_key
 from payments.payment_gateways.doctype.stancer_settings.api import StancerCardsAPI
 
 from erpnext.controllers.website_list_for_contact import get_customers_suppliers
-from erpnext.venue.doctype.booking_credit.booking_credit import get_balance
+
+from payments.utils import erpnext_app_import_guard
+
+
+def _get_balance(*args, **kwargs):
+	with erpnext_app_import_guard():
+		from erpnext.venue.doctype.booking_credit.booking_credit import get_balance
+
+	return get_balance(*args, **kwargs)
+
 
 no_cache = 1
 
@@ -58,7 +67,7 @@ def get_context(context):
 				if payment_gateways_reference.payment_method == "card" and payment_gateways_reference.payment_method_id:
 					context.stancer_payment_methods = StancerCardsAPI(settings).get_one(payment_gateways_reference.payment_method_id)
 
-		context.credits_balance = get_balance(customer.name)
+		context.credits_balance = _get_balance(customer.name)
 
 
 def get_stripe_customer_payment_methods(controller, customer, stripe_customer_id):
