@@ -213,7 +213,7 @@ class StripeSettings(PaymentGatewayController):
 			return payment_intent_id
 		except Exception:
 			frappe.log_error(
-				_(f"Stripe direct processing failed for {reference}"),
+				_("Stripe direct processing failed for {0}").format(reference),
 				message=frappe.get_traceback(),
 				reference_doctype=isinstance(metadata, dict) and metadata.get("reference_doctype"),
 				reference_name=isinstance(metadata, dict) and metadata.get("reference_name"),
