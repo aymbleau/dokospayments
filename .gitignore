@@ -8,3 +8,7 @@ node_modules/
 __pycache__/
 .aider*
 .helix
+
+# Translations
+*.pot
+*.mo
