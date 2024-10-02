@@ -360,7 +360,7 @@ class StancerSettings(PaymentGatewayController):
 			return payment.get("id")
 		except Exception:
 			frappe.log_error(
-				_("Stancer direct processing failed for {0}".format(reference)),
+				_("Stancer direct processing failed for {0}").format(reference),
 				message=frappe.get_traceback(),
 				reference_doctype=isinstance(metadata, dict) and metadata.get("reference_doctype"),
 			)
