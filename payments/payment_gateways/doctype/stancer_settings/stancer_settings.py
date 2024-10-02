@@ -389,6 +389,8 @@ def handle_webhooks(**kwargs):
 	)
 
 def parse_phone_number(number: str, country_code: str):
+	import phonenumbers
+
 	try:
 		if country_code:
 			phonenumbers.parse(number, country_code.upper())
