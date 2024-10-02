@@ -6,6 +6,7 @@ from frappe import _
 
 from .base import BaseStripeWebhooksController
 
+
 class StripeWebhooksController(BaseStripeWebhooksController):
 	STATUS_MAP = {
 		"payment_intent.created": "Pending",
@@ -31,15 +32,19 @@ class StripeWebhooksController(BaseStripeWebhooksController):
 					if payment_method := obj.get("payment_method"):
 						# Update the default payment method in Stripe's customer record
 						from payments.payment_gateways.doctype.stripe_settings.api import StripeCustomer
+
 						customer_api = StripeCustomer(self.stripe_settings)
 						customer_api.update_default_payment_method(stripe_customer_id, payment_method)
 						response = f"Updated default payment method for customer '{stripe_customer_id}' to '{payment_method}'"
 
 			reference_document = self.get_reference_document()
-			response = reference_document.run_method("on_payment_authorized", status=self.STATUS_MAP[action], reference_no=self.payment_intent)
+			response = reference_document.run_method(
+				"on_payment_authorized", status=self.STATUS_MAP[action], reference_no=self.payment_intent
+			)
 			self.success(response)
 		except Exception:
 			frappe.db.rollback()
 			self.failure(frappe.get_traceback())
+
 
 STATUS_MAP = StripeWebhooksController.STATUS_MAP

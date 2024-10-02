@@ -1,13 +1,15 @@
 import unittest
-
 from typing import Type
 
 from .handler import _BaseTokenHandler
-from .methods import TokenMethodJWT, TokenMethodCompressed, _BaseTokenMethod
+from .methods import TokenMethodCompressed, TokenMethodJWT, _BaseTokenMethod
 from .validator import ValidatorForTests
 
+
 class MockTokenHandler(_BaseTokenHandler):
-	def __init__(self, encoder: Type[_BaseTokenMethod] = None, decoder: Type[_BaseTokenMethod] = None) -> None:
+	def __init__(
+		self, encoder: Type[_BaseTokenMethod] = None, decoder: Type[_BaseTokenMethod] = None
+	) -> None:
 		super().__init__()
 
 		self._encoder = encoder
@@ -31,6 +33,7 @@ class MockTokenHandler(_BaseTokenHandler):
 
 	def log_invalid_url(self, data: dict, exc: Exception = None, title="Invalid URL"):
 		print(title, exc, data)
+
 
 class TestToken(unittest.TestCase):
 	def test_jwt(self):
@@ -59,11 +62,14 @@ class TestToken(unittest.TestCase):
 			"token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJtb2RlIjoidGVzdCIsImtleTEiOiJ2YWx1ZTEiLCJrZXkyIjoidmFsdWUyIn0.os8OQd6PP9yhN3yU-ufI8gVqIk_cbFZsySPQbwWt5Ms",
 		}
 
-		self.assertDictEqual(th.decode(query_params), {
-			"mode": "test",
-			"key1": "value1",
-			"key2": "value2",
-		})
+		self.assertDictEqual(
+			th.decode(query_params),
+			{
+				"mode": "test",
+				"key1": "value1",
+				"key2": "value2",
+			},
+		)
 
 	def test_compressed_token(self):
 		raw_data = {
@@ -76,7 +82,7 @@ class TestToken(unittest.TestCase):
 		ctoken = th._encode_to_token(raw_data)
 		self.assertEqual(
 			ctoken,
-			"c.eNqrVspOrTRUslIqS8wpTTVU0gHxjWB8IyA_Nz8lFcgvSS0uUaoFAFm1Do4.65ZCydYX1UAQ-gpCDej_iiVPTWQ4S68YlQ4bG-9FYFI"
+			"c.eNqrVspOrTRUslIqS8wpTTVU0gHxjWB8IyA_Nz8lFcgvSS0uUaoFAFm1Do4.65ZCydYX1UAQ-gpCDej_iiVPTWQ4S68YlQ4bG-9FYFI",
 		)
 
 		decoded = th._decode_from_token(ctoken)

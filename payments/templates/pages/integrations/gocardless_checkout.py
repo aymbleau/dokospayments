@@ -4,8 +4,9 @@
 import frappe
 from frappe import _
 from frappe.contacts.doctype.contact.contact import get_default_contact
+from frappe.utils import check_format, fmt_money, get_url
+
 from payments.utils.utils import get_gateway_controller
-from frappe.utils import fmt_money, get_url, check_format
 
 expected_keys = (
 	"amount",
@@ -27,9 +28,7 @@ def get_context(context):
 		for key in expected_keys:
 			context[key] = frappe.form_dict[key]
 
-		gateway_controller = get_gateway_controller(
-			context.reference_doctype, context.reference_docname
-		)
+		gateway_controller = get_gateway_controller(context.reference_doctype, context.reference_docname)
 		if not gateway_controller:
 			redirect_to_invalid_link()
 
@@ -54,7 +53,7 @@ def get_context(context):
 				"prefilled_customer": PrefilledCustomer(reference_document, context).get(),
 				"metadata": {
 					"reference_doctype": context.reference_doctype,
-					"reference_name": context.reference_docname
+					"reference_name": context.reference_docname,
 				},
 			}
 		)
@@ -78,7 +77,9 @@ class PrefilledCustomer:
 	def __init__(self, reference_document, context):
 		self.reference = reference_document
 		self.context = context
-		customer = self.reference.customer if hasattr(self.reference, 'customer') else self.reference.get("customer")
+		customer = (
+			self.reference.customer if hasattr(self.reference, "customer") else self.reference.get("customer")
+		)
 		self.customer = frappe.get_doc("Customer", customer)
 		self.customer_address = {}
 		self.primary_contact = {}

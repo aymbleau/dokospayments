@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+
 # TODO: Move to Dokos
 class PaymentGateway(Document):
 	def validate_subscription_plan(self, currency, plan=None):

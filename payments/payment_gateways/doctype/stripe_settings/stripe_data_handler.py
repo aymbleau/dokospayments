@@ -1,11 +1,14 @@
-import frappe
-
-from payments.utils.token import _BaseDataValidator, _BaseTokenHandler, ValidatorForTests
-
 from typing import TYPE_CHECKING, NoReturn
 
-from payments.utils.token.inference import infer_stripe_mode_from_data, infer_stripe_gateway_controller_from_data
+import frappe
+
+from payments.utils.token import ValidatorForTests, _BaseDataValidator, _BaseTokenHandler
+from payments.utils.token.inference import (
+	infer_stripe_gateway_controller_from_data,
+	infer_stripe_mode_from_data,
+)
 from payments.utils.token.methods import InvalidTokenError, TokenMethodCompressed
+
 if TYPE_CHECKING:
 	from payments.payment_gateways.doctype.stripe_settings.stripe_settings import StripeSettings
 
@@ -30,6 +33,7 @@ class StripePaymentDataValidator(_BaseDataValidator):
 		"mode",
 	}
 
+
 class StripeSetupDataValidator(_BaseDataValidator):
 	ALLOW_EXTRA_KEYS = "error"
 	REQUIRED_KEYS = {
@@ -41,6 +45,7 @@ class StripeSetupDataValidator(_BaseDataValidator):
 		"payment_key",
 		"mode",
 	}
+
 
 class _StripeTokenHandlerFromController(_BaseTokenHandler):
 	DEFAULT_TOKEN_ENCODER = TokenMethodCompressed
@@ -61,7 +66,9 @@ class _StripeTokenHandlerFromController(_BaseTokenHandler):
 	def __init__(self, gateway_controller: "str | StripeSettings") -> None:
 		super().__init__()
 		if isinstance(gateway_controller, str):
-			self.stripe_settings: "StripeSettings" = frappe.get_cached_doc("Stripe Settings", gateway_controller)
+			self.stripe_settings: "StripeSettings" = frappe.get_cached_doc(
+				"Stripe Settings", gateway_controller
+			)
 		else:
 			self.stripe_settings = gateway_controller
 
@@ -82,6 +89,7 @@ class _StripeTokenHandlerFromController(_BaseTokenHandler):
 	def generate_query_params(self, data: dict):
 		return self.encode(data=data)
 
+
 class _StripeTokenHandlerFromData(_StripeTokenHandlerFromController):
 	def __init__(self, default_data: dict, gateway_controller: "str | StripeSettings") -> None:
 		super().__init__(gateway_controller=gateway_controller)
@@ -93,9 +101,12 @@ class _StripeTokenHandlerFromData(_StripeTokenHandlerFromController):
 	def decode(self, data: dict | None = None):
 		return super().decode(data or self.default_data)
 
+
 class StripeDataHandler:
 	def __init__(self) -> NoReturn:
-		raise NotImplementedError("StripeDataHandler can not be instantiated directly. Use StripeDataHandler.FromData or .FromController instead. This is because a data source/controller is needed to fetch the secret.")
+		raise NotImplementedError(
+			"StripeDataHandler can not be instantiated directly. Use StripeDataHandler.FromData or .FromController instead. This is because a data source/controller is needed to fetch the secret."
+		)
 
 	@classmethod
 	def FromData(cls, data: dict):

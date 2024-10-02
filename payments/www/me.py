@@ -3,16 +3,13 @@
 
 import frappe
 import frappe.www.list
+from erpnext.controllers.website_list_for_contact import get_customers_suppliers
 from frappe import _
 from frappe.www.me import get_context as get_frappe_context
 
+from payments.payment_gateways.doctype.stancer_settings.api import StancerCardsAPI
 from payments.payment_gateways.doctype.stripe_settings.api import StripePaymentMethod
 from payments.templates.pages.stripe_checkout import get_api_key
-
-from payments.payment_gateways.doctype.stancer_settings.api import StancerCardsAPI
-
-from erpnext.controllers.website_list_for_contact import get_customers_suppliers
-
 from payments.utils import erpnext_app_import_guard
 
 
@@ -53,7 +50,12 @@ def get_context(context):
 	if customers:
 		customer = frappe.get_cached_doc("Customer", customers[0])
 		for payment_gateways_reference in customer.payment_gateways_references:
-			gateway = frappe.db.get_value("Payment Gateway" , payment_gateways_reference.payment_gateway, ["gateway_controller", "gateway_settings"], as_dict=True)
+			gateway = frappe.db.get_value(
+				"Payment Gateway",
+				payment_gateways_reference.payment_gateway,
+				["gateway_controller", "gateway_settings"],
+				as_dict=True,
+			)
 			if gateway.gateway_settings == "Stripe Settings":
 				context.enable_stripe = True
 				context.stripe_payment_methods = get_stripe_customer_payment_methods(
@@ -64,8 +66,13 @@ def get_context(context):
 
 			elif gateway.gateway_settings == "Stancer Settings" and not context.stancer_payment_methods:
 				settings = frappe.get_cached_doc("Stancer Settings", gateway.gateway_controller)
-				if payment_gateways_reference.payment_method == "card" and payment_gateways_reference.payment_method_id:
-					context.stancer_payment_methods = StancerCardsAPI(settings).get_one(payment_gateways_reference.payment_method_id)
+				if (
+					payment_gateways_reference.payment_method == "card"
+					and payment_gateways_reference.payment_method_id
+				):
+					context.stancer_payment_methods = StancerCardsAPI(settings).get_one(
+						payment_gateways_reference.payment_method_id
+					)
 
 		context.credits_balance = _get_balance(customer.name)
 
@@ -87,7 +94,9 @@ def remove_stripe_payment_card(id):
 		if customers:
 			customer = frappe.get_cached_doc("Customer", customers[0])
 			payment_gateways = frappe.get_all(
-				"Payment Gateway", filters={"gateway_settings": "Stripe Settings", "disabled": 0}, pluck="name"
+				"Payment Gateway",
+				filters={"gateway_settings": "Stripe Settings", "disabled": 0},
+				pluck="name",
 			)
 			if stripe_references := customer.get(
 				"payment_gateways_references", dict(payment_gateway=("in", payment_gateways))
@@ -101,6 +110,7 @@ def remove_stripe_payment_card(id):
 	except Exception:
 		frappe.log_error(_("[Portal] Stripe payment source deletion error"))
 
+
 @frappe.whitelist()
 def remove_stancer_payment_card(id):
 	try:
@@ -108,8 +118,16 @@ def remove_stancer_payment_card(id):
 		if customers:
 			customer = frappe.get_cached_doc("Customer", customers[0])
 			for payment_gateways_reference in customer.payment_gateways_references:
-				gateway = frappe.db.get_value("Payment Gateway" , payment_gateways_reference.payment_gateway, ["gateway_controller", "gateway_settings"], as_dict=True)
-				if gateway.gateway_settings == "Stancer Settings" and payment_gateways_reference.payment_method_id == id:
+				gateway = frappe.db.get_value(
+					"Payment Gateway",
+					payment_gateways_reference.payment_gateway,
+					["gateway_controller", "gateway_settings"],
+					as_dict=True,
+				)
+				if (
+					gateway.gateway_settings == "Stancer Settings"
+					and payment_gateways_reference.payment_method_id == id
+				):
 					settings = frappe.get_cached_doc("Stancer Settings", gateway.gateway_controller)
 					result = StancerCardsAPI(settings).delete(id)
 					payment_gateways_reference.payment_method = None
@@ -128,7 +146,9 @@ def add_new_payment_card(payment_method):
 		if customers:
 			customer = frappe.get_cached_doc("Customer", customers[0])
 			payment_gateways = frappe.get_all(
-				"Payment Gateway", filters={"gateway_settings": "Stripe Settings", "disabled": 0}, pluck="name"
+				"Payment Gateway",
+				filters={"gateway_settings": "Stripe Settings", "disabled": 0},
+				pluck="name",
 			)
 			if stripe_references := customer.get(
 				"payment_gateways_references", dict(payment_gateway=("in", payment_gateways))

@@ -40,7 +40,7 @@ class StripeCustomer:
 				email=contact_email,
 				metadata=metadata,
 				idempotency_key=IdempotencyKey("customer", "create", customer_docname).get(),
-				**kwargs
+				**kwargs,
 			)
 
 			return stripe_customer.id
@@ -55,16 +55,18 @@ class StripeCustomer:
 
 	def register(self, stripe_id, customer_docname):
 		customer = frappe.get_cached_doc("Customer", customer_docname)
-		payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stripe Settings", gateway_controller=self.gateway.name, disabled=0))
+		payment_gateway = frappe.db.get_value(
+			"Payment Gateway",
+			dict(gateway_settings="Stripe Settings", gateway_controller=self.gateway.name, disabled=0),
+		)
 		if row_exists := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway)):
 			if row_exists[0].customer_id == stripe_id:
 				return
 			row_exists[0].customer_id = stripe_id
 		else:
-			customer.append("payment_gateways_references", {
-				"payment_gateway": payment_gateway,
-				"customer_id": stripe_id
-			})
+			customer.append(
+				"payment_gateways_references", {"payment_gateway": payment_gateway, "customer_id": stripe_id}
+			)
 		customer.flags.ignore_permissions = True
 		customer.save()
 

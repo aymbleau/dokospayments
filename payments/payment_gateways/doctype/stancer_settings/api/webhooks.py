@@ -4,6 +4,7 @@ import frappe
 
 from payments.payment_gateways.doctype.stancer_settings.api.base import StancerAPI
 
+
 class StancerWebhooksAPI(StancerAPI):
 	def __init__(self, gateway):
 		super().__init__(gateway)

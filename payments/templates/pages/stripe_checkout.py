@@ -2,14 +2,11 @@
 # License: GNU General Public License v3. See license.txt
 
 from typing import NoReturn
-import stripe
 
 import frappe
+import stripe
 from frappe import _
-from payments.utils.utils import get_gateway_controller
-from frappe.utils import flt, check_format
-
-from payments.payment_gateways.doctype.stripe_settings.stripe_data_handler import StripeDataHandler
+from frappe.utils import check_format, flt
 
 from payments.payment_gateways.doctype.stripe_settings.api import (
 	StripeCustomer,
@@ -17,6 +14,9 @@ from payments.payment_gateways.doctype.stripe_settings.api import (
 	StripePaymentIntent,
 	StripePaymentMethod,
 )
+from payments.payment_gateways.doctype.stripe_settings.stripe_data_handler import StripeDataHandler
+from payments.utils.utils import get_gateway_controller
+
 
 def get_context(context):
 	context.no_cache = 1
@@ -55,12 +55,11 @@ def get_context(context):
 		customer_docname: str = reference_document.customer
 	else:
 		customer_docname: str | None = reference_document.get("customer")
-	stripe_customer_id = stripe_settings.get_stripe_customer_id(customer_docname) if customer_docname else None
+	stripe_customer_id = (
+		stripe_settings.get_stripe_customer_id(customer_docname) if customer_docname else None
+	)
 
-	metadata = {
-		"reference_doctype": data.reference_doctype,
-		"reference_name": data.reference_docname
-	}
+	metadata = {"reference_doctype": data.reference_doctype, "reference_name": data.reference_docname}
 	redirect_urls = {
 		"success": stripe_settings.redirect_url or "/payment-success",
 		# "failure": stripe_settings.failure_redirect_url or "/payment-failed",
@@ -72,7 +71,9 @@ def get_context(context):
 	if mode in ("setup", "payment+setup"):
 		if not stripe_customer_id:
 			if not customer_docname:
-				msg = _("Reference document must have a value for the `{0}` field in order to setup Stripe Checkout for future payments.").format("customer")
+				msg = _(
+					"Reference document must have a value for the `{0}` field in order to setup Stripe Checkout for future payments."
+				).format("customer")
 				frappe.log_error(msg[:140], msg, **metadata)
 				return redirect_to_settings_incorrect()
 
@@ -88,7 +89,9 @@ def get_context(context):
 
 		# If an email is already set, the user won't be able to change it on the Stripe Checkout page.
 		# Set to "" to allow the user to specify another one (that only Stripe will know).
-		customer_api.update(stripe_customer_id, email=data.payer_email if check_format(data.payer_email) else "")
+		customer_api.update(
+			stripe_customer_id, email=data.payer_email if check_format(data.payer_email) else ""
+		)
 	elif not stripe_customer_id:
 		stripe_customer_id = stripe_settings.get_stripe_customer_id(customer_docname)
 
@@ -121,6 +124,7 @@ def redirect_to_invalid_link() -> NoReturn:
 	frappe.local.flags.redirect_location = frappe.local.response.location
 	raise frappe.Redirect
 
+
 def redirect_to_settings_incorrect() -> NoReturn:
 	"""Show a message to the customer if the admin settings are incorrect.
 	This is a fallback in case the admin has not set up the Stripe settings correctly.
@@ -133,6 +137,7 @@ def redirect_to_settings_incorrect() -> NoReturn:
 	)
 	frappe.local.flags.redirect_location = frappe.local.response.location
 	raise frappe.Redirect
+
 
 def get_api_key(gateway_controller):
 	if isinstance(gateway_controller, str):
@@ -184,7 +189,7 @@ def make_payment_intent(
 	payment_intent = StripePaymentIntent(gateway_controller, payment_request).create(
 		amount=round(flt(payment_request.grand_total) * 100),
 		currency=payment_request.currency,
-		**payment_intent_object
+		**payment_intent_object,
 	)
 
 	return payment_intent
@@ -207,7 +212,7 @@ def create_payment_request(
 		return_doc=True,
 		mute_email=1,
 		currency=currency,
-		payment_gateway=payment_gateway
+		payment_gateway=payment_gateway,
 	)
 
 
@@ -215,9 +220,7 @@ def create_payment_request(
 def retry_invoice(**kwargs):
 	payment_request, payment_gateway = _update_payment_method(**kwargs)
 
-	invoice = StripeInvoice(payment_gateway).retrieve(
-		kwargs.get("invoiceId"), expand=["payment_intent"]
-	)
+	invoice = StripeInvoice(payment_gateway).retrieve(kwargs.get("invoiceId"), expand=["payment_intent"])
 	return invoice
 
 
@@ -229,9 +232,7 @@ def _update_payment_method(**kwargs):
 	gateway_controller_name = get_gateway_controller("Payment Request", payment_request.name)
 	gateway_controller = frappe.get_doc("Stripe Settings", gateway_controller_name)
 
-	StripePaymentMethod(gateway_controller).attach(
-		kwargs.get("paymentMethodId"), kwargs.get("customerId")
-	)
+	StripePaymentMethod(gateway_controller).attach(kwargs.get("paymentMethodId"), kwargs.get("customerId"))
 	StripeCustomer(gateway_controller).update(
 		kwargs.get("customerId"),
 		invoice_settings={

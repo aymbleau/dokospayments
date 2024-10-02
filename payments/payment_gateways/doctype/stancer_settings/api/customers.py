@@ -4,6 +4,7 @@ import frappe
 
 from payments.payment_gateways.doctype.stancer_settings.api.base import StancerAPI
 
+
 class StancerCustomersAPI(StancerAPI):
 	def __init__(self, gateway):
 		super().__init__(gateway)
@@ -20,6 +21,7 @@ class StancerCustomersAPI(StancerAPI):
 	def delete(self, id):
 		self.url = f"customers/{id}"
 		return super().delete()
+
 
 @dataclass
 class StancerCustomer(frappe._dict):

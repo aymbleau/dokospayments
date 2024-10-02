@@ -1,14 +1,16 @@
-from typing import Literal, TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import frappe
 
-from payments.utils.token.methods import TokenMethodJWT, TokenMethodCompressed, InvalidTokenError
 from payments.utils.token.exceptions import *
+from payments.utils.token.methods import InvalidTokenError, TokenMethodCompressed, TokenMethodJWT
 
 if TYPE_CHECKING:
 	from typing import Type
-	from payments.utils.token.validator import _BaseDataValidator
+
 	from payments.utils.token.methods import _BaseTokenMethod
+	from payments.utils.token.validator import _BaseDataValidator
+
 
 class _BaseTokenHandler:
 	DEFAULT_TOKEN_ENCODER = TokenMethodJWT
@@ -20,6 +22,7 @@ class _BaseTokenHandler:
 	def get_validator(self, data: dict) -> "_BaseDataValidator":
 		if frappe.flags.in_test and data and data.get("mode", None) == "test":
 			from payments.utils.token.validator import ValidatorForTests
+
 			return ValidatorForTests()
 		raise NotImplementedError
 
@@ -51,10 +54,10 @@ class _BaseTokenHandler:
 		A validation step is performed to ensure the data contains the right keys.
 
 		Args:
-				data: The query params to decode, probably including a token
+		                data: The query params to decode, probably including a token
 
 		Returns:
-				dict: The decoded data
+		                dict: The decoded data
 		"""
 		try:
 			inp = data
@@ -71,16 +74,16 @@ class _BaseTokenHandler:
 		"""Transform a dict with business data into a dict of query params.
 
 		Args:
-				data (dict): The relevant data to encode
+		                data (dict): The relevant data to encode
 
 		Returns:
-				dict: A dict of query params to be stored in a URL
+		                dict: A dict of query params to be stored in a URL
 		"""
 
 		out = self.get_validator(data).update_outgoing(data) or data
 		token = self._encode_to_token(out)
 		if token:
-			out = { "token": token }  # The `token` must be the only key in the dict
+			out = {"token": token}  # The `token` must be the only key in the dict
 		return out
 
 	def log_invalid_url(self, data: dict, exc: Exception = None, title="Invalid URL"):
@@ -89,6 +92,7 @@ class _BaseTokenHandler:
 		except Exception:
 			url = "No URL"
 		_log_invalid_url(url=url, token_handler=self, data=data, exc=exc, title=title)
+
 
 def _get_token_debug_info(token_handler: _BaseTokenHandler, data: dict):
 	if not data:
@@ -110,18 +114,22 @@ def _get_token_debug_info(token_handler: _BaseTokenHandler, data: dict):
 		return {"error": "No token"}
 	raise NotImplementedError
 
+
 def _log_invalid_url(url: str, token_handler: _BaseTokenHandler, data: dict, exc: Exception, title=""):
 	title = title or frappe._("Invalid token URL")
-	msg = "\n\n".join((
-		title,
-		url,
-		"Error: " + repr(exc),
-		"Source data: " + frappe.as_json(data),
-		"Token handler: " + repr(token_handler),
-		"Token debug info: " + frappe.as_json(_get_token_debug_info(token_handler, data)),
-		"Stacktrace: " + frappe.get_traceback(),
-	))
+	msg = "\n\n".join(
+		(
+			title,
+			url,
+			"Error: " + repr(exc),
+			"Source data: " + frappe.as_json(data),
+			"Token handler: " + repr(token_handler),
+			"Token debug info: " + frappe.as_json(_get_token_debug_info(token_handler, data)),
+			"Stacktrace: " + frappe.get_traceback(),
+		)
+	)
 	frappe.log_error(title[:140], msg)
+
 
 class UnsafeTokenHandler(_BaseTokenHandler):
 	def get_secret(self) -> str:
