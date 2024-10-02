@@ -1,12 +1,13 @@
 # Copyright (c) 2024, Frappe Technologies and Contributors
 # For license information, please see license.txt
 
-import frappe
 from unittest.mock import patch
+
+import frappe
+from erpnext.selling.doctype.sales_order.test_sales_order import make_sales_order
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils.make_random import get_random
 
-from erpnext.selling.doctype.sales_order.test_sales_order import make_sales_order
 from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerCustomersAPI,
 	StancerPaymentIntentsAPI,
@@ -15,7 +16,6 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 class TestStancerSettings(FrappeTestCase):
 	@classmethod
 	def setUpClass(cls) -> None:
-
 		frappe.get_doc(
 			{
 				"doctype": "Stancer Settings",
@@ -44,9 +44,7 @@ class TestStancerSettings(FrappeTestCase):
 
 		settings = frappe.get_doc("Stancer Settings", "Stancer")
 		with (
-			patch.object(
-				StancerCustomersAPI, "create", return_value={"id": "x115644654651dcsdcs"}
-			),
+			patch.object(StancerCustomersAPI, "create", return_value={"id": "x115644654651dcsdcs"}),
 			patch.object(StancerPaymentIntentsAPI, "create", return_value=successful_payment_intent_object),
 		):
 			url = settings.get_payment_url(**payment_data)
@@ -73,9 +71,7 @@ class TestStancerSettings(FrappeTestCase):
 		settings = frappe.get_doc("Stancer Settings", "Stancer")
 
 		with (
-			patch.object(
-				StancerCustomersAPI, "create", return_value={"id": mock_customer_id}
-			),
+			patch.object(StancerCustomersAPI, "create", return_value={"id": mock_customer_id}),
 			patch.object(StancerPaymentIntentsAPI, "create", return_value=successful_payment_intent_object),
 			patch.object(
 				StancerPaymentIntentsAPI, "get_payments", return_value=successful_payment_intent_object
@@ -86,14 +82,18 @@ class TestStancerSettings(FrappeTestCase):
 			frappe.db.commit()
 
 			# 2. Landing after payment has been registered
-			self.assertRaises(frappe.exceptions.Redirect, settings.on_payment_success, "Payment Request", payment_request.name)
+			self.assertRaises(
+				frappe.exceptions.Redirect,
+				settings.on_payment_success,
+				"Payment Request",
+				payment_request.name,
+			)
 
 			# 2. Card should be registered after landing
 			customer = frappe.get_doc("Customer", so.customer)
 			self.assertEqual(customer.payment_gateways_references[0].customer_id, mock_customer_id)
 			self.assertEqual(customer.payment_gateways_references[0].payment_method, "card")
 			self.assertEqual(customer.payment_gateways_references[0].payment_method_id, mock_card_id)
-
 
 
 def make_payment_request(reference_doctype=None, reference_name=None):
@@ -155,16 +155,16 @@ successful_payment_intent_object = {
 			"created": "1512518400",
 			"currency": "eur",
 			"customer": {
-					"id": mock_customer_id,
-					"country": "FR",
-					"created": "UniqueId123",
-					"date_birth": "1950-05-04",
-					"email": "test@test.com",
-					"external_id": "UniqueId123",
-					"legal_id": "AA732A82C93V20",
-					"mobile": "+33100000000",
-					"name": "Arthur Martin",
-					"deleted": True
+				"id": mock_customer_id,
+				"country": "FR",
+				"created": "UniqueId123",
+				"date_birth": "1950-05-04",
+				"email": "test@test.com",
+				"external_id": "UniqueId123",
+				"legal_id": "AA732A82C93V20",
+				"mobile": "+33100000000",
+				"name": "Arthur Martin",
+				"deleted": True,
 			},
 			"date_settlement": "2021-09-10",
 			"date_bank": "2021-09-11",
@@ -179,14 +179,13 @@ successful_payment_intent_object = {
 			"response_author": "string",
 			"return_url": "https://dokos.io",
 			"card": {
-				"customer": 
-					[
-						mock_customer_id,
-						"cust_SEqIZS1c23dfKculquz8idzR",
-						"cust_Mu73X3xO3IEjjj8MlPsSGLbV",
-						"cust_tY9xDPqoN4xxAuSkgElNacab",
-						"cust_5O6cpeO4Ofy1QqY2NfdzheAD"
-					],
+				"customer": [
+					mock_customer_id,
+					"cust_SEqIZS1c23dfKculquz8idzR",
+					"cust_Mu73X3xO3IEjjj8MlPsSGLbV",
+					"cust_tY9xDPqoN4xxAuSkgElNacab",
+					"cust_5O6cpeO4Ofy1QqY2NfdzheAD",
+				],
 				"brand": "visa",
 				"country": "FR",
 				"created": "1512518400",
@@ -200,7 +199,7 @@ successful_payment_intent_object = {
 				"nature": "personal",
 				"network": "visa",
 				"zip_code": "75001",
-				"deleted": True
+				"deleted": True,
 			},
 			"sepa": {},
 			"status": "refused",

@@ -38,7 +38,7 @@ def webhooks():
 		queue="long",
 		timeout=600,
 		is_async=True,
-		**{"doctype": "Integration Request", "docname": doc.name}
+		**{"doctype": "Integration Request", "docname": doc.name},
 	)
 
 	frappe.response.message = "Webhook received and event type handled"

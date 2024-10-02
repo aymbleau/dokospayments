@@ -29,7 +29,7 @@ app_license = "MIT"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Payment Request" : "public/js/payment_request.js"}
+doctype_js = {"Payment Request": "public/js/payment_request.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -101,7 +101,7 @@ override_doctype_class = {"Web Form": "payments.overrides.payment_webform.Paymen
 webhooks_handler = {
 	"Stripe": "payments.payment_gateways.doctype.stripe_settings.stripe_settings.handle_webhooks",
 	"GoCardless": "payments.payment_gateways.doctype.gocardless_settings.gocardless_settings.handle_webhooks",
-	"Stancer": "payments.payment_gateways.doctype.stancer_settings.stancer_settings.handle_webhooks"
+	"Stancer": "payments.payment_gateways.doctype.stancer_settings.stancer_settings.handle_webhooks",
 }
 
 # Document Events
@@ -123,9 +123,7 @@ scheduler_events = {
 	"all": [
 		"payments.payment_gateways.doctype.razorpay_settings.razorpay_settings.capture_payment",
 	],
-	"daily": [
-		"payments.utils.utils.update_payment_requests_statuses"
-	]
+	"daily": ["payments.utils.utils.update_payment_requests_statuses"],
 }
 
 # Testing
@@ -143,9 +141,7 @@ before_tests = "erpnext.setup.utils.before_tests"  # To setup company and accoun
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
-override_doctype_dashboards = {
-	"Customer": "payments.overrides.customer_dashboard.get_dashboard_data"
-}
+override_doctype_dashboards = {"Customer": "payments.overrides.customer_dashboard.get_dashboard_data"}
 
 # exempt linked doctypes from being automatically cancelled
 #

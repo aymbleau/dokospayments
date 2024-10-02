@@ -1,4 +1,3 @@
-
 from payments.payment_gateways.doctype.stripe_settings.api.errors import handle_stripe_errors
 from payments.payment_gateways.doctype.stripe_settings.idempotency import IdempotencyKey, handle_idempotency
 
@@ -11,9 +10,7 @@ class StripeWebhookEndpoint:
 	@handle_idempotency
 	@handle_stripe_errors
 	def create(self, url, enabled_events, **kwargs):
-		return self.gateway.stripe.WebhookEndpoint.create(
-			url=url, enabled_events=enabled_events, **kwargs
-		)
+		return self.gateway.stripe.WebhookEndpoint.create(url=url, enabled_events=enabled_events, **kwargs)
 
 	@handle_stripe_errors
 	def retrieve(self, id):

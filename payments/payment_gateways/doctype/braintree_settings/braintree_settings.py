@@ -10,12 +10,12 @@ from frappe import _
 from frappe.integrations.utils import (
 	create_request_log,
 )
+from frappe.utils import call_hook_method, get_url
 
+from payments.utils import create_payment_gateway
 from payments.utils.utils import (
 	PaymentGatewayController,
 )
-from payments.utils import create_payment_gateway
-from frappe.utils import call_hook_method, get_url
 
 
 class BraintreeSettings(PaymentGatewayController):
@@ -262,9 +262,7 @@ class BraintreeSettings(PaymentGatewayController):
 		if result.is_success:
 			self.integration_request.db_set("status", "Completed", update_modified=False)
 			self.flags.status_changed_to = "Completed"
-			self.integration_request.db_set(
-				"output", result.transaction.status, update_modified=False
-			)
+			self.integration_request.db_set("output", result.transaction.status, update_modified=False)
 
 		elif result.transaction:
 			self.integration_request.db_set("status", "Failed", update_modified=False)
@@ -313,6 +311,7 @@ class BraintreeSettings(PaymentGatewayController):
 			redirect_url += "&" + urlencode({"redirect_message": redirect_message})
 
 		return {"redirect_to": redirect_url, "status": status}
+
 
 def get_gateway_controller(doctype, doc):
 	reference_document = frappe.get_doc(doctype, doc)

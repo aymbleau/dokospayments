@@ -14,7 +14,7 @@ class StripePaymentIntent:
 			amount=amount,
 			currency=currency,
 			idempotency_key=IdempotencyKey("payment_intent", "create", self.reference).get(),
-			**kwargs
+			**kwargs,
 		)
 
 	@handle_stripe_errors

@@ -1,5 +1,6 @@
 from payments.payment_gateways.doctype.stancer_settings.api.base import StancerAPI
 
+
 class StancerCardsAPI(StancerAPI):
 	def __init__(self, gateway):
 		super().__init__(gateway)

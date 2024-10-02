@@ -1,13 +1,13 @@
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
-import click
 from urllib.parse import urlencode
 
+import click
 import frappe
-from frappe.model.document import Document
 from frappe import _
-from frappe.utils import nowdate, add_months
-from contextlib import contextmanager
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.model.document import Document
+from frappe.utils import add_months, nowdate
 
 if TYPE_CHECKING:
 	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import (
@@ -20,10 +20,7 @@ class PaymentGatewayController(Document):
 		redirect_to = self.data.get("redirect_to")
 		redirect_message = self.data.get("redirect_message")
 
-		if (
-			self.flags.status_changed_to in ["Completed", "Autorized", "Pending"]
-			and self.reference_document
-		):
+		if self.flags.status_changed_to in ["Completed", "Autorized", "Pending"] and self.reference_document:
 			custom_redirect_to = None
 			try:
 				custom_redirect_to = self.reference_document.run_method(

@@ -13,7 +13,7 @@ class StripeInvoice:
 		return self.gateway.stripe.Invoice.create(
 			customer=customer,
 			idempotency_key=IdempotencyKey("invoice", "create", payment_request).get(),
-			**kwargs
+			**kwargs,
 		)
 
 	@handle_stripe_errors

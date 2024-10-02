@@ -25,7 +25,7 @@ def webhooks():
 				queue="long",
 				timeout=600,
 				is_async=True,
-				**{"doctype": "Integration Request", "docname": doc.name}
+				**{"doctype": "Integration Request", "docname": doc.name},
 			)
 		except Exception:
 			frappe.log_error(_("HelloAsso webhooks processing error"))
@@ -60,6 +60,7 @@ def get_account(request):
 			)
 		else:
 			return helloasso_accounts[0].get("name")
+
 
 def create_new_integration_log(event, account):
 	integration_request = frappe.get_doc(
