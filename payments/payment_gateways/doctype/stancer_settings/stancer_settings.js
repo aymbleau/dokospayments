@@ -1,5 +1,6 @@
 // Copyright (c) 2024, Frappe Technologies and contributors
 // For license information, please see license.txt
+/* eslint-disable no-unreachable */
 
 frappe.ui.form.on("Stancer Settings", {
   refresh(frm) {

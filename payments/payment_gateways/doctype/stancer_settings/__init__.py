@@ -5,7 +5,6 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, timedelta, timezone
-from typing import List, Union
 from urllib.parse import parse_qs
 
 import frappe
@@ -73,14 +72,14 @@ def get_account_and_secret(request):
 			).get_password(fieldname="webhook_secret_key", raise_exception=False)
 
 
-def compute(secret: str, payload: str, date: datetime) -> List[Union[int, str]]:
+def compute(secret: str, payload: str, date: datetime) -> list[int | str]:
 	secret = bytes.fromhex(secret)
 	timestamp = int(date.timestamp())
 	signed_payload = (str(timestamp) + ".").encode() + payload
 	return hmac.digest(secret, signed_payload, hashlib.sha256).hex()
 
 
-def parse(signature: str, version="v1") -> List[Union[int, str]]:
+def parse(signature: str, version="v1") -> list[int | str]:
 	tmp = signature.split(",")
 	parts = {}
 	for t in tmp:

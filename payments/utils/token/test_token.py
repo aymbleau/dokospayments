@@ -8,7 +8,7 @@ from .validator import ValidatorForTests
 
 class MockTokenHandler(_BaseTokenHandler):
 	def __init__(
-		self, encoder: Type[_BaseTokenMethod] = None, decoder: Type[_BaseTokenMethod] = None
+		self, encoder: Type[_BaseTokenMethod] | None = None, decoder: Type[_BaseTokenMethod] | None = None
 	) -> None:
 		super().__init__()
 
@@ -31,7 +31,7 @@ class MockTokenHandler(_BaseTokenHandler):
 	def get_validator(self, data: dict):
 		return ValidatorForTests()
 
-	def log_invalid_url(self, data: dict, exc: Exception = None, title="Invalid URL"):
+	def log_invalid_url(self, data: dict, exc: Exception | None = None, title="Invalid URL"):
 		print(title, exc, data)
 
 
