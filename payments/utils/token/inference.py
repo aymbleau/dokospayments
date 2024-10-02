@@ -102,24 +102,23 @@ def infer_stripe_gateway_controller_from_data(data: dict):
 			raise ValueError(msg)
 
 		raise ValueError(
-			f"Unable to find payment controller for reference document {': '.join(ref_doc)} (doc.payment_gateway={repr(pg)})"
+			f"Unable to find payment controller for reference document {': '.join(ref_doc)} (doc.payment_gateway={pg!r})"
 		)
 
 	return gateway_controller
 
 
 def _validate_ref_doc_keys(DOC_KEYS, ref_doc):
-	missing_keys = [k for k, v in zip(DOC_KEYS, ref_doc) if v is None]
+	zipped = list(zip(DOC_KEYS, ref_doc, strict=True))
+	missing_keys = [k for k, v in zipped if v is None]
 	if missing_keys:
 		raise MissingKeys(missing_keys)
 
-	empty_keys = [k for k, v in zip(DOC_KEYS, ref_doc) if not v]
+	empty_keys = [k for k, v in zipped if not v]
 	if empty_keys:
 		raise MissingValues(empty_keys)
 
-	invalid_keys = [k for k, v in zip(DOC_KEYS, ref_doc) if not isinstance(v, str)]
+	invalid_keys = [k for k, v in zipped if not isinstance(v, str)]
 	if invalid_keys:
-		why = "expected strings, got " + ", ".join(
-			f"{k}: {type(v).__name__}" for k, v in zip(DOC_KEYS, ref_doc)
-		)
+		why = "expected strings, got " + ", ".join(f"{k}: {type(v).__name__}" for k, v in zipped)
 		raise InvalidKeys(invalid_keys, why)

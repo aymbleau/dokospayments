@@ -3,8 +3,8 @@ from payments.utils.token.exceptions import ExtraKeys, MissingKeys, MissingValue
 
 class _BaseDataValidator(dict):
 	ALLOW_EXTRA_KEYS = "error"
-	REQUIRED_KEYS: set[str] = {}
-	OPTIONAL_KEYS: set[str] = {}
+	REQUIRED_KEYS: set[str] = set()
+	OPTIONAL_KEYS: set[str] = set()
 
 	def update_outgoing(self, data: dict) -> dict:
 		if self.ALLOW_EXTRA_KEYS in (False, "warn", "error"):

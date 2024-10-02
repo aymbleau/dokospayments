@@ -86,7 +86,7 @@ class _BaseTokenHandler:
 			out = {"token": token}  # The `token` must be the only key in the dict
 		return out
 
-	def log_invalid_url(self, data: dict, exc: Exception = None, title="Invalid URL"):
+	def log_invalid_url(self, data: dict, exc: Exception | None = None, title="Invalid URL"):
 		try:
 			url = frappe.request.url
 		except Exception:
@@ -115,7 +115,9 @@ def _get_token_debug_info(token_handler: _BaseTokenHandler, data: dict):
 	raise NotImplementedError
 
 
-def _log_invalid_url(url: str, token_handler: _BaseTokenHandler, data: dict, exc: Exception, title=""):
+def _log_invalid_url(
+	url: str, token_handler: _BaseTokenHandler, data: dict, exc: Exception | None = None, title=""
+):
 	title = title or frappe._("Invalid token URL")
 	msg = "\n\n".join(
 		(
