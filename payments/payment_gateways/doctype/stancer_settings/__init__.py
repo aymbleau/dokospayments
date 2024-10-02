@@ -96,9 +96,10 @@ def verify(
 	secret: str,
 	payload: str,
 	signature: str,
-	now=datetime.now(tz=timezone.utc),
+	now: datetime | None = None,
 	delta=timedelta(minutes=1),
 ) -> None:
+	now = now or datetime.now(tz=timezone.utc)
 	timestamp, expected = parse(signature)
 	date = datetime.fromtimestamp(timestamp, tz=timezone.utc)
 	if now - date > delta:
