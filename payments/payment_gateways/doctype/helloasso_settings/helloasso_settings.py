@@ -88,9 +88,6 @@ class HelloAssoSettings(PaymentGatewayController):
 				self.db_set("organization_slug", organizations[0].get("organizationSlug"))
 
 
-	def get_payment_url(self, **kwargs):
-		return get_url(f"./integrations/helloasso_checkout?{urlencode(kwargs)}")
-
 	def validate_transaction_currency(self, currency):
 		if currency not in self.supported_currencies:
 			frappe.throw(
