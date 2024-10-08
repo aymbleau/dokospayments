@@ -67,7 +67,7 @@
   },
   {
    "fieldname": "callback_url",
-   "fieldtype": "Data",
+   "fieldtype": "Small Text",
    "label": "Callback URL",
    "read_only": 1
   }
@@ -80,7 +80,7 @@
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2024-08-24 16:19:13.398706",
+ "modified": "2024-10-08 14:07:59.233859",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "HelloAsso Settings",
