@@ -12,9 +12,6 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerPaymentIntentsAPI,
 )
 
-test_dependencies = ["Item", "Price List"]
-
-
 class TestStancerSettings(FrappeTestCase):
 	@classmethod
 	def setUpClass(cls) -> None:
