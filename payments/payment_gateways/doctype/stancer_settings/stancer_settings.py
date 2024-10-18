@@ -185,8 +185,12 @@ class StancerSettings(PaymentGatewayController):
 		)
 		stancer_payment_intent = payment_intent_api.create(data=dict(**payment_intent))
 
-		if data.get("reference_doctype") == "Payment Request":
+		if frappe.db.has_column(data.get("reference_doctype"), "transaction_reference"):
 			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "transaction_reference", stancer_payment_intent.get("id"))
+
+		# For compatibility with web forms
+		if frappe.db.has_column(data.get("reference_doctype"), "reference_no"):
+			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "reference_no", stancer_payment_intent.get("id"))
 
 		return stancer_payment_intent
 
@@ -220,6 +224,8 @@ class StancerSettings(PaymentGatewayController):
 		payment = {}
 		if payment_request_doc.get("transaction_reference"):
 			payment = self.get_processed_payment(payment_request_doc.transaction_reference)
+		elif payment_request_doc.get("reference_no"):
+			payment = self.get_processed_payment(payment_request_doc.reference_no)
 
 		if not payment:
 			payments_api = StancerPaymentsAPI(self)
@@ -241,6 +247,9 @@ class StancerSettings(PaymentGatewayController):
 
 		if not reference_no and payment_request_doc.get("transaction_reference"):
 			reference_no = payment_request_doc.transaction_reference
+
+		elif not reference_no and payment_request_doc.get("reference_no"):
+			reference_no = payment_request_doc.reference_no
 
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 
