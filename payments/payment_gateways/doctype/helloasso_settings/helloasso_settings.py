@@ -132,8 +132,12 @@ class HelloAssoSettings(PaymentGatewayController):
 			}
 		}
 		if payment_intent := client.post(url, params):
-			if kwargs.get("reference_doctype") == "Payment Request":
+			if frappe.db.has_column(data.get("reference_doctype"), "transaction_reference"):
 				frappe.db.set_value(kwargs["reference_doctype"], kwargs["reference_docname"], "transaction_reference", payment_intent.get("id"))
+
+			# For compatibility with web forms
+			if frappe.db.has_column(data.get("reference_doctype"), "reference_no"):
+				frappe.db.set_value(kwargs["reference_doctype"], kwargs["reference_docname"], "reference_no", payment_intent.get("id"))
 
 			return payment_intent
 
