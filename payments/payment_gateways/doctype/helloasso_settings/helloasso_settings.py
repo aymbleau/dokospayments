@@ -185,6 +185,7 @@ class HelloAssoSettings(PaymentGatewayController):
 			reference_no = payment.get("id")
 
 		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
+		frappe.db.commit() # To fix: Can currently be called from a GET method
 
 		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
 		raise frappe.Redirect
