@@ -75,12 +75,12 @@
  "index_web_pages_for_search": 1,
  "links": [
   {
-   "group": "Passerelle de paiement",
+   "group": "Payment Gateway",
    "link_doctype": "Payment Gateway",
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2024-10-08 14:07:59.233859",
+ "modified": "2024-10-09 14:07:59.233859",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "HelloAsso Settings",
