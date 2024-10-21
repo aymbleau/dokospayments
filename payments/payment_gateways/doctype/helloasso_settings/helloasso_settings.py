@@ -108,7 +108,7 @@ class HelloAssoSettings(PaymentGatewayController):
 
 	def create_payment_intent(self, **kwargs):
 		if not self.organization_slug:
-			frappe.throw(_("The configuration of the HelloAsso checkout is completed. This payment request can only be generated after its completion."))
+			frappe.throw(_("The configuration of the HelloAsso checkout is not completed. This payment request can only be generated after its completion."))
 
 		client = self.get_client()
 		back_url = get_url(uri = frappe.get_request_header("REQUEST_URI", ""))
