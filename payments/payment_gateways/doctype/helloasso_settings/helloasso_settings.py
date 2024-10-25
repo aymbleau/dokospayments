@@ -82,10 +82,9 @@ class HelloAssoSettings(PaymentGatewayController):
 		self.get_organization_slug()
 
 	def get_organization_slug(self):
-		if not self.organization_slug:
-			client = self.get_client()
-			if organizations := client.get("users/me/organizations"):
-				self.db_set("organization_slug", organizations[0].get("organizationSlug"))
+		client = self.get_client()
+		if organizations := client.get("users/me/organizations"):
+			self.db_set("organization_slug", organizations[0].get("organizationSlug"))
 
 
 	def validate_transaction_currency(self, currency):
@@ -98,7 +97,12 @@ class HelloAssoSettings(PaymentGatewayController):
 
 	def get_payment_url(self, **kwargs):
 		data = kwargs
+		return get_url(
+			"./helloasso_checkout?{0}".format(urlencode(data))
+		)
 
+	def get_payment_intent_link(self, **kwargs):
+		data = kwargs
 		payment_intent = self.create_payment_intent(**data)
 
 		if payment_intent and payment_intent.get("redirectUrl"):
