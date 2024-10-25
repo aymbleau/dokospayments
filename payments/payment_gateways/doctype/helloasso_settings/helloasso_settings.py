@@ -82,10 +82,9 @@ class HelloAssoSettings(PaymentGatewayController):
 		self.get_organization_slug()
 
 	def get_organization_slug(self):
-		if not self.organization_slug:
-			client = self.get_client()
-			if organizations := client.get("users/me/organizations"):
-				self.db_set("organization_slug", organizations[0].get("organizationSlug"))
+		client = self.get_client()
+		if organizations := client.get("users/me/organizations"):
+			self.db_set("organization_slug", organizations[0].get("organizationSlug"))
 
 
 	def validate_transaction_currency(self, currency):
