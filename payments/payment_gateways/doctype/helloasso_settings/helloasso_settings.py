@@ -98,7 +98,12 @@ class HelloAssoSettings(PaymentGatewayController):
 
 	def get_payment_url(self, **kwargs):
 		data = kwargs
+		return get_url(
+			"./helloasso_checkout?{0}".format(urlencode(data))
+		)
 
+	def get_payment_intent_link(self, **kwargs):
+		data = kwargs
 		payment_intent = self.create_payment_intent(**data)
 
 		if payment_intent and payment_intent.get("redirectUrl"):
