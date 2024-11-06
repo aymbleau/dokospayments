@@ -19,9 +19,15 @@ from payments.payment_gateways.doctype.stripe_settings.api import (
 	StripeWebhookEndpoint,
 )
 from payments.payment_gateways.doctype.stripe_settings.stripe_data_handler import StripeDataHandler
-from payments.payment_gateways.doctype.stripe_settings.webhook_events import StripeWebhooksController, StripeSetupWebhooksController
+from payments.payment_gateways.doctype.stripe_settings.webhook_events import (
+	StripeWebhooksController,
+	StripeSetupWebhooksController,
+)
 
-WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stripe_settings.webhooks?account="
+WEBHOOK_ENDPOINT = (
+	"/api/method/payments.payment_gateways.doctype.stripe_settings.webhooks?account="
+)
+
 
 class StripeSettings(PaymentGatewayController):
 	currency_wise_minimum_charge_amount = {
@@ -43,7 +49,7 @@ class StripeSettings(PaymentGatewayController):
 	}
 
 	def __init__(self, *args, **kwargs):
-		super(StripeSettings, self).__init__(*args, **kwargs)
+		super().__init__(*args, **kwargs)
 		if not self.is_new():
 			self.configure_stripe()
 
@@ -163,11 +169,12 @@ class StripeSettings(PaymentGatewayController):
 					del data["_payment_type"]
 				data = StripeDataHandler.generate_query_params(self, data)
 			except Exception:
-				frappe.log_error("Warning: Stripe URL generation failure - Falling back to legacy method", frappe.get_traceback())
+				frappe.log_error(
+					"Warning: Stripe URL generation failure - Falling back to legacy method",
+					frappe.get_traceback(),
+				)
 
-		return get_url(
-			"./stripe_checkout?{0}".format(urlencode(data))
-		)
+		return get_url(f"./stripe_checkout?{urlencode(data)}")
 
 	def cancel_subscription(self, **kwargs):
 		from payments.payment_gateways.doctype.stripe_settings.api import StripeSubscription
@@ -179,7 +186,10 @@ class StripeSettings(PaymentGatewayController):
 		)
 
 	def get_stripe_customer_id(self, customer):
-		if payment_gateway := frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0)):
+		if payment_gateway := frappe.db.get_value(
+			"Payment Gateway",
+			dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0),
+		):
 			return frappe.db.get_value(
 				"Payment Gateways References",
 				dict(
@@ -187,24 +197,30 @@ class StripeSettings(PaymentGatewayController):
 					parent=customer,
 					payment_gateway=payment_gateway,
 				),
-				"customer_id"
+				"customer_id",
 			)
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata):
+	def immediate_payment_processing(
+		self, reference, customer, amount, currency, description, metadata
+	):
 		try:
 			stripe_customer_id = self.get_stripe_customer_id(customer)
-			payment_intent_id = self.create_payment_intent(reference, stripe_customer_id, amount, currency, description, metadata)
+			payment_intent_id = self.create_payment_intent(
+				reference, stripe_customer_id, amount, currency, description, metadata
+			)
 			return payment_intent_id
 		except Exception:
 			frappe.log_error(
-				_("Stripe direct processing failed for {0}".format(reference)),
+				_(f"Stripe direct processing failed for {reference}"),
 				message=frappe.get_traceback(),
 				reference_doctype=isinstance(metadata, dict) and metadata.get("reference_doctype"),
 				reference_name=isinstance(metadata, dict) and metadata.get("reference_name"),
 			)
 
 	def create_payment_intent(self, reference, customer, amount, currency, description, metadata):
-		payment_method = StripeCustomer(self).get(customer).get("invoice_settings", {}).get("default_payment_method")
+		payment_method = (
+			StripeCustomer(self).get(customer).get("invoice_settings", {}).get("default_payment_method")
+		)
 
 		payment_intent = (
 			StripePaymentIntent(self, reference).create(
@@ -249,8 +265,18 @@ class StripeSettings(PaymentGatewayController):
 			cancel_url=get_url(redirect_urls["cancel"]),
 		)
 
-	def get_payment_options(self, *, customer, customer_email, item, redirect_urls, metadata, also_setup_future_usage=False, payment_method_types=None):
-		payment_intent_data = { "metadata": metadata }
+	def get_payment_options(
+		self,
+		*,
+		customer,
+		customer_email,
+		item,
+		redirect_urls,
+		metadata,
+		also_setup_future_usage=False,
+		payment_method_types=None,
+	):
+		payment_intent_data = {"metadata": metadata}
 		more_options = {}
 
 		if also_setup_future_usage:
@@ -267,24 +293,28 @@ class StripeSettings(PaymentGatewayController):
 
 		base_options = self.get_base_options(customer, redirect_urls, metadata, payment_method_types)
 
-		return dict(**base_options,
+		return dict(
+			**base_options,
 			**dict(
 				mode="payment",
 				line_items=[self.make_line_item(**item)],
 				payment_intent_data=payment_intent_data,
 				**more_options,
-			)
+			),
 		)
 
-	def get_setup_options(self, *, customer, redirect_urls, metadata, also_setup_future_usage=False, payment_method_types=None):
+	def get_setup_options(
+		self,
+		*,
+		customer,
+		redirect_urls,
+		metadata,
+		also_setup_future_usage=False,
+		payment_method_types=None,
+	):
 		base_options = self.get_base_options(customer, redirect_urls, metadata, payment_method_types)
 
-		return dict(**base_options,
-			**dict(
-				mode="setup",
-				setup_intent_data={"metadata": metadata}
-			)
-		)
+		return dict(**base_options, **dict(mode="setup", setup_intent_data={"metadata": metadata}))
 
 	def create_payment_checkout_session(self, **kwargs):
 		options = self.get_payment_options(**kwargs)
@@ -302,16 +332,23 @@ class StripeSettings(PaymentGatewayController):
 		return checkout_session
 
 	def trigger_on_payment_authorized(self, metadata, payment_intent=None):
-		if metadata.get("reference_doctype") and (metadata.get("reference_name") or metadata.get("reference_docname")):
-			reference_document = frappe.get_doc(metadata.get("reference_doctype"), (metadata.get("reference_name") or metadata.get("reference_docname")))
+		if metadata.get("reference_doctype") and (
+			metadata.get("reference_name") or metadata.get("reference_docname")
+		):
+			reference_document = frappe.get_doc(
+				metadata.get("reference_doctype"),
+				(metadata.get("reference_name") or metadata.get("reference_docname")),
+			)
 			reference_document.run_method("on_payment_authorized", "Pending", payment_intent)
 
 	def get_transaction_fees(self, payment_intent):
-		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(payment_intent, expand=['latest_charge.balance_transaction'])
+		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(
+			payment_intent, expand=["latest_charge.balance_transaction"]
+		)
 		return frappe._dict(
-			base_amount = flt(stripe_payment_intent_object.latest_charge.amount) / 100.0,
-			fee_amount = flt(stripe_payment_intent_object.latest_charge.balance_transaction.fee) / 100.0,
-			exchange_rate = flt(stripe_payment_intent_object.latest_charge.balance_transaction.exchange_rate)
+			base_amount=flt(stripe_payment_intent_object.latest_charge.amount) / 100.0,
+			fee_amount=flt(stripe_payment_intent_object.latest_charge.balance_transaction.fee) / 100.0,
+			exchange_rate=flt(stripe_payment_intent_object.latest_charge.balance_transaction.exchange_rate),
 		)
 
 	def get_customer_id(self, payment_intent):
@@ -330,7 +367,9 @@ def handle_webhooks(**kwargs):
 	elif integration_request.service_document in ["setup_intent"]:
 		StripeSetupWebhooksController(**kwargs)
 	else:
-		integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
+		integration_request.handle_failure(
+			{"message": _("This type of event is not handled")}, "Not Handled"
+		)
 
 
 @frappe.whitelist()
@@ -378,4 +417,3 @@ def delete_webhooks(stripe_settings, url):
 				frappe.log_error(_("Stripe webhook deletion error"))
 
 	return webhooks_list
-
