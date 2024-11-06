@@ -205,7 +205,6 @@ class StripeSettings(PaymentGatewayController):
 
 	def create_payment_intent(self, reference, customer, amount, currency, description, metadata):
 		payment_method = StripeCustomer(self).get(customer).get("invoice_settings", {}).get("default_payment_method")
-		statement_descriptor = str(reference)[:22]
 
 		payment_intent = (
 			StripePaymentIntent(self, reference).create(
@@ -218,7 +217,6 @@ class StripeSettings(PaymentGatewayController):
 				metadata=metadata,
 				payment_method=payment_method,
 				payment_method_types=self.get_supported_payment_methods(),
-				statement_descriptor=statement_descriptor
 			)
 			or {}
 		)
