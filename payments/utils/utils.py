@@ -10,7 +10,9 @@ from contextlib import contextmanager
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 if TYPE_CHECKING:
-	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import PaymentGatewaysReferences
+	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import (
+		PaymentGatewaysReferences,
+	)
 
 
 class PaymentGatewayController(Document):
@@ -53,6 +55,11 @@ class PaymentGatewayController(Document):
 
 		if hasattr(self, "update_reference_document_status"):
 			self.update_reference_document_status(status)
+
+
+def validate_integration_request(docname: str | None):
+	if frappe.db.get_value("Integration Request", docname, "status") == "Cancelled":
+		frappe.throw(_("Expired Token"))
 
 
 def get_payment_gateway_controller(payment_gateway):
@@ -108,6 +115,7 @@ def create_payment_gateway(gateway, settings=None, controller=None):
 		)
 		payment_gateway.insert(ignore_permissions=True)
 
+
 def can_make_immediate_payment(payment_request, controller):
 	from payments.payment_gateways.doctype.stripe_settings.api.customer import StripeCustomer
 
@@ -116,7 +124,9 @@ def can_make_immediate_payment(payment_request, controller):
 		return
 
 	customer_doc = frappe.get_cached_doc("Customer", customer)
-	payment_gateway_references = customer_doc.get("payment_gateways_references", dict(payment_gateway=payment_request.payment_gateway), limit=1)
+	payment_gateway_references = customer_doc.get(
+		"payment_gateways_references", dict(payment_gateway=payment_request.payment_gateway), limit=1
+	)
 	if payment_request.payment_gateway and payment_gateway_references:
 		reference: "PaymentGatewaysReferences" = payment_gateway_references[0]
 
@@ -124,7 +134,9 @@ def can_make_immediate_payment(payment_request, controller):
 			if reference.customer_id:
 				stripe_customer = StripeCustomer(controller).get(reference.customer_id)
 				has_default_source = bool(stripe_customer.get("default_source"))
-				has_default_payment_method = bool(stripe_customer.get("invoice_settings", {}).get("default_payment_method"))
+				has_default_payment_method = bool(
+					stripe_customer.get("invoice_settings", {}).get("default_payment_method")
+				)
 				return has_default_source or has_default_payment_method
 
 		elif controller.doctype == "GoCardless Settings":
@@ -145,21 +157,35 @@ def get_customer_from_integration_id(payment_gateway, customer_id):
 		"parent",
 	)
 
+
 @frappe.whitelist()
 def update_payment_request_status(payment_request):
 	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
 	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
 	try:
-		gateway_controller.run_method("on_payment_success", payment_request_doctype="Payment Request", payment_request=payment_request)
+		gateway_controller.run_method(
+			"on_payment_success", payment_request_doctype="Payment Request", payment_request=payment_request
+		)
 	except frappe.exceptions.Redirect:
 		pass
 
 
 def update_payment_requests_statuses():
 	gateways_with_on_payment_success_method = ["Stancer Settings", "HelloAsso Settings"]
-	payment_gateways = frappe.get_all("Payment Gateway", filters={"disabled": 0, "gateway_settings": ("in", gateways_with_on_payment_success_method)}, pluck="name")
+	payment_gateways = frappe.get_all(
+		"Payment Gateway",
+		filters={"disabled": 0, "gateway_settings": ("in", gateways_with_on_payment_success_method)},
+		pluck="name",
+	)
 	pending_statuses = ["Requested", "Pending", "Failed"]
-	for pr in frappe.get_all("Payment Request", filters={"status": ("in", pending_statuses), "payment_gateway": ("in", payment_gateways), "transaction_date": (">=", add_months(nowdate(), -3))}):
+	for pr in frappe.get_all(
+		"Payment Request",
+		filters={
+			"status": ("in", pending_statuses),
+			"payment_gateway": ("in", payment_gateways),
+			"transaction_date": (">=", add_months(nowdate(), -3)),
+		},
+	):
 		update_payment_request_status(pr.name)
 
 
@@ -333,9 +359,7 @@ def before_install():
 @contextmanager
 def erpnext_app_import_guard():
 	gitlab_link = '<a href="https://gitlab.com/dokos/dokos">Gitlab</a>'
-	msg = _("Dokos app is not installed. Please install it from {0}").format(
-		gitlab_link
-	)
+	msg = _("Dokos app is not installed. Please install it from {0}").format(gitlab_link)
 	try:
 		yield
 	except ImportError:
