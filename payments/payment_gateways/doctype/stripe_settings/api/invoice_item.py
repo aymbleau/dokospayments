@@ -17,7 +17,7 @@ class StripeInvoiceItem:
 			idempotency_key=IdempotencyKey(
 				"invoice_item", "create", frappe.scrub(kwargs["description"])
 			).get(),
-			**kwargs
+			**kwargs,
 		)
 
 	@handle_stripe_errors

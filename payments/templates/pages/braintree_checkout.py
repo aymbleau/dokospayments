@@ -3,8 +3,9 @@
 
 import frappe
 from frappe import _
-from payments.payment_gateways.doctype.braintree_settings.braintree_settings import get_gateway_controller
 from frappe.utils import fmt_money
+
+from payments.payment_gateways.doctype.braintree_settings.braintree_settings import get_gateway_controller
 
 EXPECTED_KEYS = (
 	"amount",

@@ -52,11 +52,7 @@ def get_paytm_config():
 
 	paytm_config = frappe.db.get_singles_dict("Paytm Settings")
 	paytm_config.update(
-		dict(
-			merchant_key=get_decrypted_password(
-				"Paytm Settings", "Paytm Settings", "merchant_key"
-			)
-		)
+		dict(merchant_key=get_decrypted_password("Paytm Settings", "Paytm Settings", "merchant_key"))
 	)
 
 	if cint(paytm_config.staging):
@@ -79,7 +75,6 @@ def get_paytm_config():
 
 
 def get_paytm_params(payment_details, order_id, paytm_config):
-
 	# initialize a dictionary
 	paytm_params = dict()
 
@@ -120,9 +115,7 @@ def verify_transaction(**paytm_params):
 
 	if paytm_params and paytm_config and paytm_checksum:
 		# Verify checksum
-		is_valid_checksum = verifySignature(
-			paytm_params, paytm_config.merchant_key, paytm_checksum
-		)
+		is_valid_checksum = verifySignature(paytm_params, paytm_config.merchant_key, paytm_checksum)
 
 	if is_valid_checksum and paytm_params.get("RESPCODE") == "01":
 		verify_transaction_status(paytm_config, paytm_params["ORDERID"])
@@ -133,9 +126,7 @@ def verify_transaction(**paytm_params):
 			http_status_code=401,
 			indicator_color="red",
 		)
-		frappe.log_error(
-			"Order unsuccessful. Failed Response:" + cstr(paytm_params), "Paytm Payment Failed"
-		)
+		frappe.log_error("Order unsuccessful. Failed Response:" + cstr(paytm_params), "Paytm Payment Failed")
 
 
 def verify_transaction_status(paytm_config, order_id):
@@ -148,9 +139,7 @@ def verify_transaction_status(paytm_config, order_id):
 	post_data = json.dumps(paytm_params)
 	url = paytm_config.transaction_status_url
 
-	response = requests.post(
-		url, data=post_data, headers={"Content-type": "application/json"}
-	).json()
+	response = requests.post(url, data=post_data, headers={"Content-type": "application/json"}).json()
 	finalize_request(order_id, response)
 
 

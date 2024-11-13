@@ -1,9 +1,10 @@
-from payments.utils.token.exceptions import MissingKeys, ExtraKeys, MissingValues
+from payments.utils.token.exceptions import ExtraKeys, MissingKeys, MissingValues
+
 
 class _BaseDataValidator(dict):
 	ALLOW_EXTRA_KEYS = "error"
-	REQUIRED_KEYS: set[str] = {}
-	OPTIONAL_KEYS: set[str] = {}
+	REQUIRED_KEYS: set[str] = set()
+	OPTIONAL_KEYS: set[str] = set()
 
 	def update_outgoing(self, data: dict) -> dict:
 		if self.ALLOW_EXTRA_KEYS in (False, "warn", "error"):
@@ -14,10 +15,13 @@ class _BaseDataValidator(dict):
 					raise ExtraKeys(extra_keys)
 				elif self.ALLOW_EXTRA_KEYS == "warn":
 					import frappe
-					msg = "\n\n".join((
-						f"Extra keys in data: {extra_keys}. ",
-						f"Data: {data}",
-					))
+
+					msg = "\n\n".join(
+						(
+							f"Extra keys in data: {extra_keys}. ",
+							f"Data: {data}",
+						)
+					)
 					frappe.log_error("Payments: Warning: Extra keys in data", msg)
 
 		self._check_keys(data)
@@ -41,6 +45,7 @@ class _BaseDataValidator(dict):
 
 		if empty_keys:
 			raise MissingValues(empty_keys)
+
 
 class ValidatorForTests(_BaseDataValidator):
 	REQUIRED_KEYS = {

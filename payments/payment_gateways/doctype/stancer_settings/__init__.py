@@ -1,16 +1,15 @@
 # Copyright (c) 2024, Dokos SAS and contributors
 # For license information, please see license.txt
 
-from datetime import datetime, timezone, timedelta
-import hmac
 import hashlib
+import hmac
 import json
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs
-
-from typing import List, Union
 
 import frappe
 from frappe import _
+
 
 @frappe.whitelist(allow_guest=True)
 def webhooks():
@@ -25,9 +24,7 @@ def webhooks():
 	event = None
 	try:
 		verify(
-			secret=webhook_secret,
-			payload=payload,
-			signature=frappe.get_request_header("Stancer-Signature")
+			secret=webhook_secret, payload=payload, signature=frappe.get_request_header("Stancer-Signature")
 		)
 		event = payload
 	except Exception:
@@ -42,7 +39,7 @@ def webhooks():
 		queue="long",
 		timeout=600,
 		is_async=True,
-		**{"doctype": "Integration Request", "docname": doc.name}
+		**{"doctype": "Integration Request", "docname": doc.name},
 	)
 
 	frappe.response.message = "OK"
@@ -75,14 +72,14 @@ def get_account_and_secret(request):
 			).get_password(fieldname="webhook_secret_key", raise_exception=False)
 
 
-def compute(secret: str, payload: str, date: datetime) -> List[Union[int, str]]:
+def compute(secret: str, payload: str, date: datetime) -> list[int | str]:
 	secret = bytes.fromhex(secret)
 	timestamp = int(date.timestamp())
 	signed_payload = (str(timestamp) + ".").encode() + payload
 	return hmac.digest(secret, signed_payload, hashlib.sha256).hex()
 
 
-def parse(signature: str, version="v1") -> List[Union[int, str]]:
+def parse(signature: str, version="v1") -> list[int | str]:
 	tmp = signature.split(",")
 	parts = {}
 	for t in tmp:

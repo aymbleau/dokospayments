@@ -9,7 +9,6 @@ import gocardless_pro
 from frappe import _
 from frappe.utils import call_hook_method, cint, flt, get_url
 from gocardless_pro import errors
-from payments.utils.utils import PaymentGatewayController
 
 from payments.payment_gateways.doctype.gocardless_settings.api import (
 	GoCardlessCustomers,
@@ -21,8 +20,8 @@ from payments.payment_gateways.doctype.gocardless_settings.api import (
 from payments.payment_gateways.doctype.gocardless_settings.webhook_events import (
 	GoCardlessWebhookHandler,
 )
-
 from payments.utils import create_payment_gateway
+from payments.utils.utils import PaymentGatewayController
 
 
 class GoCardlessSettings(PaymentGatewayController):
@@ -53,9 +52,7 @@ class GoCardlessSettings(PaymentGatewayController):
 		)
 		call_hook_method("payment_gateway_enabled", gateway="GoCardless-" + self.gateway_name)
 
-	def immediate_payment_processing(
-		self, reference, customer, amount, currency, description, metadata
-	):
+	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata):
 		try:
 			processed_data = dict(
 				amount=round(flt(amount) * 100.0),
@@ -201,6 +198,4 @@ def handle_webhooks(**kwargs):
 	if integration_request.service_document in ["mandates", "payments"]:
 		GoCardlessWebhookHandler(**kwargs)
 	else:
-		integration_request.handle_failure(
-			{"message": _("This type of event is not handled")}, "Not Handled"
-		)
+		integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")

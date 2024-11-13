@@ -27,7 +27,7 @@ def webhooks():
 				queue="long",
 				timeout=600,
 				is_async=True,
-				**{"doctype": "Integration Request", "docname": doc.name}
+				**{"doctype": "Integration Request", "docname": doc.name},
 			)
 		except Exception:
 			frappe.log_error(_("GoCardless webhooks processing error"))

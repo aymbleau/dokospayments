@@ -6,22 +6,32 @@ from urllib.parse import quote_plus
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import call_hook_method, flt, get_url, urlencode, validate_email_address
 
-from frappe.utils import call_hook_method, get_url, urlencode, validate_email_address
-
-from payments.utils.utils import PaymentGatewayController, get_payment_gateway_controller
+from payments.payment_gateways.doctype.helloasso_settings.api import BASE_URI, SANDBOX_URI, HelloAssoAPI
 from payments.utils import create_payment_gateway
-from payments.payment_gateways.doctype.helloasso_settings.api import HelloAssoAPI,SANDBOX_URI, BASE_URI
+from payments.utils.utils import PaymentGatewayController, get_payment_gateway_controller
 
 PAYMENT_STATUSES = {
-	"pending": ["Pending", "Unknown", "Registered", "Refunding", "Waiting", "Contested", "WaitingBankValidation", "WaitingBankWithdraw", "WaitingAuthentication", "Init"],
+	"pending": [
+		"Pending",
+		"Unknown",
+		"Registered",
+		"Refunding",
+		"Waiting",
+		"Contested",
+		"WaitingBankValidation",
+		"WaitingBankWithdraw",
+		"WaitingAuthentication",
+		"Init",
+	],
 	"success": ["Authorized", "AuthorizedPreprod", "Corrected", "NoDonation"],
 	"failure": ["Refused", "Error", "Refunded", "Canceled", "Abandoned", "Inconsistent"],
-	"technical": ["Deleted"]
+	"technical": ["Deleted"],
 }
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.helloasso_settings.webhooks?account="
+
 
 class HelloAssoSettings(PaymentGatewayController):
 	supported_currencies = ["EUR"]
@@ -46,7 +56,7 @@ class HelloAssoSettings(PaymentGatewayController):
 			else frappe.new_doc("Connected App")
 		)
 
-		base_uri = SANDBOX_URI if self.use_sandbox  else BASE_URI
+		base_uri = SANDBOX_URI if self.use_sandbox else BASE_URI
 
 		parameters = {
 			"provider_name": "HelloAsso",
@@ -86,7 +96,6 @@ class HelloAssoSettings(PaymentGatewayController):
 		if organizations := client.get("users/me/organizations"):
 			self.db_set("organization_slug", organizations[0].get("organizationSlug"))
 
-
 	def validate_transaction_currency(self, currency):
 		if currency not in self.supported_currencies:
 			frappe.throw(
@@ -115,8 +124,8 @@ class HelloAssoSettings(PaymentGatewayController):
 			frappe.throw(_("The configuration of the HelloAsso checkout is not completed. This payment request can only be generated after its completion."))
 
 		client = self.get_client()
-		back_url = get_url(uri = frappe.get_request_header("REQUEST_URI", ""))
-		if not get_url(uri = frappe.get_request_header("REQUEST_URI", "")).startswith("https://"):
+		back_url = get_url(uri=frappe.get_request_header("REQUEST_URI", ""))
+		if not get_url(uri=frappe.get_request_header("REQUEST_URI", "")).startswith("https://"):
 			frappe.throw(_("HelloAsso checkout can only be used on a secure HTTPS site."))
 
 		url = f"organizations/{self.organization_slug}/checkout-intents"
@@ -127,13 +136,17 @@ class HelloAssoSettings(PaymentGatewayController):
 			"itemName": kwargs.get("description"),
 			"backUrl": back_url,
 			"errorUrl": get_url("payment-failed"),
-			"returnUrl": get_url(f"payment-return?payment_key={kwargs.get('payment_key')}" if kwargs.get("payment_key") else default_return_url),
-			"containsDonation": False, # TODO: Add option to HelloAsso Settings and webforms
+			"returnUrl": get_url(
+				f"payment-return?payment_key={kwargs.get('payment_key')}"
+				if kwargs.get("payment_key")
+				else default_return_url
+			),
+			"containsDonation": False,  # TODO: Add option to HelloAsso Settings and webforms
 			"payer": self.get_payer(**kwargs),
 			"metadata": {
 				"reference_docname": kwargs.get("reference_docname"),
-				"reference_doctype": kwargs.get("reference_doctype")
-			}
+				"reference_doctype": kwargs.get("reference_doctype"),
+			},
 		}
 		if payment_intent := client.post(url, params):
 			if frappe.db.has_column(kwargs.get("reference_doctype"), "transaction_reference"):
@@ -147,12 +160,28 @@ class HelloAssoSettings(PaymentGatewayController):
 
 	def get_payer(self, **kwargs):
 		if kwargs.get("reference_doctype") == "Payment Request":
-			payment_request = frappe.db.get_value("Payment Request", kwargs.get("reference_docname"), ["reference_doctype", "reference_name", "customer"], as_dict=True)
+			payment_request = frappe.db.get_value(
+				"Payment Request",
+				kwargs.get("reference_docname"),
+				["reference_doctype", "reference_name", "customer"],
+				as_dict=True,
+			)
 			if payment_request.reference_doctype in ["Sales Order", "Sales Invoice"]:
-				reference_doc_contact = frappe.db.get_value(payment_request.reference_doctype, payment_request.reference_name, "contact_person")
-				reference_doc_address = frappe.db.get_value(payment_request.reference_doctype, payment_request.reference_name, "customer_address")
-				contact = frappe.db.get_value("Contact", reference_doc_contact, ["first_name", "last_name", "email_id"], as_dict=True)
-				address = frappe.db.get_value("Address", reference_doc_address, ["address_line1", "city", "pincode", "country"], as_dict=True)
+				reference_doc_contact = frappe.db.get_value(
+					payment_request.reference_doctype, payment_request.reference_name, "contact_person"
+				)
+				reference_doc_address = frappe.db.get_value(
+					payment_request.reference_doctype, payment_request.reference_name, "customer_address"
+				)
+				contact = frappe.db.get_value(
+					"Contact", reference_doc_contact, ["first_name", "last_name", "email_id"], as_dict=True
+				)
+				address = frappe.db.get_value(
+					"Address",
+					reference_doc_address,
+					["address_line1", "city", "pincode", "country"],
+					as_dict=True,
+				)
 
 			return {
 				"firstName": validate_first_last_name(contact.first_name),
@@ -163,16 +192,17 @@ class HelloAssoSettings(PaymentGatewayController):
 				"city": address.city,
 				"zipCode": address.pincode,
 				"country": get_iso_3166_1_country_code(address.country),
-				"companyName": payment_request.customer
+				"companyName": payment_request.customer,
 			}
 
 		return {}
 
-
 	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
 		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		payment = {}
-		if payment_intent_id := payment_request_doc.get("transaction_reference") or (frappe.form_dict and frappe.form_dict.checkoutIntentId):
+		if payment_intent_id := payment_request_doc.get("transaction_reference") or (
+			frappe.form_dict and frappe.form_dict.checkoutIntentId
+		):
 			payment = self.get_processed_payment(payment_intent_id)
 
 		status = "Pending"
@@ -210,16 +240,29 @@ def validate_first_last_name(txt):
 	if any(char.isdigit() for char in txt):
 		return
 
-	if re.search(r'(.)\1\1', txt):
+	if re.search(r"(.)\1\1", txt):
 		return
 
-	if not [char for char in txt if char in ('a', 'e', 'i', 'o', 'u')]:
+	if not [char for char in txt if char in ("a", "e", "i", "o", "u")]:
 		return
 
-	if txt in ["firstname", "lastname", "unknown", "first_name", "last_name", "anonyme", "user", "admin", "name", "nom", "prénom", "test"]:
+	if txt in [
+		"firstname",
+		"lastname",
+		"unknown",
+		"first_name",
+		"last_name",
+		"anonyme",
+		"user",
+		"admin",
+		"name",
+		"nom",
+		"prénom",
+		"test",
+	]:
 		return
 
-	allowed_characters = r'^[A-Za-zÀ-ÖØ-öø-ÿ\'-]*$'
+	allowed_characters = r"^[A-Za-zÀ-ÖØ-öø-ÿ\'-]*$"
 	if not bool(re.search(allowed_characters, txt)):
 		return
 
@@ -233,8 +276,7 @@ def get_iso_3166_1_country_code(country):
 
 	return pycountry.countries.get(alpha_3=country_code)
 
+
 def handle_webhooks(**kwargs):
 	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
-	integration_request.handle_failure(
-		{"message": _("This type of event is not handled")}, "Not Handled"
-	)
+	integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")

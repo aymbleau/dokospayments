@@ -1,12 +1,13 @@
-import frappe
+from typing import TYPE_CHECKING, Literal
 
-from typing import Literal, TYPE_CHECKING
+import frappe
 
 from payments.utils.token.exceptions import InvalidKeys, MissingKeys, MissingValues
 from payments.utils.token.handler import UnsafeTokenHandler
 
 if TYPE_CHECKING:
 	from payments.utils.token.handler import _BaseTokenHandler
+
 
 def _is_linked_to_subscription(reference_doctype: str, reference_docname: str) -> bool:
 	"""Check if the reference document is or is linked to a Subscription.
@@ -31,14 +32,14 @@ def infer_stripe_mode_from_data(*, data: dict, token_handler: "_BaseTokenHandler
 	"""Use this function to automatically determine the mode of a Stripe payment based on the data.
 
 	Args:
-		data (dict): The data to infer the mode from, most likely a dict of query params, including a "token" field. If there is a token, the `mode` must be in the decoded data. In other words, the `token` must be the only key in the data.
-		token_handler (_BaseTokenHandler, optional): A class that can decode a token. Use `UnsafeTokenHandler` if you don't yet have a token handler, as further checking is always done by the final TokenHandler you will use. Defaults to None (only handles non-token data).
+	        data (dict): The data to infer the mode from, most likely a dict of query params, including a "token" field. If there is a token, the `mode` must be in the decoded data. In other words, the `token` must be the only key in the data.
+	        token_handler (_BaseTokenHandler, optional): A class that can decode a token. Use `UnsafeTokenHandler` if you don't yet have a token handler, as further checking is always done by the final TokenHandler you will use. Defaults to None (only handles non-token data).
 
 	Raises:
-		ValueError
+	        ValueError
 
 	Returns:
-		"payment" | "payment+setup" | "setup"
+	        "payment" | "payment+setup" | "setup"
 	"""
 
 	if not isinstance(data, dict):
@@ -84,6 +85,7 @@ def infer_stripe_gateway_controller_from_data(data: dict):
 	_validate_ref_doc_keys(DOC_KEYS, ref_doc)
 
 	from payments.utils.utils import get_gateway_controller
+
 	gateway_controller = get_gateway_controller(*ref_doc)
 	if not gateway_controller:
 		meta = frappe.get_meta(ref_doc[0])
@@ -99,20 +101,24 @@ def infer_stripe_gateway_controller_from_data(data: dict):
 			)
 			raise ValueError(msg)
 
-		raise ValueError(f"Unable to find payment controller for reference document {': '.join(ref_doc)} (doc.payment_gateway={repr(pg)})")
+		raise ValueError(
+			f"Unable to find payment controller for reference document {': '.join(ref_doc)} (doc.payment_gateway={pg!r})"
+		)
 
 	return gateway_controller
 
+
 def _validate_ref_doc_keys(DOC_KEYS, ref_doc):
-	missing_keys = [k for k, v in zip(DOC_KEYS, ref_doc) if v is None]
+	zipped = list(zip(DOC_KEYS, ref_doc, strict=True))
+	missing_keys = [k for k, v in zipped if v is None]
 	if missing_keys:
 		raise MissingKeys(missing_keys)
 
-	empty_keys = [k for k, v in zip(DOC_KEYS, ref_doc) if not v]
+	empty_keys = [k for k, v in zipped if not v]
 	if empty_keys:
 		raise MissingValues(empty_keys)
 
-	invalid_keys = [k for k, v in zip(DOC_KEYS, ref_doc) if not isinstance(v, str)]
+	invalid_keys = [k for k, v in zipped if not isinstance(v, str)]
 	if invalid_keys:
-		why = "expected strings, got " + ", ".join(f"{k}: {type(v).__name__}" for k, v in zip(DOC_KEYS, ref_doc))
+		why = "expected strings, got " + ", ".join(f"{k}: {type(v).__name__}" for k, v in zipped)
 		raise InvalidKeys(invalid_keys, why)

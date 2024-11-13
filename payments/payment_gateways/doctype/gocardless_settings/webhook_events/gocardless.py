@@ -7,7 +7,6 @@ from payments.payment_gateways.doctype.gocardless_settings.api import (
 	GoCardlessMandates,
 	GoCardlessPayments,
 )
-
 from payments.utils.utils import get_customer_from_integration_id
 
 MANDATES_STATUS = {
@@ -82,9 +81,7 @@ class GoCardlessWebhookHandler:
 				response={"message": _("This type of event is not handled")}, status="Not Handled"
 			)
 
-		elif not (
-			self.integration_request.reference_doctype and self.integration_request.reference_docname
-		):
+		elif not (self.integration_request.reference_doctype and self.integration_request.reference_docname):
 			return self.integration_request.handle_failure(
 				response={"message": _("This event contains not metadata")}, status="Failed"
 			)
@@ -142,8 +139,17 @@ class GoCardlessWebhookHandler:
 	def create_mandate(self, mandate):
 		gc_mandate = GoCardlessMandates(self.gocardless_settings).get(mandate) or {}
 		gocardless_customer = gc_mandate.links.customer
-		payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="GoCardless Settings", gateway_controller=self.gocardless_settings.name, disabled=0))
-		if payment_gateway and (customer := get_customer_from_integration_id(payment_gateway, gocardless_customer)):
+		payment_gateway = frappe.db.get_value(
+			"Payment Gateway",
+			dict(
+				gateway_settings="GoCardless Settings",
+				gateway_controller=self.gocardless_settings.name,
+				disabled=0,
+			),
+		)
+		if payment_gateway and (
+			customer := get_customer_from_integration_id(payment_gateway, gocardless_customer)
+		):
 			GoCardlessMandates(self.gocardless_settings).register(mandate, customer)
 
 	def set_mandate_status(self, mandate, status):

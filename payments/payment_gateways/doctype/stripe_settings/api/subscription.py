@@ -1,4 +1,3 @@
-
 from payments.payment_gateways.doctype.stripe_settings.api.errors import handle_stripe_errors
 from payments.payment_gateways.doctype.stripe_settings.idempotency import IdempotencyKey, handle_idempotency
 
@@ -14,7 +13,7 @@ class StripeSubscription:
 		return self.gateway.stripe.Subscription.create(
 			customer=customer,
 			idempotency_key=IdempotencyKey("subscription", "create", subscription).get(),
-			**kwargs
+			**kwargs,
 		)
 
 	@handle_stripe_errors

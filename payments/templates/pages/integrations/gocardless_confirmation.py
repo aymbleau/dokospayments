@@ -3,6 +3,7 @@
 
 import frappe
 from frappe import _
+
 from payments.utils.utils import get_gateway_controller
 
 EXPECTED_KEYS = ("redirect_flow_id", "reference_doctype", "reference_docname")
@@ -23,7 +24,8 @@ def get_context(context):
 
 		try:
 			redirect_flow = gateway_controller.client.redirect_flows.complete(
-				context.redirect_flow_id, params={"session_token": f"{context.reference_doctype}&{context.reference_docname}"}
+				context.redirect_flow_id,
+				params={"session_token": f"{context.reference_doctype}&{context.reference_docname}"},
 			)
 
 			reference_document = frappe.get_doc(context.reference_doctype, context.reference_docname)

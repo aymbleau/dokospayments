@@ -7,9 +7,7 @@ from urllib.parse import urlencode
 import frappe
 import stripe
 from frappe import _
-from payments.utils.utils import PaymentGatewayController
-from frappe.utils import call_hook_method, flt, get_url, check_format, cint
-from payments.utils import create_payment_gateway
+from frappe.utils import call_hook_method, check_format, cint, flt, get_url
 
 from payments.payment_gateways.doctype.stripe_settings.api import (
 	StripeCustomer,
@@ -23,10 +21,14 @@ from payments.payment_gateways.doctype.stripe_settings.webhook_events import (
 	StripeWebhooksController,
 	StripeSetupWebhooksController,
 )
+from payments.utils import create_payment_gateway
+from payments.utils.utils import PaymentGatewayController
+
 
 WEBHOOK_ENDPOINT = (
 	"/api/method/payments.payment_gateways.doctype.stripe_settings.webhooks?account="
 )
+
 
 
 class StripeSettings(PaymentGatewayController):
@@ -211,7 +213,7 @@ class StripeSettings(PaymentGatewayController):
 			return payment_intent_id
 		except Exception:
 			frappe.log_error(
-				_(f"Stripe direct processing failed for {reference}"),
+				_("Stripe direct processing failed for {0}").format(reference),
 				message=frappe.get_traceback(),
 				reference_doctype=isinstance(metadata, dict) and metadata.get("reference_doctype"),
 				reference_name=isinstance(metadata, dict) and metadata.get("reference_name"),

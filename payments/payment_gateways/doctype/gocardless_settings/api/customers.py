@@ -27,16 +27,23 @@ class GoCardlessCustomers:
 	def register(self, gocardless_id, customer):
 		try:
 			customer = frappe.get_cached_doc("Customer", customer)
-			payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="GoCardless Settings", gateway_controller=self.gateway.name, disabled=0))
-			if row_exists := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway)):
+			payment_gateway = frappe.db.get_value(
+				"Payment Gateway",
+				dict(
+					gateway_settings="GoCardless Settings", gateway_controller=self.gateway.name, disabled=0
+				),
+			)
+			if row_exists := customer.get(
+				"payment_gateways_references", dict(payment_gateway=payment_gateway)
+			):
 				if row_exists[0].customer_id == gocardless_id:
 					return
 				row_exists[0].customer_id = gocardless_id
 			else:
-				customer.append("payment_gateways_references", {
-					"payment_gateway": payment_gateway,
-					"customer_id": gocardless_id
-				})
+				customer.append(
+					"payment_gateways_references",
+					{"payment_gateway": payment_gateway, "customer_id": gocardless_id},
+				)
 			customer.flags.ignore_permissions = True
 			customer.save()
 		except Exception as e:

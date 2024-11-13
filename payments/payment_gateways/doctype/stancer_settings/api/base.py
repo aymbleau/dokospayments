@@ -1,10 +1,9 @@
 from typing import TYPE_CHECKING
-from requests.auth import HTTPBasicAuth
 
 import frappe
+from frappe.integrations.utils import make_get_request, make_patch_request, make_post_request
 from frappe.utils import get_request_session
-
-from frappe.integrations.utils import make_get_request, make_post_request, make_patch_request
+from requests.auth import HTTPBasicAuth
 
 if TYPE_CHECKING:
 	from payments.payment_gateways.doctype.stancer_settings.stancer_settings import StancerSettings
@@ -17,27 +16,13 @@ class StancerAPI:
 		self.auth = HTTPBasicAuth(gateway.get_secret_key(), "")
 
 	def get(self, params={}):
-		return make_get_request(
-			url=f"{self.base}{self.url}",
-			auth=self.auth,
-			params=params
-		)
-
+		return make_get_request(url=f"{self.base}{self.url}", auth=self.auth, params=params)
 
 	def post(self, data={}):
-		return make_post_request(
-			url=f"{self.base}{self.url}",
-			auth=self.auth,
-			json=data
-		)
-
+		return make_post_request(url=f"{self.base}{self.url}", auth=self.auth, json=data)
 
 	def patch(self, data={}):
-		return make_patch_request(
-			url=f"{self.base}{self.url}",
-			auth=self.auth,
-			json=data
-		)
+		return make_patch_request(url=f"{self.base}{self.url}", auth=self.auth, json=data)
 
 	def delete(self):
 		# We can't use make_delete_request because of a JSONDecodeError with the response
@@ -51,14 +36,11 @@ class StancerAPI:
 			frappe.log_error()
 			raise exc
 
-
 	def get_list(self, params={}):
 		return self.get(params)
 
-
 	def create(self, data):
 		return self.post(data)
-
 
 	def update(self, data):
 		return self.patch(data)

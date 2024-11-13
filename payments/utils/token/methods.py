@@ -1,14 +1,17 @@
-from hashlib import sha256
-from zlib import compress, decompress
 import hmac
 import json
+from hashlib import sha256
+from zlib import compress, decompress
+
+import jwt
 
 # from base64 import urlsafe_b64decode, urlsafe_b64encode
 from jwt.utils import base64url_decode, base64url_encode
-import jwt
+
 
 class InvalidTokenError(Exception):
 	pass
+
 
 class _BaseTokenMethod:
 	def encode(self, data: dict) -> str:
@@ -16,6 +19,7 @@ class _BaseTokenMethod:
 
 	def decode(self, tok: str, verify=True) -> dict:
 		raise NotImplementedError
+
 
 class TokenMethodJWT(_BaseTokenMethod):
 	JWT_ALGO = "HS256"
@@ -28,6 +32,7 @@ class TokenMethodJWT(_BaseTokenMethod):
 
 	def decode(self, tok: str, verify=True) -> dict:
 		return jwt.decode(tok, self.secret, algorithms=[self.JWT_ALGO], options={"verify_signature": verify})
+
 
 class TokenMethodCompressed(_BaseTokenMethod):
 	CTOKEN_ALGO = sha256
@@ -44,7 +49,9 @@ class TokenMethodCompressed(_BaseTokenMethod):
 
 	def encode(self, data: dict) -> str:
 		# bytes
-		payload = json.dumps(data, separators=(",", ":"), sort_keys=True, indent=None, ensure_ascii=False).encode("utf-8")
+		payload = json.dumps(
+			data, separators=(",", ":"), sort_keys=True, indent=None, ensure_ascii=False
+		).encode("utf-8")
 		signature = self._ctok_sign(payload)
 		compressed = compress(payload, level=9)
 		# base64 strings
@@ -55,7 +62,9 @@ class TokenMethodCompressed(_BaseTokenMethod):
 		if not self._ctok_verify(payload, signature):
 			raise ValueError("Unable to create valid token (sig): " + ctoken)
 		if data != self.decode(ctoken, verify=True):
-			raise ValueError("Unable to create valid token (dat): " + ctoken, data, self.decode(ctoken, verify=True))
+			raise ValueError(
+				"Unable to create valid token (dat): " + ctoken, data, self.decode(ctoken, verify=True)
+			)
 		return ctoken
 
 	def decode(self, tok: str, verify=True) -> dict:
@@ -78,6 +87,7 @@ class TokenMethodCompressed(_BaseTokenMethod):
 		if not isinstance(decoded, dict):
 			raise ValueError("Invalid payload")
 		return decoded
+
 
 class TokenMethodUnsafe(_BaseTokenMethod):
 	def encode(self, data: dict) -> str:

@@ -22,9 +22,11 @@ class PaymentWebForm(WebForm):
 		required_fields = ["payment_gateway", "customer"]
 		for field in required_fields:
 			if not meta.has_field(field):
-				frappe.throw(_(
-					"The selected document type ({0}) must contain a `{1}` field. This field is used to store data when the form is submitted. Required fields are: {2}"
-				).format(_(self.doc_type), field, ", ".join(required_fields)))
+				frappe.throw(
+					_(
+						"The selected document type ({0}) must contain a `{1}` field. This field is used to store data when the form is submitted. Required fields are: {2}"
+					).format(_(self.doc_type), field, ", ".join(required_fields))
+				)
 
 	def validate_payment_amount(self):
 		if not self.can_require_immediate_payment():
@@ -101,7 +103,7 @@ class PaymentWebForm(WebForm):
 
 		# Redirect to payment page
 		redirect_url: str = self.get_payment_gateway_url(doc)
-		return { "redirect": redirect_url }
+		return {"redirect": redirect_url}
 
 	def get_currency(self, doc):
 		if self.currency_based_on_field:
@@ -139,6 +141,7 @@ class PaymentWebForm(WebForm):
 			currency = self.get_currency(doc)
 
 			from decimal import Decimal
+
 			if amount is None or Decimal(amount) <= 0:
 				return frappe.utils.get_url(self.success_url or self.route)
 
