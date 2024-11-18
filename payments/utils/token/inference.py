@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 import frappe
 
 from typing import Literal, TYPE_CHECKING
@@ -40,7 +42,6 @@ def infer_stripe_mode_from_data(*, data: dict, token_handler: "_BaseTokenHandler
 	Returns:
 		"payment" | "payment+setup" | "setup"
 	"""
-
 	if not isinstance(data, dict):
 		raise ValueError(f"Invalid data type: {type(data)}, expected dict")
 

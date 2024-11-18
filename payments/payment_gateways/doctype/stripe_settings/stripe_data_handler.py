@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 class StripePaymentDataValidator(_BaseDataValidator):
 	ALLOW_EXTRA_KEYS = "warn"
-	REQUIRED_KEYS = {
+	REQUIRED_KEYS = {  # noqa: RUF012
 		"amount",
 		"title",
 		"description",
@@ -23,7 +23,7 @@ class StripePaymentDataValidator(_BaseDataValidator):
 		"order_id",
 		"currency",
 	}
-	OPTIONAL_KEYS = {
+	OPTIONAL_KEYS = {  # noqa: RUF012
 		"redirect_to",
 		"payment_key",
 		"payer_name",
@@ -32,19 +32,25 @@ class StripePaymentDataValidator(_BaseDataValidator):
 
 class StripeSetupDataValidator(_BaseDataValidator):
 	ALLOW_EXTRA_KEYS = "error"
-	REQUIRED_KEYS = {
+	REQUIRED_KEYS = {  # noqa: RUF012
 		"reference_doctype",
 		"reference_docname",
 		"payer_email",
 	}
-	OPTIONAL_KEYS = {
+	OPTIONAL_KEYS = {  # noqa: RUF012
 		"payment_key",
 		"mode",
+		"amount",
+		"currency",
+		"description",
+		"order_id",
+		"payer_name",
+		"title"
 	}
 
 class _StripeTokenHandlerFromController(_BaseTokenHandler):
 	DEFAULT_TOKEN_ENCODER = TokenMethodCompressed
-	VALIDATORS: dict[str, _BaseDataValidator] = {
+	VALIDATORS: dict[str, _BaseDataValidator] = {  # noqa: RUF012
 		"payment": StripePaymentDataValidator,
 		"payment+setup": StripePaymentDataValidator,
 		"setup": StripeSetupDataValidator,
