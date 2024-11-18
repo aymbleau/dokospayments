@@ -1,8 +1,7 @@
 # Copyright (c) 2019, Dokos SAS and contributors
 # For license information, please see license.txt
 
-
-from urllib.parse import urlencode
+from urllib.parse import quote_plus, urlencode
 
 import frappe
 import stripe
@@ -18,21 +17,26 @@ from payments.payment_gateways.doctype.stripe_settings.api import (
 )
 from payments.payment_gateways.doctype.stripe_settings.stripe_data_handler import StripeDataHandler
 from payments.payment_gateways.doctype.stripe_settings.webhook_events import (
-	StripeWebhooksController,
 	StripeSetupWebhooksController,
+	StripeWebhooksController,
 )
 from payments.utils import create_payment_gateway
 from payments.utils.utils import PaymentGatewayController
-
 
 WEBHOOK_ENDPOINT = (
 	"/api/method/payments.payment_gateways.doctype.stripe_settings.webhooks?account="
 )
 
 
+PAYMENT_STATUSES = {
+	"success": ["succeeded"],
+	"pending": ["processing", "requires_action", "requires_capture", "requires_confirmation", "requires_payment_method"],
+	"failure": ["canceled"]
+}
+
 
 class StripeSettings(PaymentGatewayController):
-	currency_wise_minimum_charge_amount = {
+	currency_wise_minimum_charge_amount = {  # noqa: RUF012
 		"JPY": 50,
 		"MXN": 10,
 		"DKK": 2.50,
@@ -163,7 +167,6 @@ class StripeSettings(PaymentGatewayController):
 
 	def get_payment_url(self, **kwargs):
 		data = kwargs
-
 		if not data.get("_legacy", None):
 			try:
 				if payment_type := data.get("_payment_type"):
@@ -259,11 +262,12 @@ class StripeSettings(PaymentGatewayController):
 		if not payment_method_types:
 			payment_method_types = self.get_supported_payment_methods()
 
+		return_url = f"/payment-return?reference_doctype={quote_plus(metadata.get('reference_doctype'))}&reference_docname={quote_plus(metadata.get('reference_name'))}"
 		return dict(
 			customer=customer,
 			metadata=metadata,
 			payment_method_types=payment_method_types,
-			success_url=get_url(redirect_urls["success"]),
+			success_url=get_url(return_url),
 			cancel_url=get_url(redirect_urls["cancel"]),
 		)
 
@@ -324,13 +328,23 @@ class StripeSettings(PaymentGatewayController):
 
 		# NOTE: A PaymentIntent is no longer created during Checkout Session creation in payment mode.
 		# https://stripe.com/docs/upgrades#2022-08-01
-		self.trigger_on_payment_authorized(options["metadata"], payment_intent=None)
+		self.trigger_on_payment_authorized(options["metadata"], payment_intent=checkout_session.get("id"))
 
 		return checkout_session
 
 	def create_setup_checkout_session(self, **kwargs):
 		options = self.get_setup_options(**kwargs)
 		checkout_session = stripe.checkout.Session.create(**options)
+
+		metadata = options["metadata"]
+		if checkout_session.get("id") and metadata.get("reference_doctype") and (
+			metadata.get("reference_name") or metadata.get("reference_docname")
+		):
+			self.register_transaction_reference(
+				metadata.get("reference_doctype"),
+				(metadata.get("reference_name") or metadata.get("reference_docname")),
+				checkout_session.get("id")
+			)
 		return checkout_session
 
 	def trigger_on_payment_authorized(self, metadata, payment_intent=None):
@@ -341,7 +355,22 @@ class StripeSettings(PaymentGatewayController):
 				metadata.get("reference_doctype"),
 				(metadata.get("reference_name") or metadata.get("reference_docname")),
 			)
+			if payment_intent:
+				self.register_transaction_reference(
+					reference_document.doctype,
+					reference_document.name,
+					payment_intent
+				)
+
 			reference_document.run_method("on_payment_authorized", "Pending", payment_intent)
+
+	def register_transaction_reference(self, reference_dt, reference_name, payment_intent):
+		if frappe.db.has_column(reference_dt, "transaction_reference"):
+			frappe.db.set_value(reference_dt, reference_name, "transaction_reference", payment_intent)
+
+		# For compatibility with web forms
+		if frappe.db.has_column(reference_dt, "reference_no"):
+			frappe.db.set_value(reference_dt, reference_name, "reference_no", payment_intent)
 
 	def get_transaction_fees(self, payment_intent):
 		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(
@@ -359,6 +388,93 @@ class StripeSettings(PaymentGatewayController):
 			return stripe_payment_intent_object.customer
 		else:
 			return None
+
+	def get_processed_payment_intent(self, reference_no):
+		payment_intent_doc = None
+		if reference_no.startswith("pi_"):
+			payment_intent_doc = self.stripe.PaymentIntent.retrieve(reference_no, expand=['payment_method'])
+		elif reference_no.startswith("cs_"):
+			payment_intent_id = self.stripe.checkout.Session.retrieve(reference_no).get("payment_intent")
+			if not payment_intent_id:
+				frappe.local.flags.redirect_location = self.failure_redirect_url
+				raise frappe.Redirect
+			payment_intent_doc = self.stripe.PaymentIntent.retrieve(payment_intent_id, expand=['payment_method'])
+
+		return payment_intent_doc
+
+	def on_payment_success(self, payment_request_doctype: str, payment_request: str): #TODO: Commonify
+		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
+		if payment_request_doc.get("status") == "Paid":
+			frappe.local.flags.redirect_location = self.redirect_url
+			raise frappe.Redirect
+
+		payment_intent = {}
+		if payment_request_doc.get("transaction_reference"):
+			payment_intent = self.get_processed_payment_intent(payment_request_doc.transaction_reference)
+		elif payment_request_doc.get("reference_no"):
+			payment_intent = self.get_processed_payment_intent(payment_request_doc.reference_no)
+
+		status = "Failed"
+		reference_no = None
+		if payment_intent:
+			status = "Pending"
+			if payment_intent.get("status") in PAYMENT_STATUSES["success"]:
+				status = "Paid"
+			elif payment_intent.get("status") in PAYMENT_STATUSES["failure"]:
+				status = "Failed"
+
+			reference_no = payment_intent.get("id")
+			if payment_intent.get("customer") and payment_intent.get("payment_method", {}).get("id") and payment_intent.get("payment_method", {}).get("type"):
+				self.register_customer(payment_intent.get("customer"), payment_intent.get("payment_method", {}).get("id"), payment_intent.get("payment_method", {}).get("type"), payment_request_doc.customer)
+
+		if not reference_no and payment_request_doc.get("transaction_reference"):
+			reference_no = payment_request_doc.transaction_reference
+
+		elif not reference_no and payment_request_doc.get("reference_no"):
+			reference_no = payment_request_doc.reference_no
+
+		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
+		frappe.db.commit() # To fix: Can currently be called from a GET method
+
+		frappe.local.flags.redirect_location = self.redirect_url if status == "Paid" else self.failure_redirect_url
+		raise frappe.Redirect
+
+	def register_customer(self, stripe_customer, payment_method, payment_method_id, customer):
+		customer = frappe.get_cached_doc("Customer", customer)
+		payment_gateway = frappe.db.get_value(
+			"Payment Gateway",
+			dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0),
+		)
+
+		if row_exists := customer.get(
+			"payment_gateways_references", dict(payment_gateway=payment_gateway)
+		):
+			if (
+				row_exists[0].customer_id == stripe_customer
+				and row_exists[0].payment_method == payment_method
+				and row_exists[0].payment_method_id == payment_method_id
+			):
+				return
+
+			row_exists[0].customer_id = stripe_customer
+			row_exists[0].payment_method = payment_method
+			row_exists[0].payment_method_id = payment_method_id
+		else:
+			customer.append(
+				"payment_gateways_references",
+				{
+					"payment_gateway": payment_gateway,
+					"customer_id": stripe_customer,
+					"payment_method": payment_method,
+					"payment_method_id": payment_method_id,
+				},
+			)
+		if not customer.mode_of_payment:
+			customer.mode_of_payment = frappe.get_cached_value(
+				"Mode of Payment", dict(payment_gateway=payment_gateway, enabled=True)
+			)
+		customer.flags.ignore_permissions = True
+		customer.save()
 
 
 def handle_webhooks(**kwargs):

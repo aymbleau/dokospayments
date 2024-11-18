@@ -8,7 +8,7 @@ from .base import BaseStripeWebhooksController
 
 
 class StripeSetupWebhooksController(BaseStripeWebhooksController):
-	STATUS_MAP = {
+	STATUS_MAP = {  # noqa: RUF012
 		"setup_intent.succeeded": "Payment Method Registered",
 	}
 
@@ -27,7 +27,7 @@ class StripeSetupWebhooksController(BaseStripeWebhooksController):
 			"customer", None
 		)
 
-		from payments.payment_gateways.doctype.stripe_settings.api import StripeCustomer
+		from payments.payment_gateways.doctype.stripe_settings.api import StripeCustomer, StripePaymentMethod
 
 		customer_api = StripeCustomer(self.stripe_settings)
 
@@ -62,6 +62,11 @@ class StripeSetupWebhooksController(BaseStripeWebhooksController):
 		try:
 			if status := self.STATUS_MAP.get(type, None):
 				reference_document = self.get_reference_document()
+				if payment_method:
+					payment_method_obj = StripePaymentMethod(self.stripe_settings).retrieve(payment_method)
+					if payment_method_obj and payment_method_obj.get("type") and stripe_customer_id and reference_document.get("customer"):
+						self.stripe_settings.register_customer(stripe_customer_id, payment_method_obj.get("type"), payment_method, reference_document.get("customer"))
+
 				response = (
 					reference_document.run_method("on_payment_authorized", status=status, reference_no=None)
 					or response

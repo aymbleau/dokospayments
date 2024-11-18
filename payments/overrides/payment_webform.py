@@ -52,7 +52,7 @@ class PaymentWebForm(WebForm):
 		if self.currency_based_on_field:
 			self.currency = None
 
-	PAYMENT_TYPES = {
+	PAYMENT_TYPES = {  # noqa: RUF012
 		"Immediate payment": "immediate",
 		"Automatic payments": "offline",
 		"Initial payment followed by automatic payments": "immediate+offline",
