@@ -19,6 +19,7 @@ def execute():
 					doc = make_sales_return(reference.reference_name)
 					doc.insert()
 					doc.submit()
+					doc.add_comment("Comment", text="Duplicate entry from Stripe auto-corrected.")
 
 					pr = frappe.get_doc("Payment Reconciliation")
 					pr.company = doc.company
