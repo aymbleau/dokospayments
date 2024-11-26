@@ -157,9 +157,13 @@ def add_new_payment_card(payment_method):
 					"Payment Gateway", stripe_references[0].payment_gateway, "gateway_controller"
 				)
 				stripe_settings = frappe.get_doc("Stripe Settings", gateway_controller)
-				return StripePaymentMethod(stripe_settings).attach(
+				stripe_payment_method = StripePaymentMethod(stripe_settings).attach(
 					payment_method, stripe_references[0].customer_id
 				)
+				if stripe_payment_method:
+					stripe_settings.register_customer(stripe_references[0].customer_id, stripe_payment_method.get("type"), stripe_payment_method.get("id"), customer.name)
+
+				return stripe_payment_method
 
 	except Exception:
 		frappe.log_error(_("[Portal] New stripe payment source registration error"))
