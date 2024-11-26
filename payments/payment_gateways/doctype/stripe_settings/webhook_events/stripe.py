@@ -25,6 +25,7 @@ class StripeWebhooksController(BaseStripeWebhooksController):
 			payment_method = {}
 			action = self.data.get("type")
 			obj = self.data.get("data", {}).get("object", {})
+			reference_document = self.get_reference_document()
 			if obj.get("setup_future_usage") == "off_session":
 				stripe_customer_id = obj.get("customer")
 				if stripe_customer_id:
@@ -41,10 +42,8 @@ class StripeWebhooksController(BaseStripeWebhooksController):
 
 						payment_method = StripePaymentMethod(self.stripe_settings).retrieve(payment_method_id)
 
-
-			reference_document = self.get_reference_document()
-			if payment_method and payment_method.get("type") and payment_method_id and stripe_customer_id and reference_document.get("customer"):
-				self.stripe_settings.register_customer(stripe_customer_id, payment_method.get("type"), payment_method_id, reference_document.get("customer"))
+						if payment_method and payment_method.get("type") and payment_method_id and stripe_customer_id and reference_document.get("customer"):
+							self.stripe_settings.register_customer(stripe_customer_id, payment_method.get("type"), payment_method_id, reference_document.get("customer"))
 
 			response = reference_document.run_method(
 				"on_payment_authorized", status=self.STATUS_MAP[action], reference_no=self.payment_intent
