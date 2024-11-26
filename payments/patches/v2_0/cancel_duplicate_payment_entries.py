@@ -4,6 +4,9 @@ from itertools import groupby
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 
 def execute():
+	if not frappe.get_all("Stripe Settings"):
+		return
+
 	payment_entries = frappe.get_all("Payment Entry", filters={"payment_request": ("is", "set"), "docstatus": 1, "posting_date": (">", "2024-11-24")}, fields=["payment_request", "name"], order_by="payment_request")
 
 	for _, group in groupby(payment_entries, lambda k:k["payment_request"]):
