@@ -115,7 +115,7 @@ class StancerSettings(PaymentGatewayController):
 		):
 			try:
 				res = customer_api.get_one(stancer_id[0].customer_id)
-				return stancer_id[0].customer_id
+				return res.get("id")
 			except Exception:
 				frappe.delete_doc(
 					"Payment Gateways References", stancer_id[0].name, force=True, ignore_permissions=True
@@ -266,8 +266,13 @@ class StancerSettings(PaymentGatewayController):
 		elif not reference_no and payment_request_doc.get("reference_no"):
 			reference_no = payment_request_doc.reference_no
 
-		payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
-		frappe.db.commit() # To fix: Can currently be called from a GET method
+		try:
+			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
+			frappe.db.commit() # To fix: Can currently be called from a GET method
+
+		except Exception:
+			frappe.log_error("Stancer payment entry creation error")
+			frappe.db.commit()
 
 		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
 		raise frappe.Redirect
