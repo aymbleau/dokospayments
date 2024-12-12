@@ -398,7 +398,7 @@ class StripeSettings(PaymentGatewayController):
 		elif reference_no.startswith("cs_"):
 			payment_intent_id = self.stripe.checkout.Session.retrieve(reference_no).get("payment_intent")
 			if not payment_intent_id:
-				frappe.local.flags.redirect_location = self.failure_redirect_url
+				frappe.local.flags.redirect_location = self.failure_redirect_url or "payment-failed"
 				raise frappe.Redirect
 			payment_intent_doc = self.stripe.PaymentIntent.retrieve(payment_intent_id, expand=['payment_method'])
 
@@ -407,7 +407,7 @@ class StripeSettings(PaymentGatewayController):
 	def on_payment_success(self, payment_request_doctype: str, payment_request: str): #TODO: Commonify
 		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		if payment_request_doc.get("status") == "Paid":
-			frappe.local.flags.redirect_location = self.redirect_url
+			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
 			raise frappe.Redirect
 
 		payment_intent = {}
