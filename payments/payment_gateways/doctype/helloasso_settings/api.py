@@ -17,17 +17,26 @@ BASE_URI = "https://api.helloasso.com"
 
 class HelloAssoAPI:
 	def __init__(self, gateway):
-		self.gateway: "HelloAssoSettings" = gateway
-		
+		self.gateway: HelloAssoSettings = gateway
+
 		if not self.gateway.connected_application:
 			frappe.throw(_("Please save save your HelloAsso settings again"))
 
 		self.base = f"{SANDBOX_URI}/v5/" if self.gateway.use_sandbox  else f"{BASE_URI}/v5/"
 		self.oauth = frappe.get_doc("Connected App", self.gateway.connected_application)
+
 		token = self.oauth.get_active_token(user="")
-		self.headers = {
-			"Authorization": f"Bearer {token.get_password('access_token')}"
-		}
+		if not token:
+			token = self.gateway.get_access_token()
+
+		if token:
+			self.headers = {
+				"Authorization": f"Bearer {token.get_password('access_token')}"
+			}
+		else:
+			frappe.redirect_to_message(_("Invalid link"), _("This link is not valid.<br>Please contact us."))
+			frappe.local.flags.redirect_location = frappe.local.response.location
+			raise frappe.Redirect
 
 	def get(self, url, params={}):
 		return make_get_request(
