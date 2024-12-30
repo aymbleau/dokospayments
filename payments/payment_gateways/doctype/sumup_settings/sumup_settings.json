@@ -1,0 +1,81 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2024-12-24 17:29:31.269110",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "secret_key",
+  "public_key",
+  "column_break_ymeb",
+  "merchant_code",
+  "section_break_uaeo",
+  "affiliate_code",
+  "app_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "affiliate_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Affiliate Code",
+   "placeholder": "MC0X0ABC",
+   "reqd": 1
+  },
+  {
+   "fieldname": "app_id",
+   "fieldtype": "Data",
+   "label": "Application ID"
+  },
+  {
+   "fieldname": "secret_key",
+   "fieldtype": "Password",
+   "label": "Secret Key",
+   "reqd": 1
+  },
+  {
+   "fieldname": "public_key",
+   "fieldtype": "Data",
+   "label": "Public Key",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_ymeb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "section_break_uaeo",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "merchant_code",
+   "fieldtype": "Data",
+   "label": "Merchant Code",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2024-12-30 14:31:40.779404",
+ "modified_by": "Administrator",
+ "module": "Payment Gateways",
+ "name": "Sumup Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "select": 1,
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

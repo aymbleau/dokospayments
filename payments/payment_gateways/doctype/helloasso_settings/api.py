@@ -1,4 +1,3 @@
-import json
 from typing import TYPE_CHECKING
 
 import frappe
@@ -9,7 +8,6 @@ from frappe.integrations.utils import (
 	make_patch_request,
 	make_post_request,
 )
-from requests.auth import HTTPBasicAuth
 
 if TYPE_CHECKING:
 	from payments.payment_gateways.doctype.helloasso_settings.helloasso_settings import HelloAssoSettings
