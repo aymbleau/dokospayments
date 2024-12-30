@@ -46,9 +46,9 @@ frappe.ui.form.on("Payment Request", {
 				total=frm.doc.grand_total,
 				currency=frm.doc.currency,
 				title=frm.doc.subject,
-				//mobile_no=frm.doc.email_to,
+				mobile_no="",
 				email=frm.doc.email_to,
-				transaction_id=frm.doc.name
+				transaction_id=frm.doc.name,
 			)
 		})
 	}
