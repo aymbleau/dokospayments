@@ -1,3 +1,5 @@
+frappe.provide(payments.sumup);
+
 frappe.ui.form.on("Payment Request", {
 	refresh(frm) {
 		if (
