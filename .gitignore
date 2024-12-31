@@ -7,7 +7,7 @@ payments/docs/current
 node_modules/
 __pycache__/
 
-frappe/public/dist
+payments/public/dist
 
 # Translations
 *.pot
