@@ -9,7 +9,7 @@ __pycache__/
 .aider*
 .helix
 
-frappe/public/dist
+payments/public/dist
 
 # Translations
 *.pot

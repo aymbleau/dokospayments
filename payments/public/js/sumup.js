@@ -15,21 +15,19 @@ payments.sumup = {
 			}
 		})
 	},
-	supported_currencies: function() {
-		return [
-			"EUR",
-			"GBP",
-			"USD",
-			"BRL",
-			"CLP",
-			"PLN",
-			"CHF",
-			"SEK",
-			"CZK",
-			"NOK",
-			"DKK",
-			"HUF",
-			"BGN"
-		]
-	}
+	supported_currencies: [
+		"EUR",
+		"GBP",
+		"USD",
+		"BRL",
+		"CLP",
+		"PLN",
+		"CHF",
+		"SEK",
+		"CZK",
+		"NOK",
+		"DKK",
+		"HUF",
+		"BGN"
+	]
 }
