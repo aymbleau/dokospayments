@@ -1,1 +1,26 @@
 {% extends "templates/web.html" %}
+
+{% block title %}{{ _("Redirection in progress") }}{% endblock %}
+
+{%- block page_content -%}
+<div class='page-card'>
+	<div class='page-card-head'>
+		{% if payment_request %}
+			<span class='indicator blue'>{{ _("Redirection In Progress") }}</span>
+		{% else %}
+			<span class='indicator red'>{{ _("Missing transaction ID") }}</span>
+		{% endif %}
+	</div>
+	<div>
+		<div class="d-flex align-items-center">
+				<span>{{ payment_message or _("Your payment is being analyzed") }}...</span>
+				{% if payment_request %}
+				<div class="spinner-border spinner-border-sm ml-auto" role="status" aria-hidden="true"></div>
+				{% endif %}
+		  </div>
+	</div>
+</div>
+<style>
+{% include "templates/styles/card_style.css" %}
+</style>
+{% endblock %}

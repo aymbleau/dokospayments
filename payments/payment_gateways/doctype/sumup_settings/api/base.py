@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 class SumUpAPI:
 	def __init__(self, gateway):
-		self.base = "https://api.sumup.com/v0.1/"
+		self.base = "https://api.sumup.com/"
 		self.gateway: SumupSettings = gateway
 		self.headers = {
 			"Authorization": f"Bearer {gateway.get_secret_key()}",
