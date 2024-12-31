@@ -9,6 +9,8 @@ __pycache__/
 .aider*
 .helix
 
+frappe/public/dist
+
 # Translations
 *.pot
 *.mo

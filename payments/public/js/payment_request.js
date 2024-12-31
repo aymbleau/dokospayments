@@ -40,16 +40,19 @@ frappe.ui.form.on("Payment Request", {
 		}
 	},
 
-	show_sumup_button(frm) {
-		frm.add_custom_button(__("Pay with SumUp"), function () {
-			payments.sumup.open_sumup_app(
-				total=frm.doc.grand_total,
-				currency=frm.doc.currency,
-				title=frm.doc.subject,
-				mobile_no="",
-				email=frm.doc.email_to,
-				transaction_id=frm.doc.name,
-			)
-		})
+	async show_sumup_button(frm) {
+		const is_sumup_enabled =  await payments.sumup.is_sumup_enabled()
+		if (is_sumup_enabled && payments.sumup.supported_currencies.includes(frm.doc.currency)) {
+			frm.add_custom_button(__("Pay with SumUp"), function () {
+				payments.sumup.open_sumup_app(
+					total=frm.doc.grand_total,
+					currency=frm.doc.currency,
+					title=frm.doc.subject,
+					mobile_no="",
+					email=frm.doc.email_to,
+					transaction_id=frm.doc.name,
+				)
+			})
+		}
 	}
 });

@@ -1,6 +1,9 @@
 frappe.provide("payments.sumup")
 
 payments.sumup = {
+	is_sumup_enabled: function() {
+		return frappe.db.get_single_value("Sumup Settings", "enabled").then(r => Boolean(r))
+	},
 	open_sumup_app: function(total, currency, title, mobile_no, email, transaction_id) {
 		frappe.model.with_doc("Sumup Settings", "Sumup Settings", () => {
 			const settings = frappe.get_doc("Sumup Settings", "Sumup Settings")
@@ -11,5 +14,22 @@ payments.sumup = {
 				console.warn(e);
 			}
 		})
+	},
+	supported_currencies: function() {
+		return [
+			"EUR",
+			"GBP",
+			"USD",
+			"BRL",
+			"CLP",
+			"PLN",
+			"CHF",
+			"SEK",
+			"CZK",
+			"NOK",
+			"DKK",
+			"HUF",
+			"BGN"
+		]
 	}
 }

@@ -5,6 +5,8 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "enabled",
+  "section_break_wqdt",
   "secret_key",
   "public_key",
   "column_break_ymeb",
@@ -19,8 +21,8 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Affiliate Code",
-   "placeholder": "MC0X0ABC",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.enabled",
+   "placeholder": "MC0X0ABC"
   },
   {
    "fieldname": "app_id",
@@ -31,19 +33,20 @@
    "fieldname": "secret_key",
    "fieldtype": "Password",
    "label": "Secret Key",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.enabled"
   },
   {
    "fieldname": "public_key",
    "fieldtype": "Data",
    "label": "Public Key",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.enabled"
   },
   {
    "fieldname": "column_break_ymeb",
    "fieldtype": "Column Break"
   },
   {
+   "depends_on": "eval:doc.enabled",
    "fieldname": "section_break_uaeo",
    "fieldtype": "Section Break"
   },
@@ -51,13 +54,24 @@
    "fieldname": "merchant_code",
    "fieldtype": "Data",
    "label": "Merchant Code",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.enabled"
+  },
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "depends_on": "eval:doc.enabled",
+   "fieldname": "section_break_wqdt",
+   "fieldtype": "Section Break"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2024-12-30 14:31:40.779404",
+ "modified": "2024-12-31 13:21:31.470560",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "Sumup Settings",
