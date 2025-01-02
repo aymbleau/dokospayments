@@ -27,7 +27,7 @@ class TestMpesaSettings(unittest.TestCase):
 		self.customer = create_customer("_Test Customer", "USD")
 		self.item = make_item(properties={"is_stock_item": 1}).name
 		self.pos_profile = make_pos_profile(
-			company="Wind Power",
+			company="Wind Power LLC",
 			cost_center="Main - WP",
 			currency="USD",
 			expense_account="Cost of Goods Sold - WP",
@@ -92,7 +92,7 @@ class TestMpesaSettings(unittest.TestCase):
 			debit_to="Debtors - WP",
 			warehouse="Stores - WP",
 			cost_center="Main - WP",
-			company="Wind Power",
+			company="Wind Power LLC",
 			income_account="Sales - WP",
 			pos_profile=self.pos_profile,
 			account_for_change_amount="Cash - WP",
@@ -156,7 +156,7 @@ class TestMpesaSettings(unittest.TestCase):
 			debit_to="Debtors - WP",
 			warehouse="Stores - WP",
 			cost_center="Main - WP",
-			company="Wind Power",
+			company="Wind Power LLC",
 			income_account="Sales - WP",
 			pos_profile=self.pos_profile,
 			account_for_change_amount="Cash - WP",
@@ -227,7 +227,7 @@ class TestMpesaSettings(unittest.TestCase):
 			debit_to="Debtors - WP",
 			warehouse="Stores - WP",
 			cost_center="Main - WP",
-			company="Wind Power",
+			company="Wind Power LLC",
 			income_account="Sales - WP",
 			pos_profile=self.pos_profile,
 			account_for_change_amount="Cash - WP",
