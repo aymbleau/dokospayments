@@ -71,6 +71,7 @@ class HelloAssoSettings(PaymentGatewayController):
 		if not connected_app.query_parameters:
 			connected_app.append("query_parameters", {"key": "grant_type", "value": "client_credentials"})
 
+		connected_app.flags.ignore_permissions = True
 		connected_app.save()
 
 		if not self.connected_application:
