@@ -4,7 +4,6 @@ from erpnext import get_default_currency
 
 def get_context(context):
 	callback_args = frappe.form_dict
-	frappe.log_error("callback_args", callback_args)
 
 	context.payment_request = callback_args.get("foreign-tx-id")
 	context.payment_status = "Pending"
@@ -18,6 +17,7 @@ def get_context(context):
 	if context.payment_request:
 		if transaction_id := callback_args.get("smp-tx-code"):
 			frappe.db.set_value("Payment Request", context.payment_request, "transaction_reference", transaction_id)
+			frappe.db.commit() # Transaction is a GET
 
 		gateway_controller = frappe.get_single("Sumup Settings")
 		transaction_currency = frappe.db.get_value("Payment Request", context.payment_request, "currency") or get_default_currency()

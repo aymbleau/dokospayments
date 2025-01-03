@@ -36,9 +36,9 @@ class SumupSettings(Document):
 		status = "Pending"
 		reference_no = None
 		if payment:
-			if payment.get("state") in PAYMENT_STATUSES["success"]:
+			if payment.get("status") in PAYMENT_STATUSES["success"]:
 				status = "Paid"
-			elif payment.get("state") in PAYMENT_STATUSES["failure"]:
+			elif payment.get("status") in PAYMENT_STATUSES["failure"]:
 				status = "Failed"
 
 			reference_no = payment.get("id")
@@ -58,7 +58,7 @@ class SumupSettings(Document):
 		api = SumUpTransactionsAPI(self)
 
 		try:
-			api.get(transaction_code=transaction_code)
+			return api.get(transaction_code=transaction_code)
 		except HTTPError:
 			self.log_error()
 			return {}
