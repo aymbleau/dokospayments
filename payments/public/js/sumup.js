@@ -10,7 +10,7 @@ payments.sumup = {
 			const callback_url = `${window.location.origin}/sumup`
 			try {
 				let args = {
-					"affiliate-key": settings.affiliate_key,
+					"affiliate-key": settings.affiliate_code,
 					"app-id": settings.app_id,
 					"total": total,
 					"currency": currency,
