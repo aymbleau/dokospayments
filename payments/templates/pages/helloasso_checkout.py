@@ -1,12 +1,10 @@
 # Copyright (c) 2024, Dokos SAS and Contributors
 # License: MIT. See LICENSE
 
-import time
-
 import frappe
 from frappe import _
-from payments.utils.utils import get_gateway_controller
 
+from payments.utils.utils import get_gateway_controller
 
 EXPECTED_KEYS = (
 	"amount",
