@@ -13,7 +13,9 @@
   "merchant_code",
   "section_break_uaeo",
   "affiliate_code",
-  "app_id"
+  "app_id",
+  "column_break_swlv",
+  "skip_success_screen"
  ],
  "fields": [
   {
@@ -66,12 +68,22 @@
    "depends_on": "eval:doc.enabled",
    "fieldname": "section_break_wqdt",
    "fieldtype": "Section Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "skip_success_screen",
+   "fieldtype": "Check",
+   "label": "Skip Success Screen on App"
+  },
+  {
+   "fieldname": "column_break_swlv",
+   "fieldtype": "Column Break"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2024-12-31 13:21:31.470560",
+ "modified": "2025-01-03 13:22:40.645638",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "Sumup Settings",

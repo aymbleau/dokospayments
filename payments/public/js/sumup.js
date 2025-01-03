@@ -9,7 +9,30 @@ payments.sumup = {
 			const settings = frappe.get_doc("Sumup Settings", "Sumup Settings")
 			const callback_url = `${window.location.origin}/sumup`
 			try {
-				window.location = `sumupmerchant://pay/1.0?affiliate-key=${settings.affiliate_key}&app-id=${settings.app_id}&total=${total}&currency=${currency}&title=${title}&receipt-mobilephone=${mobile_no}&receipt-email=${email}&foreign-tx-id=${transaction_id}&callback=${callback_url}`
+				let args = {
+					"affiliate-key": encodeURIComponent(settings.affiliate_key),
+					"app-id": encodeURIComponent(settings.app_id),
+					"total": encodeURIComponent(total),
+					"currency": encodeURIComponent(currency),
+					"title": encodeURIComponent(title),
+					"skip-screen-success": Boolean(settings.skip_success_screen),
+					"foreign-tx-id": encodeURIComponent(transaction_id),
+					"callback": encodeURIComponent(callback_url)
+				}
+
+				if (email) {
+					Object.assign(args, {
+						"receipt-email": email
+					})
+				}
+
+				if (mobile_no) {
+					Object.assign(args, {
+						"receipt-mobilephone": mobile_no
+					})
+				}
+				const url_params = new URLSearchParams(args).toString();
+				window.location = `sumupmerchant://pay/1.0?${url_params}`
 			} catch(e) {
 				console.warn(e);
 			}
