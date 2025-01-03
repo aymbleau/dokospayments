@@ -19,12 +19,13 @@ def get_context(context):
 
 		gateway_controller = frappe.get_single("Sumup Settings")
 		transaction_currency = frappe.db.get_value("Payment Request", context.payment_request, "currency") or get_default_currency()
-		payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings=gateway_controller.doctype, disabled=0))
-		payment_gateway_account = frappe.db.get_value(
-			"Payment Gateway Account", dict(payment_gateway=payment_gateway, currency=transaction_currency), ["name", "payment_gateway", "payment_channel"], as_dict=1
-		)
-		frappe.db.set_value("Payment Request", context.payment_request, "payment_gateway", payment_gateway)
-		frappe.db.set_value("Payment Request", context.payment_request, "payment_gateway_account", payment_gateway_account.name)
+		if payment_gateway := frappe.db.get_value("Payment Gateway", dict(gateway_settings=gateway_controller.doctype, disabled=0)):
+			frappe.db.set_value("Payment Request", context.payment_request, "payment_gateway", payment_gateway)
+			if payment_gateway_account := frappe.db.get_value(
+				"Payment Gateway Account", dict(payment_gateway=payment_gateway, currency=transaction_currency), ["name", "payment_gateway", "payment_channel"], as_dict=1
+			):
+				frappe.db.set_value("Payment Request", context.payment_request, "payment_gateway_account", payment_gateway_account.name)
+
 		return gateway_controller.run_method("on_payment_success", payment_request_doctype="Payment Request", payment_request=context.payment_request)
 
 	else:
