@@ -32,15 +32,13 @@ def get_context(context):
 		return
 
 	if reference_document:
-		mode_of_payments = get_modes_of_payment()
-		for mop in mode_of_payments:
-			# Specific mandatory message for HelloAsso
-			if mop.payment_gateway and frappe.get_cached_value("Payment Gateway", mop.payment_gateway, "gateway_settings") == "HelloAsso Settings":
-				mop.description = """
-					Le modèle solidaire de HelloAsso garantit que 100% de votre paiement sera versé à l’association choisie.<br>
-					Vous pouvez soutenir l’aide qu’ils apportent aux associations en laissant une contribution volontaire à HelloAsso au moment de votre paiement.
-					"""
-		context.enabled_mode_of_payments = mode_of_payments
+		gateway = None
+		if reference_document.get("payment_gateway"):
+			gateway = reference_document.get("payment_gateway")
+		elif reference_document.get("mode_of_payment"):
+			gateway = frappe.db.get_value("Mode of Payment", reference_document.get("mode_of_payment"), "payment_gateway")
+
+		context.enabled_mode_of_payments = get_modes_of_payment(gateway)
 
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
@@ -64,19 +62,25 @@ def get_context(context):
 		)
 	context.icon_map = ICON_MAP
 
-def get_modes_of_payment():
+
+def get_modes_of_payment(gateway=None):
 	"""
 	This hook should return a list of modes of payment with at least two values: `name` and `icon`
 	An additional value `portal_description` can be provided for modes of payment not linked to a payment gateway
 	"""
 	if methods := frappe.get_hooks("authorized_modes_of_payment"):
 		enabled_modes_of_payment = frappe.get_attr(methods[-1])()
+		if gateway:
+			enabled_modes_of_payment = [mop for mop in enabled_modes_of_payment if mop.get("payment_gateway") == gateway]
 
 	else:
 		fields = ["name", "name as payment_gateway"]
 		if frappe.get_meta("Payment Gateway").has_field("icon"):
 			fields.append("icon")
-		enabled_modes_of_payment = frappe.get_all("Payment Gateway", filters={"disabled": 0}, fields=fields)
+		filters = {"disabled": 0}
+		if gateway:
+			filters["name"] = gateway
+		enabled_modes_of_payment = frappe.get_all("Payment Gateway", filters=filters, fields=fields)
 
 	return enabled_modes_of_payment
 
