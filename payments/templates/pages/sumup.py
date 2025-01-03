@@ -12,6 +12,7 @@ def get_context(context):
 		context.payment_status = "Paid"
 	else:
 		context.payment_status = "Failed"
+		context.payment_failure = callback_args.get("smp-failure-cause")
 
 	if context.payment_request:
 		if transaction_id := callback_args.get("smp-tx-code"):

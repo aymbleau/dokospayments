@@ -32,8 +32,7 @@ payments.sumup = {
 					})
 				}
 				const url_params = new URLSearchParams(args).toString();
-				console.log(url_params)
-				//window.location = `sumupmerchant://pay/1.0?${url_params}`
+				window.location = `sumupmerchant://pay/1.0?${url_params}`
 			} catch(e) {
 				console.warn(e);
 			}
