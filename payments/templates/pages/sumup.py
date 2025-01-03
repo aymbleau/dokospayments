@@ -4,6 +4,7 @@ from erpnext import get_default_currency
 
 def get_context(context):
 	callback_args = frappe.form_dict
+	frappe.log_error("callback_args", callback_args)
 
 	context.payment_request = callback_args.get("foreign-tx-id")
 	context.payment_status = "Pending"
