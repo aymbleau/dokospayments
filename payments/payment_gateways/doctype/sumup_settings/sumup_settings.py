@@ -3,10 +3,11 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import get_url_to_form
+from frappe.utils import call_hook_method, get_url_to_form
 from requests.exceptions import HTTPError
 
 from payments.payment_gateways.doctype.sumup_settings.api.transactions import SumUpTransactionsAPI
+from payments.utils import create_payment_gateway
 
 PAYMENT_STATUSES = {
 	"success": ["SUCCESSFUL"],
@@ -15,6 +16,12 @@ PAYMENT_STATUSES = {
 }
 
 class SumupSettings(Document):
+	def on_update(self):
+		create_payment_gateway(
+			"Sumup", settings="Sumup Settings"
+		)
+		call_hook_method("payment_gateway_enabled", gateway="Sumup")
+
 	def get_secret_key(self):
 		return self.get_password("secret_key", raise_exception=False)
 
