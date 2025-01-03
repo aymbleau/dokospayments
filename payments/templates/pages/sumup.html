@@ -5,8 +5,12 @@
 {%- block page_content -%}
 <div class='page-card'>
 	<div class='page-card-head'>
-		{% if payment_request %}
+		{% if payment_request and payment_status == "Pending"%}
 			<span class='indicator blue'>{{ _("Redirection In Progress") }}</span>
+		{% elif payment_request and payment_status == "Paid"%}
+			<span class='indicator green'>{{ _("Redirection In Progress") }}</span>
+		{% elif payment_request and payment_status == "Failed"%}
+			<span class='indicator red'>{{ payment_failure or _("The payment failed. Please check the Sumup app.") }}</span>
 		{% else %}
 			<span class='indicator red'>{{ _("Missing transaction ID") }}</span>
 		{% endif %}
