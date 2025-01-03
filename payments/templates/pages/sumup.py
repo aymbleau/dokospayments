@@ -13,11 +13,10 @@ def get_context(context):
 	else:
 		context.payment_status = "Failed"
 
-	if transaction_id := callback_args.get("smp-tx-code"):
-		frappe.db.set_value("Payment Request", context.payment_request, "transaction_reference", transaction_id)
-
-
 	if context.payment_request:
+		if transaction_id := callback_args.get("smp-tx-code"):
+			frappe.db.set_value("Payment Request", context.payment_request, "transaction_reference", transaction_id)
+
 		gateway_controller = frappe.get_single("Sumup Settings")
 		transaction_currency = frappe.db.get_value("Payment Request", context.payment_request, "currency") or get_default_currency()
 		payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings=gateway_controller.doctype, disabled=0))
