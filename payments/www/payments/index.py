@@ -38,7 +38,7 @@ def get_context(context):
 		elif reference_document.get("mode_of_payment"):
 			gateway = frappe.db.get_value("Mode of Payment", reference_document.get("mode_of_payment"), "payment_gateway")
 
-		context.enabled_mode_of_payments = get_modes_of_payment(gateway)
+		context.enabled_mode_of_payments = get_modes_of_payment(company=reference_document.company, gateway=gateway)
 
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
@@ -63,13 +63,13 @@ def get_context(context):
 	context.icon_map = ICON_MAP
 
 
-def get_modes_of_payment(gateway=None):
+def get_modes_of_payment(company=None, gateway=None):
 	"""
 	This hook should return a list of modes of payment with at least two values: `name` and `icon`
 	An additional value `portal_description` can be provided for modes of payment not linked to a payment gateway
 	"""
 	if methods := frappe.get_hooks("authorized_modes_of_payment"):
-		enabled_modes_of_payment = frappe.get_attr(methods[-1])()
+		enabled_modes_of_payment = frappe.get_attr(methods[-1])(company)
 		if gateway:
 			enabled_modes_of_payment = [mop for mop in enabled_modes_of_payment if mop.get("payment_gateway") == gateway]
 
@@ -89,8 +89,10 @@ def get_modes_of_payment(gateway=None):
 def get_payment_url(reference_doctype, reference_name, mode_of_payment):
 	reference_document = frappe.get_doc(reference_doctype, reference_name)
 	payment_gateway = None
-	modes_of_payment = get_modes_of_payment()
-	if payment_gateways := [mop.get("payment_gateway") for mop in modes_of_payment if mop.name == mode_of_payment]:
+	modes_of_payment = get_modes_of_payment(reference_document.get("company"))
+	if payment_gateways := [
+		mop.get("payment_gateway") for mop in modes_of_payment if mop.name == mode_of_payment
+	]:
 		payment_gateway = payment_gateways[0]
 
 	if frappe.get_meta(reference_doctype).has_field("mode_of_payment"):
