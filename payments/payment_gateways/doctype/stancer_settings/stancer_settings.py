@@ -4,7 +4,6 @@
 from urllib.parse import quote_plus
 
 import frappe
-from erpnext.accounts.doctype.payment_request.payment_request import get_mode_of_payment_for_company
 from frappe import _
 from frappe.utils import call_hook_method, cint, get_url, flt
 from frappe.contacts.doctype.contact.contact import get_default_contact
@@ -280,6 +279,8 @@ class StancerSettings(PaymentGatewayController):
 		return {}
 
 	def register_customer(self, payment_request, payment):
+		from erpnext.accounts.doctype.payment_request.payment_request import get_mode_of_payment_for_company
+
 		if payment.get("customer") and payment.get("customer", {}).get("id"):
 			customer = frappe.get_cached_doc("Customer", payment_request.customer)
 			payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stancer Settings", gateway_controller=self.name, disabled=0))
