@@ -472,9 +472,8 @@ class StripeSettings(PaymentGatewayController):
 				},
 			)
 		if not customer.mode_of_payment:
-			customer.mode_of_payment = frappe.get_cached_value(
-				"Mode of Payment", dict(payment_gateway=payment_gateway, enabled=True)
-			)
+			customer.mode_of_payment = payment_method
+
 		customer.flags.ignore_permissions = True
 		customer.save()
 
