@@ -8,6 +8,8 @@ from frappe import _
 from frappe.utils import nowdate, add_months
 from contextlib import contextmanager
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.model.document import Document
+from frappe.utils import add_days, nowdate
 
 if TYPE_CHECKING:
 	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import (
