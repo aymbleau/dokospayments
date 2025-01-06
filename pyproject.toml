@@ -11,7 +11,7 @@ dependencies = [
     "paytmchecksum~=1.7.0",
     "razorpay~=1.4.1",
     "stripe~=7.11.0",
-    "braintree~=4.20.0",
+    "braintree~=4.21.0",
     "pycryptodome>=3.18.0,<4.0.0",
     "gocardless-pro~=1.47.0",
 ]
