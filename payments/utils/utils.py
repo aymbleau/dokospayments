@@ -183,7 +183,8 @@ def update_payment_requests_statuses():
 		filters={
 			"status": ("in", pending_statuses),
 			"payment_gateway": ("in", payment_gateways),
-			"transaction_date": (">=", add_months(nowdate(), -3)),
+			"creation": (">=", add_days(nowdate(), -7)),
+			"transaction_reference": ("is", "set")
 		},
 	):
 		update_payment_request_status(pr.name)
