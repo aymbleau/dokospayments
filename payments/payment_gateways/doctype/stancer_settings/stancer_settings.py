@@ -4,13 +4,11 @@
 from urllib.parse import quote_plus
 
 import frappe
+from erpnext.accounts.doctype.payment_request.payment_request import get_mode_of_payment_for_company
 from frappe import _
 from frappe.utils import call_hook_method, cint, get_url, flt
 from frappe.contacts.doctype.contact.contact import get_default_contact
-from frappe.contacts.doctype.address.address import get_default_address
-
-from payments.utils.utils import PaymentGatewayController, get_payment_gateway_controller
-from payments.utils import create_payment_gateway
+from frappe.utils import call_hook_method, flt, get_url
 
 from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerCustomer,
@@ -22,6 +20,8 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerPaymentsAPI,
 	StancerPayment
 )
+from payments.utils import create_payment_gateway
+from payments.utils.utils import PaymentGatewayController
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
@@ -309,9 +309,8 @@ class StancerSettings(PaymentGatewayController):
 					"payment_method_id": payment_method_id
 				})
 			if not customer.mode_of_payment:
-				customer.mode_of_payment = frappe.get_cached_value(
-					"Mode of Payment", dict(payment_gateway=payment_gateway, enabled=True)
-				)
+				customer.mode_of_payment = get_mode_of_payment_for_company(payment_request.company, payment_gateway)
+
 			customer.flags.ignore_permissions = True
 			customer.save()
 
