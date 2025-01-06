@@ -181,6 +181,7 @@ def update_payment_requests_statuses():
 			"status": ("in", pending_statuses),
 			"payment_gateway": ("in", payment_gateways),
 			"creation": (">=", add_days(nowdate(), -7)),
+			"transaction_reference": ("is", "set")
 		},
 	):
 		update_payment_request_status(pr.name)
