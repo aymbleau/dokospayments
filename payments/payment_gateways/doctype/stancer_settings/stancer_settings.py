@@ -9,6 +9,7 @@ from frappe import _
 from frappe.utils import call_hook_method, cint, get_url, flt
 from frappe.contacts.doctype.contact.contact import get_default_contact
 from frappe.utils import call_hook_method, flt, get_url
+from frappe.contacts.doctype.address.address import get_default_address
 
 from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerCustomer,
