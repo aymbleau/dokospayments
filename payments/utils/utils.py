@@ -8,6 +8,8 @@ from frappe import _
 from frappe.utils import nowdate, add_months
 from contextlib import contextmanager
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.model.document import Document
+from frappe.utils import add_days, nowdate
 
 if TYPE_CHECKING:
 	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import (
@@ -183,7 +185,8 @@ def update_payment_requests_statuses():
 		filters={
 			"status": ("in", pending_statuses),
 			"payment_gateway": ("in", payment_gateways),
-			"transaction_date": (">=", add_months(nowdate(), -3)),
+			"creation": (">=", add_days(nowdate(), -7)),
+			"transaction_reference": ("is", "set")
 		},
 	):
 		update_payment_request_status(pr.name)
