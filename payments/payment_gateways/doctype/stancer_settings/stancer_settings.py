@@ -374,9 +374,12 @@ class StancerSettings(PaymentGatewayController):
 	def get_transaction_fees(self, payment):
 		payments_api = StancerPaymentsAPI(self)
 		stancer_payment = payments_api.get_one(payment)
+		fee_amount = flt(stancer_payment.get("fee")) / 100.0
+		vat_amount = fee_amount * 0.2 # TODO: Hardcoded VAT on fees until we can change it after receiving the payout
 		return frappe._dict(
-			base_amount=flt(stancer_payment.get("amount")) / 100.0,
-			fee_amount=flt(stancer_payment.get("fee")) / 100.0,
+			base_amount=(flt(stancer_payment.get("amount")) / 100.0) - vat_amount,
+			fee_amount=fee_amount,
+			tax_amount=vat_amount,
 			exchange_rate=1,
 		)
 
