@@ -4,39 +4,21 @@ payments.sumup = {
 	is_sumup_enabled: function() {
 		return frappe.db.get_single_value("Sumup Settings", "enabled").then(r => Boolean(r))
 	},
-	open_sumup_app: function(total, currency, title, mobile_no, email, transaction_id) {
-		frappe.model.with_doc("Sumup Settings", "Sumup Settings", () => {
-			const settings = frappe.get_doc("Sumup Settings", "Sumup Settings")
-			const callback_url = `${window.location.origin}/sumup`
-			try {
-				let args = {
-					"affiliate-key": settings.affiliate_code,
-					"app-id": settings.app_id,
-					"total": total,
-					"currency": currency,
-					"title": title,
-					"skip-screen-success": Boolean(settings.skip_success_screen),
-					"foreign-tx-id": transaction_id,
-					"callback": callback_url
-				}
-
-				if (email) {
-					Object.assign(args, {
-						"receipt-email": email
-					})
-				}
-
-				if (mobile_no) {
-					Object.assign(args, {
-						"receipt-mobilephone": mobile_no
-					})
-				}
-				const url_params = new URLSearchParams(args).toString();
-				window.location = `sumupmerchant://pay/1.0?${url_params}`
-			} catch(e) {
-				console.warn(e);
+	open_sumup_app: async function({ total, currency, title, mobile_no, email, reference_name, reference_doctype }) {
+		const url = await frappe.call({
+			method: "payments.payment_gateways.doctype.sumup_settings.sumup_settings.get_sumup_app_link",
+			args: {
+				total: total,
+				currency: currency,
+				title: title,
+				mobile_no: mobile_no,
+				email: email,
+				reference_name: reference_name,
+				reference_doctype: reference_doctype
 			}
 		})
+
+		window.location = url.message
 	},
 	supported_currencies: [
 		"EUR",
