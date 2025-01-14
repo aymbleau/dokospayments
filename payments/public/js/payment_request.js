@@ -1,4 +1,5 @@
 frappe.provide("payments.sumup");
+frappe.provide("payments.ui");
 
 frappe.ui.form.on("Payment Request", {
 	refresh(frm) {
@@ -35,7 +36,7 @@ frappe.ui.form.on("Payment Request", {
 			);
 		}
 
-		if (frappe.is_mobile()) {
+		if (!frm.is_new() && frappe.is_mobile()) {
 			frm.trigger("show_sumup_button")
 		}
 	},
@@ -43,16 +44,15 @@ frappe.ui.form.on("Payment Request", {
 	async show_sumup_button(frm) {
 		const is_sumup_enabled =  await payments.sumup.is_sumup_enabled()
 		if (is_sumup_enabled && payments.sumup.supported_currencies.includes(frm.doc.currency)) {
-			frm.add_custom_button(__("Pay with SumUp"), function () {
-				payments.sumup.open_sumup_app(
-					total=frm.doc.grand_total,
-					currency=frm.doc.currency,
-					title=frm.doc.subject,
-					mobile_no="",
-					email=frm.doc.email_to,
-					transaction_id=frm.doc.name,
-				)
-			})
+			new payments.ui.SumUpButton({
+				total: frm.doc.grand_total,
+				currency: frm.doc.currency,
+				title: frm.doc.subject,
+				mobile_no: "",
+				email: frm.doc.email_to,
+				reference_name: frm.doc.name,
+				reference_doctype: frm.doctype
+			});
 		}
 	}
 });

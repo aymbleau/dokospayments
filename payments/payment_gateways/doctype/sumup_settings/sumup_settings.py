@@ -1,9 +1,16 @@
 # Copyright (c) 2024, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from urllib.parse import urlencode
+
 import frappe
+from erpnext.accounts.doctype.payment_request.payment_request import (
+	get_existing_payment_request_amount,
+	make_payment_request,
+)
+from frappe import _
 from frappe.model.document import Document
-from frappe.utils import call_hook_method, get_url_to_form
+from frappe.utils import call_hook_method, flt, get_url_to_form
 from requests.exceptions import HTTPError
 
 from payments.payment_gateways.doctype.sumup_settings.api.transactions import SumUpTransactionsAPI
@@ -50,7 +57,7 @@ class SumupSettings(Document):
 			frappe.log_error("Sumup payment entry creation error")
 			frappe.db.commit()
 
-		frappe.local.flags.redirect_location = get_url_to_form(payment_request_doc.doctype, payment_request_doc.name)
+		frappe.local.flags.redirect_location = get_url_to_form(payment_request_doc.reference_doctype, payment_request_doc.reference_name)
 		raise frappe.Redirect
 
 
@@ -63,3 +70,81 @@ class SumupSettings(Document):
 			self.log_error()
 			return {}
 
+
+@frappe.whitelist()
+def get_sumup_app_link(
+	total,
+	currency,
+	title,
+	mobile_no,
+	email,
+	reference_name,
+	reference_doctype
+):
+	ref_docs = ["Payment Request", "Sales Invoice"]
+	if reference_doctype not in ref_docs:
+		frappe.throw(_("The reference document should be one of the following: {0}").format(", ".join(ref_docs)))
+
+	settings = frappe.get_single("Sumup Settings")
+	transaction_id = reference_name
+	if reference_doctype == "Sales Invoice":
+		payment_request = create_payment_request(
+			reference_doctype=reference_doctype,
+			reference_name=reference_name,
+			grand_total=flt(total),
+			currency=currency,
+			payment_gateway=frappe.db.get_value("Payment Gateway", dict(gateway_settings=settings.name, disabled=0)),
+		)
+		transaction_id = payment_request
+
+	callback_url = f"{frappe.request.url}/sumup"
+
+	args = {
+		"affiliate-key": settings.affiliate_code,
+		"app-id": settings.app_id,
+		"total": total,
+		"currency": currency,
+		"title": title,
+		"skip-screen-success": bool(settings.skip_success_screen),
+		"foreign-tx-id": transaction_id,
+		"callback": callback_url
+	}
+
+	if email:
+		args["receipt-email"] = email
+
+	if mobile_no:
+		args["receipt-mobilephone"] = email
+
+	return f"sumupmerchant://pay/1.0?{urlencode(args)}"
+
+
+def create_payment_request(
+	reference_doctype=None,
+	reference_name=None,
+	grand_total=None,
+	currency=None,
+	payment_gateway=None,
+):
+	existing_payment_request_amount = flt(
+		get_existing_payment_request_amount(reference_doctype, reference_name)
+	)
+
+	if (grand_total - existing_payment_request_amount) <= 0:
+		return frappe.db.get_value("Payment Request", dict(
+			reference_doctype=reference_doctype,
+			reference_name=reference_name,
+			docstatus=1
+		))
+
+	payment_request = make_payment_request(
+		dt=reference_doctype,
+		dn=reference_name,
+		grand_total=grand_total,
+		submit_doc=True,
+		return_doc=True,
+		mute_email=1,
+		currency=currency,
+		payment_gateway=payment_gateway,
+	)
+	return payment_request.name
