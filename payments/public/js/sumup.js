@@ -11,10 +11,10 @@ payments.sumup = {
 				total: total,
 				currency: currency,
 				title: title,
+				reference_name: reference_name,
+				reference_doctype: reference_doctype,
 				mobile_no: mobile_no,
 				email: email,
-				reference_name: reference_name,
-				reference_doctype: reference_doctype
 			}
 		})
 

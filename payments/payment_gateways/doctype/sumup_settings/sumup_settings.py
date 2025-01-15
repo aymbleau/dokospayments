@@ -76,10 +76,10 @@ def get_sumup_app_link(
 	total,
 	currency,
 	title,
-	mobile_no,
-	email,
 	reference_name,
-	reference_doctype
+	reference_doctype,
+	mobile_no=None,
+	email=None,
 ):
 	ref_docs = ["Payment Request", "Sales Invoice"]
 	if reference_doctype not in ref_docs:
