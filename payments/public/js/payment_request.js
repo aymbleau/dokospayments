@@ -36,7 +36,7 @@ frappe.ui.form.on("Payment Request", {
 			);
 		}
 
-		if (!frm.is_new() && frappe.is_mobile()) {
+		if (frm.doc.docstatus == 1 && frappe.is_mobile()) {
 			frm.trigger("show_sumup_button")
 		}
 	},

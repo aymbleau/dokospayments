@@ -4,7 +4,7 @@ frappe.provide("payments.ui");
 
 frappe.ui.form.on("Sales Invoice", {
 	refresh(frm) {
-		if (!frm.is_new() && frm.doc.outstanding_amount && frappe.is_mobile()) {
+		if (frm.doc.docstatus == 1 && frm.doc.outstanding_amount && frappe.is_mobile()) {
 			frm.trigger("show_sumup_button")
 		}
 	},
