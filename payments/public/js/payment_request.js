@@ -14,7 +14,7 @@ frappe.ui.form.on("Payment Request", {
 				"gateway_settings",
 				(r) => {
 					if (
-						["Stancer Settings", "HelloAsso Settings"].includes(
+						["Stancer Settings", "HelloAsso Settings", "Sumup Settings"].includes(
 							r.gateway_settings
 						)
 					) {
@@ -36,7 +36,7 @@ frappe.ui.form.on("Payment Request", {
 			);
 		}
 
-		if (frm.doc.docstatus == 1 && frappe.is_mobile()) {
+		if (frm.doc.docstatus == 1 && !["Paid", "Error", "Cancelled"].includes(frm.doc.status) && frappe.is_mobile()) {
 			frm.trigger("show_sumup_button")
 		}
 	},
