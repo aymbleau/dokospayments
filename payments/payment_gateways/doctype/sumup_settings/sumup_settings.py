@@ -10,7 +10,7 @@ from erpnext.accounts.doctype.payment_request.payment_request import (
 )
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import call_hook_method, flt, get_url_to_form
+from frappe.utils import call_hook_method, flt, get_url_to_form, get_url
 from requests.exceptions import HTTPError
 
 from payments.payment_gateways.doctype.sumup_settings.api.transactions import SumUpTransactionsAPI
@@ -97,7 +97,7 @@ def get_sumup_app_link(
 		)
 		transaction_id = payment_request
 
-	callback_url = f"{frappe.request.url}/sumup"
+	callback_url = get_url("/sumup")
 
 	args = {
 		"affiliate-key": settings.affiliate_code,
