@@ -173,7 +173,12 @@ class HelloAssoSettings(PaymentGatewayController):
 	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
 		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		payment = {}
-		if payment_intent_id := payment_request_doc.get("transaction_reference") or (frappe.form_dict and frappe.form_dict.checkoutIntentId):
+		payment_intent_id = payment_request_doc.get("transaction_reference")
+		if not payment_intent_id and (frappe.form_dict and frappe.form_dict.checkoutIntentId):
+			payment_request_doc.db_set("transaction_reference", frappe.form_dict.checkoutIntentId)
+			payment_intent_id = frappe.form_dict.checkoutIntentId
+
+		if payment_intent_id:
 			payment = self.get_processed_payment(payment_intent_id)
 
 		status = "Pending"
