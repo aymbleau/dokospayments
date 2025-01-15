@@ -10,9 +10,10 @@ from erpnext.accounts.doctype.payment_request.payment_request import (
 )
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import call_hook_method, flt, get_url_to_form, get_url
+from frappe.utils import call_hook_method, flt, get_url, get_url_to_form
 from requests.exceptions import HTTPError
 
+from payments.payment_gateways.doctype.sumup_settings.api.payouts import SumUpPayoutsAPI
 from payments.payment_gateways.doctype.sumup_settings.api.transactions import SumUpTransactionsAPI
 from payments.utils import create_payment_gateway
 
@@ -62,13 +63,19 @@ class SumupSettings(Document):
 
 
 	def get_transaction(self, transaction_code):
-		api = SumUpTransactionsAPI(self)
+		api = self.get_transactions_api()
 
 		try:
 			return api.get(transaction_code=transaction_code)
 		except HTTPError:
 			self.log_error()
 			return {}
+
+	def get_transactions_api(self):
+		return SumUpTransactionsAPI(self)
+
+	def get_payout_api(self):
+		return SumUpPayoutsAPI(self)
 
 
 @frappe.whitelist()
@@ -115,6 +122,8 @@ def get_sumup_app_link(
 
 	if mobile_no:
 		args["receipt-mobilephone"] = email
+
+	frappe.db.set_value("Payment Request", transaction_id, "status", "Pending")
 
 	return f"sumupmerchant://pay/1.0?{urlencode(args)}"
 
