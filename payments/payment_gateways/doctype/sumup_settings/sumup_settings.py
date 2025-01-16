@@ -9,6 +9,7 @@ from erpnext.accounts.doctype.payment_request.payment_request import (
 	make_payment_request,
 )
 from frappe import _
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.model.document import Document
 from frappe.utils import call_hook_method, flt, get_url, get_url_to_form
 from requests.exceptions import HTTPError
@@ -29,6 +30,9 @@ class SumupSettings(Document):
 			"Sumup", settings="Sumup Settings"
 		)
 		call_hook_method("payment_gateway_enabled", gateway="Sumup")
+
+		if "erpnext" in frappe.get_installed_apps():
+			create_custom_pos_fields()
 
 	def get_secret_key(self):
 		return self.get_password("secret_key", raise_exception=False)
@@ -94,7 +98,7 @@ def get_sumup_app_link(
 
 	settings = frappe.get_single("Sumup Settings")
 	transaction_id = reference_name
-	if reference_doctype == "Sales Invoice":
+	if reference_doctype in ["Sales Invoice", "POS Invoice"]:
 		payment_request = create_payment_request(
 			reference_doctype=reference_doctype,
 			reference_name=reference_name,
@@ -157,3 +161,41 @@ def create_payment_request(
 		payment_gateway=payment_gateway,
 	)
 	return payment_request.name
+
+
+
+def create_custom_pos_fields():
+	"""Create custom fields corresponding to POS Settings and POS Invoice."""
+	pos_field = {
+		"POS Invoice": [
+			{
+				"fieldname": "request_for_payment",
+				"label": "Request for Payment",
+				"fieldtype": "Button",
+				"hidden": 1,
+				"insert_after": "company",
+			},
+		]
+	}
+	if not frappe.get_meta("POS Invoice").has_field("request_for_payment"):
+		create_custom_fields(pos_field)
+
+	record_dict = [
+		{
+			"doctype": "POS Field",
+			"fieldname": "request_for_payment",
+			"label": "Pay with SumUp",
+			"fieldtype": "Button",
+			"parenttype": "POS Settings",
+			"parent": "POS Settings",
+			"parentfield": "invoice_fields",
+		},
+	]
+	create_pos_settings(record_dict)
+
+
+def create_pos_settings(record_dict):
+	for record in record_dict:
+		if frappe.db.exists("POS Field", {"fieldname": record.get("fieldname")}):
+			continue
+		frappe.get_doc(record).insert()
