@@ -374,6 +374,8 @@ class StripeSettings(PaymentGatewayController):
 		if frappe.db.has_column(reference_dt, "reference_no"):
 			frappe.db.set_value(reference_dt, reference_name, "reference_no", payment_intent)
 
+		frappe.db.commit() # Can be called from a GET request
+
 	def get_transaction_fees(self, payment_intent):
 		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(
 			payment_intent, expand=["latest_charge.balance_transaction"]
@@ -396,11 +398,16 @@ class StripeSettings(PaymentGatewayController):
 		if reference_no.startswith("pi_"):
 			payment_intent_doc = self.stripe.PaymentIntent.retrieve(reference_no, expand=['payment_method'])
 		elif reference_no.startswith("cs_"):
-			payment_intent_id = self.stripe.checkout.Session.retrieve(reference_no).get("payment_intent")
-			if not payment_intent_id:
+			checkout_session = self.stripe.checkout.Session.retrieve(reference_no)
+			payment_intent_id = checkout_session.get("payment_intent")
+			setup_intent_id = checkout_session.get("setup_intent")
+			if not payment_intent_id and not setup_intent_id:
 				frappe.local.flags.redirect_location = self.failure_redirect_url or "payment-failed"
 				raise frappe.Redirect
-			payment_intent_doc = self.stripe.PaymentIntent.retrieve(payment_intent_id, expand=['payment_method'])
+			if setup_intent_id:
+				payment_intent_doc = self.stripe.SetupIntent.retrieve(setup_intent_id, expand=['payment_method'])
+			elif payment_intent_id:
+				payment_intent_doc = self.stripe.PaymentIntent.retrieve(payment_intent_id, expand=['payment_method'])
 
 		return payment_intent_doc
 
