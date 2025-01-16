@@ -129,7 +129,10 @@ def get_sumup_app_link(
 
 	frappe.db.set_value("Payment Request", transaction_id, "status", "Pending")
 
-	return f"sumupmerchant://pay/1.0?{urlencode(args)}"
+	return {
+		"payment_app_url": f"sumupmerchant://pay/1.0?{urlencode(args)}",
+		"name": transaction_id
+	}
 
 
 def create_payment_request(
