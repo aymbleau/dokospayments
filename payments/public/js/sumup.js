@@ -18,7 +18,7 @@ payments.sumup = {
 			}
 		})
 
-		window.location = url.message
+		window.location = url.message.payment_app_url
 	},
 	supported_currencies: [
 		"EUR",
