@@ -201,4 +201,4 @@ def create_pos_settings(record_dict):
 	for record in record_dict:
 		if frappe.db.exists("POS Field", {"fieldname": record.get("fieldname")}):
 			continue
-		frappe.get_doc(record).insert()
+		frappe.get_doc(record).insert(ignore_permissions=True)
