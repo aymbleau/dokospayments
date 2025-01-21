@@ -1,8 +1,5 @@
-from dataclasses import dataclass
-
-import frappe
-
 from payments.payment_gateways.doctype.stancer_settings.api.base import StancerAPI
+
 
 class StancerPayoutsAPI(StancerAPI):
 	def __init__(self, gateway):
