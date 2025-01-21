@@ -51,8 +51,10 @@ class StancerAPI:
 			frappe.log_error()
 			raise exc
 
+	def get_list(self, params=None):
+		if not params:
+			params = {}
 
-	def get_list(self, params={}):
 		return self.get(params)
 
 
