@@ -32,7 +32,7 @@ PAYMENT_STATUSES = {
 
 
 class StancerSettings(PaymentGatewayController):
-	currency_wise_minimum_charge_amount = {
+	currency_wise_minimum_charge_amount = {  # noqa: RUF012
 		"EUR": 0.50,
 	}
 

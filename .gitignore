@@ -9,6 +9,8 @@ __pycache__/
 .aider*
 .helix
 
+payments/public/dist
+
 # Translations
 *.pot
 *.mo
