@@ -1,13 +1,14 @@
-
-import json
-
 from typing import TYPE_CHECKING
 from requests.auth import HTTPBasicAuth
 
 import frappe
 from frappe import _
-
-from frappe.integrations.utils import make_get_request, make_post_request, make_patch_request, make_delete_request
+from frappe.integrations.utils import (
+	make_delete_request,
+	make_get_request,
+	make_patch_request,
+	make_post_request,
+)
 
 if TYPE_CHECKING:
 	from payments.payment_gateways.doctype.helloasso_settings.helloasso_settings import HelloAssoSettings

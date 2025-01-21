@@ -12,7 +12,7 @@ app_license = "MIT"
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/pay/css/pay.css"
-# app_include_js = "/assets/pay/js/pay.js"
+app_include_js = "payments.bundle.js"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/pay/css/pay.css"
@@ -29,7 +29,10 @@ app_license = "MIT"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Payment Request" : "public/js/payment_request.js"}
+doctype_js = {
+	"Payment Request": "public/js/payment_request.js",
+	"Sales Invoice": "public/js/sales_invoice.js"
+}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}

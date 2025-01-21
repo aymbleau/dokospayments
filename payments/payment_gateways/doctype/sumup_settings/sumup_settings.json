@@ -1,0 +1,107 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2024-12-24 17:29:31.269110",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "section_break_wqdt",
+  "secret_key",
+  "public_key",
+  "column_break_ymeb",
+  "merchant_code",
+  "section_break_uaeo",
+  "affiliate_code",
+  "app_id",
+  "column_break_swlv",
+  "skip_success_screen"
+ ],
+ "fields": [
+  {
+   "fieldname": "affiliate_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Affiliate Code",
+   "mandatory_depends_on": "eval:doc.enabled",
+   "placeholder": "MC0X0ABC"
+  },
+  {
+   "fieldname": "app_id",
+   "fieldtype": "Data",
+   "label": "Application ID"
+  },
+  {
+   "fieldname": "secret_key",
+   "fieldtype": "Password",
+   "label": "Secret Key",
+   "mandatory_depends_on": "eval:doc.enabled"
+  },
+  {
+   "fieldname": "public_key",
+   "fieldtype": "Data",
+   "label": "Public Key",
+   "mandatory_depends_on": "eval:doc.enabled"
+  },
+  {
+   "fieldname": "column_break_ymeb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.enabled",
+   "fieldname": "section_break_uaeo",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "merchant_code",
+   "fieldtype": "Data",
+   "label": "Merchant Code",
+   "mandatory_depends_on": "eval:doc.enabled"
+  },
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "depends_on": "eval:doc.enabled",
+   "fieldname": "section_break_wqdt",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "skip_success_screen",
+   "fieldtype": "Check",
+   "label": "Skip Success Screen on App"
+  },
+  {
+   "fieldname": "column_break_swlv",
+   "fieldtype": "Column Break"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2025-01-03 13:22:40.645638",
+ "modified_by": "Administrator",
+ "module": "Payment Gateways",
+ "name": "Sumup Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "select": 1,
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
