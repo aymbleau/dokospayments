@@ -198,6 +198,20 @@ def make_custom_fields():
 
 
 def get_custom_fields():
+	# For translations
+	__ = _("Payments")
+	__ = _("Accept Payment")
+	__ = _("Payment Gateway")
+	__ = _("Payment Type")
+	__ = _("Amount Based On Field")
+	__ = _("Amount Field")
+	__ = _("Amount")
+	__ = _("Currency Based On Field")
+	__ = _("Currency Field")
+	__ = _("Currency")
+	__ = _("Button Label")
+	__ = _("Button Help")
+
 	return {
 		"Web Form": [
 			{
