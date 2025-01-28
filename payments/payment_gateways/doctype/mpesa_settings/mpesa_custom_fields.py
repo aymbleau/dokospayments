@@ -1,9 +1,15 @@
 import frappe
+from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 
 def create_custom_pos_fields():
 	"""Create custom fields corresponding to POS Settings and POS Invoice."""
+	# For translations
+	__ = _("Request for Payment")
+	__ = _("Mpesa Receipt Number")
+	__ = _("Mobile No")
+
 	pos_field = {
 		"POS Invoice": [
 			{

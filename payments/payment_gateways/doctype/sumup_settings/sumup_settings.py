@@ -169,6 +169,10 @@ def create_payment_request(
 
 def create_custom_pos_fields():
 	"""Create custom fields corresponding to POS Settings and POS Invoice."""
+	# For translations
+	__ = _("Request for Payment")
+	__ = _("Pay with SumUp")
+
 	pos_field = {
 		"POS Invoice": [
 			{
