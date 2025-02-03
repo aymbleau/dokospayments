@@ -434,7 +434,7 @@ class StripeSettings(PaymentGatewayController):
 
 			reference_no = payment_intent.get("id")
 			if payment_intent.get("customer") and payment_intent.get("payment_method", {}).get("id") and payment_intent.get("payment_method", {}).get("type"):
-				self.register_customer(payment_intent.get("customer"), payment_intent.get("payment_method", {}).get("id"), payment_intent.get("payment_method", {}).get("type"), payment_request_doc.customer)
+				self.register_customer(payment_intent.get("customer"), payment_intent.get("payment_method", {}).get("type"), payment_intent.get("payment_method", {}).get("id"), payment_request_doc.customer)
 
 		if not reference_no and payment_request_doc.get("transaction_reference"):
 			reference_no = payment_request_doc.transaction_reference
