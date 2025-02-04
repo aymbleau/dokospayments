@@ -433,6 +433,7 @@ class StripeSettings(PaymentGatewayController):
 			reference_no = payment_intent.get("id")
 			if payment_intent.get("customer") and payment_intent.get("payment_method", {}).get("id") and payment_intent.get("payment_method", {}).get("type"):
 				self.register_customer(payment_intent.get("customer"), payment_intent.get("payment_method", {}).get("type"), payment_intent.get("payment_method", {}).get("id"), payment_request_doc.customer)
+				frappe.db.commit() # To fix: Can currently be called from a GET method
 
 		if not reference_no and payment_request_doc.get("transaction_reference"):
 			reference_no = payment_request_doc.transaction_reference
@@ -441,9 +442,14 @@ class StripeSettings(PaymentGatewayController):
 			reference_no = payment_request_doc.reference_no
 
 		# payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
-		# frappe.db.commit() # To fix: Can currently be called from a GET method
 
-		frappe.local.flags.redirect_location = (self.redirect_url or "payment-success") if status == "Paid" else (self.failure_redirect_url or "payment-failed")
+		if status == "Paid":
+			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
+		elif status == "Pending":
+			frappe.local.flags.redirect_location = f"/payment-return?reference_doctype={quote_plus(payment_request_doc.doctype)}&reference_docname={quote_plus(payment_request_doc.name)}"
+		else:
+			frappe.local.flags.redirect_location = self.failure_redirect_url or "payment-failed"
+
 		raise frappe.Redirect
 
 	def register_customer(self, stripe_customer, payment_method, payment_method_id, customer):
