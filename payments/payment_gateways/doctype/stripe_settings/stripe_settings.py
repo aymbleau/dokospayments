@@ -415,21 +415,14 @@ class StripeSettings(PaymentGatewayController):
 			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
 			raise frappe.Redirect
 
-		payment_intent = {}
-		if payment_request_doc.get("transaction_reference"):
-			payment_intent = self.get_processed_payment_intent(payment_request_doc.transaction_reference)
-		elif payment_request_doc.get("reference_no"):
-			payment_intent = self.get_processed_payment_intent(payment_request_doc.reference_no)
+		payment_intent = self.get_payment_intent_from_reference(
+			payment_request_doc.get("transaction_reference") or payment_request_doc.get("reference_no")
+		)
 
 		status = "Failed"
 		reference_no = None
 		if payment_intent:
-			status = "Pending"
-			if payment_intent.get("status") in PAYMENT_STATUSES["success"]:
-				status = "Paid"
-			elif payment_intent.get("status") in PAYMENT_STATUSES["failure"]:
-				status = "Failed"
-
+			status = self.get_payment_intent_status(payment_intent)
 			reference_no = payment_intent.get("id")
 			if payment_intent.get("customer") and payment_intent.get("payment_method", {}).get("id") and payment_intent.get("payment_method", {}).get("type"):
 				self.register_customer(payment_intent.get("customer"), payment_intent.get("payment_method", {}).get("type"), payment_intent.get("payment_method", {}).get("id"), payment_request_doc.customer)
@@ -446,11 +439,24 @@ class StripeSettings(PaymentGatewayController):
 		if status == "Paid":
 			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
 		elif status == "Pending":
-			frappe.local.flags.redirect_location = f"/payment-return?reference_doctype={quote_plus(payment_request_doc.doctype)}&reference_docname={quote_plus(payment_request_doc.name)}"
+			self.on_payment_success(payment_request_doctype, payment_request)
 		else:
 			frappe.local.flags.redirect_location = self.failure_redirect_url or "payment-failed"
 
 		raise frappe.Redirect
+
+
+	def get_payment_intent_from_reference(self, reference=None):
+		return self.get_processed_payment_intent(reference) if reference else {}
+
+	def get_payment_intent_status(self, payment_intent):
+		status = "Pending"
+		if payment_intent.get("status") in PAYMENT_STATUSES["success"]:
+			status = "Paid"
+		elif payment_intent.get("status") in PAYMENT_STATUSES["failure"]:
+			status = "Failed"
+
+		return status
 
 	def register_customer(self, stripe_customer, payment_method, payment_method_id, customer):
 		customer = frappe.get_cached_doc("Customer", customer)
