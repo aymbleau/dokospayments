@@ -31,18 +31,22 @@ def webhooks():
 		frappe.response.http_status_code = 400
 
 	# Handle the event
-	doc = create_new_integration_log(event, account)
+	try:
+		doc = create_new_integration_log(event, account)
 
-	frappe.enqueue(
-		method="payments.payment_gateways.doctype.stripe_settings.stripe_settings.handle_webhooks",
-		queue="long",
-		timeout=600,
-		is_async=True,
-		**{"doctype": "Integration Request", "docname": doc.name},
-	)
+		frappe.enqueue(
+			method="payments.payment_gateways.doctype.stripe_settings.stripe_settings.handle_webhooks",
+			queue="long",
+			timeout=600,
+			is_async=True,
+			**{"doctype": "Integration Request", "docname": doc.name}
+		)
 
-	frappe.response.message = "Webhook received and event type handled"
-	frappe.response.http_status_code = 200
+		frappe.response.message = "Webhook received and event type handled"
+		frappe.response.http_status_code = 200
+	except frappe.DuplicateEntryError:
+		pass
+		# if webhook is sent twice, make sure we don't trigger two actions
 
 
 def get_api_key(request):
@@ -88,7 +92,7 @@ def create_new_integration_log(event, account):
 	if event.id != TEST_EVENT_ID:
 		integration_request.flags._name = event.id
 
-	integration_request.insert(ignore_permissions=True, ignore_if_duplicate=True)
+	integration_request.insert(ignore_permissions=True)
 	frappe.db.commit()
 
 	return integration_request
