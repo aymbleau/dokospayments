@@ -5,13 +5,13 @@
 {%- block header -%}{% endblock %}
 
 {% block script %}
-<script src="https://js.braintreegateway.com/web/dropin/1.43.0/js/dropin.min.js"></script>
+<script src="https://js.braintreegateway.com/web/dropin/1.44.1/js/dropin.min.js"></script>
 <script>{% include "templates/includes/braintree_checkout.js" %}</script>
 {% endblock %}
 
 {%- block page_content -%}
 <div class="wrapper">
-	<div class="checkout container m-8">
+	<div class="braintree-checkout checkout">
 
 		<header>
 			{% if header_img %}
