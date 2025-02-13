@@ -19,7 +19,7 @@ from frappe.utils import call_hook_method, get_url
 
 
 class BraintreeSettings(PaymentGatewayController):
-	supported_currencies = [
+	supported_currencies = [  # noqa: RUF012
 		"AED",
 		"AMD",
 		"AOA",
@@ -211,7 +211,6 @@ class BraintreeSettings(PaymentGatewayController):
 		self.data = frappe._dict(data)
 
 		try:
-			self.integration_request = create_request_log(self.data, service_name="Braintree")
 			return self.create_charge_on_braintree()
 
 		except Exception:
@@ -225,6 +224,19 @@ class BraintreeSettings(PaymentGatewayController):
 				),
 				"status": 401,
 			}
+
+	def initiate_payment_session(self, reference_doctype, reference_docname):
+		return self.create_payment_session(reference_doctype, reference_docname)
+
+	def get_or_create_payment_session(self, reference_doctype, reference_docname):
+		if ps := frappe.db.get_value("Payment Session", {
+			"status": "Pending",
+			"reference_doctype": reference_doctype,
+			"reference_name": reference_docname
+		}):
+			return frappe.get_doc("Payment Session", ps)
+
+		return self.initiate_payment_session(reference_doctype, reference_docname)
 
 	def get_merchant_account(self):
 		result = self.gateway.merchant_account.all()
@@ -242,6 +254,8 @@ class BraintreeSettings(PaymentGatewayController):
 			frappe.log_error(_(f"Merchant account for currency {self.data.currency} missing"))
 
 	def create_charge_on_braintree(self):
+		self.integration_request = self.get_or_create_payment_session(self.data.reference_doctype, self.data.reference_docname)
+
 		self.get_merchant_account()
 
 		if not hasattr(self, "merchant_account"):
@@ -260,30 +274,19 @@ class BraintreeSettings(PaymentGatewayController):
 		)
 
 		if result.is_success:
-			self.integration_request.db_set("status", "Completed", update_modified=False)
+			self.integration_request.db_set("status", "Success")
 			self.flags.status_changed_to = "Completed"
-			self.integration_request.db_set(
-				"output", result.transaction.status, update_modified=False
-			)
+			self.integration_request.db_set("data", str(result.transaction))
 
 		elif result.transaction:
-			self.integration_request.db_set("status", "Failed", update_modified=False)
-			error_log = frappe.log_error(
-				"code: "
-				+ str(result.transaction.processor_response_code)
-				+ " | text: "
-				+ str(result.transaction.processor_response_text),
-				"Braintree Payment Error",
-			)
-			self.integration_request.db_set("error", error_log.error, update_modified=False)
+			self.integration_request.db_set("status", "Failed")
+			self.integration_request.db_set("error", str(result.transaction))
 		else:
-			self.integration_request.db_set("status", "Failed", update_modified=False)
+			self.integration_request.db_set("status", "Failed")
+			error_log = ""
 			for error in result.errors.deep_errors:
-				error_log = frappe.log_error(
-					"code: " + str(error.code) + " | message: " + str(error.message),
-					"Braintree Payment Error",
-				)
-				self.integration_request.db_set("error", error_log.error, update_modified=False)
+				error_log += "code: " + str(error.code) + " | message: " + str(error.message)
+			self.integration_request.db_set("error", error_log)
 
 		if self.flags.status_changed_to == "Completed":
 			status = "Completed"
@@ -322,3 +325,10 @@ def get_gateway_controller(doctype, doc):
 		"Payment Gateway", reference_document.payment_gateway, "gateway_controller"
 	)
 	return gateway_controller
+
+
+@frappe.whitelist()
+def initiate_payment_session(reference_doctype, reference_name):
+	gateway_controller = get_gateway_controller(reference_doctype, reference_name)
+	settings = frappe.get_doc("Braintree Settings", gateway_controller)
+	return settings.initiate_payment_session(reference_doctype, reference_name)

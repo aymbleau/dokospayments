@@ -1,5 +1,6 @@
 const submitButton = document.querySelector('#submit-button');
 const data = {{ frappe.form_dict | json }};
+const customerData = {{ customer_data | json }};
 
 const billingFields = [
 	'email',
@@ -59,6 +60,15 @@ function validateBillingFields() {
 	return isValid;
 }
 
+
+function prepopulate_data() {
+	Object.keys(customerData).map(value => {
+		if (customerData[value]) {
+			billingFields[value].input.value = customerData[value];
+		}
+	})
+}
+
 braintree.dropin.create({
 	authorization: "{{ client_token }}",
 	selector: '#bt-dropin',
@@ -76,6 +86,16 @@ braintree.dropin.create({
 		},
 	}
 }).then(function (instance) {
+	prepopulate_data()
+	initiate_payment_session().then(r => {
+		addListeners(instance)
+	})
+}).catch(function (error) {
+	processError(error)
+});
+
+const addListeners = (instance) => {
+	console.log(instance)
 	submitButton.addEventListener('click', function (e) {
 		submitButton.setAttribute('disabled', 'disabled');
 		submitButton.value = __('Processing...');
@@ -120,9 +140,7 @@ braintree.dropin.create({
 	instance.on('noPaymentMethodRequestable', function () {
 		submitButton.setAttribute('disabled', 'disabled');
 	});
-}).catch(function (error) {
-	processError(error)
-});
+}
 
 const submitPayment = payload => {
 	frappe.call({
@@ -147,4 +165,14 @@ const processError = error => {
 	submitButton.style.display = "none"
 	$('#error-msg').html(error.message);
 	$('.error').show()
+}
+
+const initiate_payment_session = () => {
+	return frappe.call({
+		method: "payments.payment_gateways.doctype.braintree_settings.braintree_settings.initiate_payment_session",
+		args: {
+			"reference_doctype": data.reference_doctype,
+			"reference_name": data.reference_docname,
+		}
+	})
 }
