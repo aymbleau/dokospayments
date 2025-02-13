@@ -4,6 +4,8 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.query_builder import Interval
+from frappe.query_builder.functions import Now
 
 
 class PaymentSession(Document):
@@ -25,3 +27,9 @@ class PaymentSession(Document):
 			"reference_name": self.reference_name
 		}):
 			frappe.throw(_("This payment has already been completed successfully."))
+
+	@staticmethod
+	def clear_old_logs(days=90):
+		table = frappe.qb.DocType("Payment Session")
+		frappe.db.delete(table, filters=(table.modified < (Now() - Interval(days=days))))
+
