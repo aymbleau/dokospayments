@@ -13,20 +13,25 @@ const billingFields = [
 ].reduce(function (fields, fieldName) {
 	fields[fieldName] = {
 		input: document.getElementById(fieldName),
-		help: document.getElementById('help-' + fieldName)
+		help: document.getElementById('help-' + fieldName),
+		optional: !document.getElementById(fieldName).required
 	};
 
-	field.input.addEventListener('focus', function() {
+	const field = fields[fieldName];
+	field.input.addEventListener('focus', function () {
 		clearFieldValidations(field);
+		if (validateBillingFields()) {
+			submitButton.removeAttribute('disabled');
+		}
 	});
 
 	return fields;
 }, {});
 
-function clearFieldValidations (field) {
+function clearFieldValidations(field) {
 	field.help.innerText = '';
 	field.help.parentNode.classList.remove('has-error');
- }
+}
 
 
 function validateBillingFields() {
@@ -44,7 +49,7 @@ function validateBillingFields() {
 
 		if (fieldEmpty) {
 			isValid = false;
-			field.help.innerText = 'Field cannot be blank.';
+			field.help.innerText = __("Field cannot be blank.");
 			field.help.parentNode.classList.add('has-error');
 		} else {
 			clearFieldValidations(field);
@@ -88,7 +93,7 @@ braintree.dropin.create({
 				postalCode: billingFields['billing-postal-code'].input.value,
 			}
 		}
-		console.log("threeDSecureParameters", threeDSecureParameters)
+
 		instance.requestPaymentMethod({
 			threeDSecure: threeDSecureParameters
 		}).then(function (payload) {
