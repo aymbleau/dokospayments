@@ -54,6 +54,18 @@ class PaymentGatewayController(Document):
 			self.update_reference_document_status(status)
 
 
+	def create_payment_session(self, reference_doctype, reference_name):
+		reference_document = frappe.get_doc(reference_doctype, reference_name)
+
+		payment_session = frappe.new_doc("Payment Session")
+		payment_session.payment_gateway = reference_document.payment_gateway
+		payment_session.reference_doctype = reference_doctype
+		payment_session.reference_name = reference_name
+		payment_session.insert(ignore_permissions=True)
+
+		return payment_session
+
+
 def validate_integration_request(docname: str | None):
 	if frappe.db.get_value("Integration Request", docname, "status") == "Cancelled":
 		frappe.throw(_("Expired Token"))

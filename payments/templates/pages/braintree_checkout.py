@@ -36,6 +36,10 @@ def get_context(context):
 		context.header_img = frappe.db.get_value("Braintree Settings", gateway_controller, "header_img")
 		context.client_token = settings.generate_token(context)
 
+		context["customer_data"] = {}
+		if context.reference_doctype == "Payment Request":
+			context["customer_data"] = get_customer_data(context.reference_docname)
+
 	else:
 		frappe.redirect_to_message(_("Invalid link"), _("This link is not valid.<br>Please contact us."))
 		frappe.local.flags.redirect_location = frappe.local.response.location
@@ -49,3 +53,26 @@ def make_payment(payload_nonce, data):
 
 	gateway_controller = get_gateway_controller(data["reference_doctype"], data["reference_docname"])
 	return frappe.get_doc("Braintree Settings", gateway_controller).create_payment_request(data)
+
+
+def get_customer_data(payment_request):
+	pr = frappe.db.get_value("Payment Request", payment_request, ["reference_doctype", "reference_name"], as_dict=True)
+	reference = frappe.get_cached_doc(pr.reference_doctype, pr.reference_name)
+	contact, address = {}, {}
+	if reference.get("contact_person"):
+		contact = frappe.get_cached_doc("Contact", reference.contact_person)
+	if reference.get("customer_address"):
+		address = frappe.get_cached_doc("Address", reference.customer_address)
+
+	output = {}
+	output["email"] = contact.get("email_id")
+	output["billing-phone"] = contact.get("mobile_no") or contact.get("phone")
+	output["billing-surname"] = contact.get("last_name")
+	output["billing-given-name"] = contact.get("first_name")
+
+	output["billing-street-address"] = address.get("address_line1")
+	output["billing-extended-address"] = address.get("address_line2")
+	output["billing-postal-code"] = address.get("pincode")
+	output["billing-locality"] = address.get("city")
+
+	return output
