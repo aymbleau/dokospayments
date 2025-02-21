@@ -378,6 +378,9 @@ def capture_payment(is_sandbox=False, sanbox_response=None):
 
 	Note: Attempting to capture a payment whose status is not authorized will produce an error.
 	"""
+	if not frappe.get_cached_value("Razorpay Settings", "api_key"):
+		return
+
 	controller = frappe.get_doc("Razorpay Settings")
 
 	for doc in frappe.get_all(
