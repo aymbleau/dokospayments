@@ -459,40 +459,38 @@ class StripeSettings(PaymentGatewayController):
 		return status
 
 	def register_customer(self, stripe_customer, payment_method, payment_method_id, customer):
-		customer = frappe.get_cached_doc("Customer", customer)
 		payment_gateway = frappe.db.get_value(
 			"Payment Gateway",
 			dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0),
 		)
 
-		if row_exists := customer.get(
-			"payment_gateways_references", dict(payment_gateway=payment_gateway)
-		):
-			if (
-				row_exists[0].customer_id == stripe_customer
-				and row_exists[0].payment_method == payment_method
-				and row_exists[0].payment_method_id == payment_method_id
+		for row in frappe.get_all("Payment Gateways References", filters={
+			"parenttype": "Customer",
+			"parent": customer,
+			"payment_gateway": payment_gateway,
+		}, fields=["customer_id", "payment_method", "payment_method_id", "name"]):
+			if not (
+				row.customer_id == stripe_customer
+				and row.payment_method == payment_method
+				and row.payment_method_id == payment_method_id
 			):
-				return
-
-			row_exists[0].customer_id = stripe_customer
-			row_exists[0].payment_method = payment_method
-			row_exists[0].payment_method_id = payment_method_id
+				frappe.db.set_value("Payment Gateways References", row.name, "customer_id", stripe_customer)
+				frappe.db.set_value("Payment Gateways References", row.name, "payment_method", payment_method)
+				frappe.db.set_value("Payment Gateways References", row.name, "payment_method_id", payment_method_id)
 		else:
-			customer.append(
-				"payment_gateways_references",
-				{
-					"payment_gateway": payment_gateway,
-					"customer_id": stripe_customer,
-					"payment_method": payment_method,
-					"payment_method_id": payment_method_id,
-				},
-			)
-		if not customer.mode_of_payment:
-			customer.mode_of_payment = payment_method
+			new_reference = frappe.new_doc("Payment Gateways References")
+			new_reference.parenttype = "Customer"
+			new_reference.parent = customer
+			new_reference.update({
+				"payment_gateway": payment_gateway,
+				"customer_id": stripe_customer,
+				"payment_method": payment_method,
+				"payment_method_id": payment_method_id,
+			})
+			new_reference.insert(ignore_permissions=True)
 
-		customer.flags.ignore_permissions = True
-		customer.save()
+		if not frappe.db.get_value("Customer", customer, "mode_of_payment"):
+			frappe.db.set_value("Customer", customer, "mode_of_payment", payment_method)
 
 
 def handle_webhooks(**kwargs):
