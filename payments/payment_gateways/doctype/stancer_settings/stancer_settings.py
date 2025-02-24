@@ -282,8 +282,11 @@ class StancerSettings(PaymentGatewayController):
 		from erpnext.accounts.doctype.payment_request.payment_request import get_mode_of_payment_for_company
 
 		if payment.get("customer") and payment.get("customer", {}).get("id"):
-			customer = frappe.get_cached_doc("Customer", payment_request.customer)
-			payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stancer Settings", gateway_controller=self.name, disabled=0))
+			customer = payment_request.customer
+			payment_gateway = frappe.db.get_value(
+				"Payment Gateway",
+				dict(gateway_settings="Stancer Settings", gateway_controller=self.name, disabled=0),
+			)
 
 			payment_methods = ["sepa", "card"]
 			for pm_name in payment_methods:
@@ -292,29 +295,35 @@ class StancerSettings(PaymentGatewayController):
 					payment_method_id = pm_info.get("id")
 					break
 
-			if row_exists := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway)):
-				if (
-					row_exists[0].customer_id == payment.get("customer", {}).get("id")
-					and row_exists[0].payment_method == payment_method
-					and row_exists[0].payment_method_id == payment_method_id
+			for row in frappe.get_all("Payment Gateways References", filters={
+				"parenttype": "Customer",
+				"parent": customer,
+				"payment_gateway": payment_gateway,
+			}, fields=["customer_id", "payment_method", "payment_method_id", "name"]):
+				if not (
+					row.customer_id == payment.get("customer", {}).get("id")
+					and row.payment_method == payment_method
+					and row.payment_method_id == payment_method_id
 				):
-					return
-
-				row_exists[0].customer_id = payment.get("customer", {}).get("id")
-				row_exists[0].payment_method = payment_method
-				row_exists[0].payment_method_id = payment_method_id
+					frappe.db.set_value("Payment Gateways References", row.name, "customer_id", payment.get("customer", {}).get("id"))
+					frappe.db.set_value("Payment Gateways References", row.name, "payment_method", payment_method)
+					frappe.db.set_value("Payment Gateways References", row.name, "payment_method_id", payment_method_id)
 			else:
-				customer.append("payment_gateways_references", {
+				new_reference = frappe.new_doc("Payment Gateways References")
+				new_reference.parenttype = "Customer"
+				new_reference.parent = customer
+				new_reference.update({
 					"payment_gateway": payment_gateway,
 					"customer_id": payment.get("customer", {}).get("id"),
 					"payment_method": payment_method,
-					"payment_method_id": payment_method_id
+					"payment_method_id": payment_method_id,
 				})
-			if not customer.mode_of_payment:
-				customer.mode_of_payment = get_mode_of_payment_for_company(payment_request.company, payment_gateway)
+				new_reference.insert(ignore_permissions=True)
 
-			customer.flags.ignore_permissions = True
-			customer.save()
+			if not frappe.db.get_value("Customer", customer, "mode_of_payment"):
+				mode_of_payment = get_mode_of_payment_for_company(payment_request.company, payment_gateway)
+				frappe.db.set_value("Customer", customer, "mode_of_payment", mode_of_payment)
+
 
 	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata):
 		try:
