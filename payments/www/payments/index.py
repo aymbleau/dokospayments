@@ -23,7 +23,7 @@ def get_context(context):
 	context.enabled_mode_of_payments = []
 	reference_document = None
 
-	if frappe.form_dict.link:
+	if frappe.form_dict.link and frappe.db.exists("Payment Request", dict(payment_key=frappe.form_dict.link)):
 		reference_document = frappe.get_doc("Payment Request", dict(payment_key=frappe.form_dict.link))
 	elif all(k in frappe.form_dict for k in ("reference_doctype", "reference_name")):
 		reference_document = frappe.get_doc(
