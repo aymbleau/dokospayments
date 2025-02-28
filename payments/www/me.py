@@ -10,14 +10,14 @@ from frappe.www.me import get_context as get_frappe_context
 from payments.payment_gateways.doctype.stancer_settings.api import StancerCardsAPI
 from payments.payment_gateways.doctype.stripe_settings.api import StripePaymentMethod
 from payments.templates.pages.stripe_checkout import get_api_key
-from payments.utils import erpnext_app_import_guard
 
 
 def _get_balance(*args, **kwargs):
-	with erpnext_app_import_guard():
-		from erpnext.venue.doctype.booking_credit.booking_credit import get_balance
-
-	return get_balance(*args, **kwargs)
+	try:
+		from bookings.bookings.doctype.booking_credit.booking_credit import get_balance
+		return get_balance(*args, **kwargs)
+	except Exception:
+		return {}
 
 
 no_cache = 1
