@@ -17,6 +17,8 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerPaymentIntent,
 	StancerPaymentIntentsAPI,
 	StancerPaymentsAPI,
+	StancerRefunds,
+	StancerRefundsAPI,
 	StancerWebhook,
 	StancerWebhooksAPI,
 )
@@ -73,13 +75,28 @@ class StancerSettings(PaymentGatewayController):
 	def get_disputes_api(self):
 		return StancerDisputesAPI(self)
 
+	def get_refunds_api(self):
+		return StancerRefundsAPI(self)
+
 	def get_payment_disputes(self, payment_id):
 		payments_api = self.get_payments_api()
 		return payments_api.get_disputes(payment_id)
 
 	def get_dispute(self, dispute_id):
-		payments_api = self.get_disputes_api()
-		return payments_api.get_one(dispute_id)
+		dispute_api = self.get_disputes_api()
+		return dispute_api.get_one(dispute_id)
+
+	def create_refund(self, payment_id, amount):
+		if flt(amount) <= 0:
+			frappe.throw(_("The refunded amount must be positive"))
+
+		refund = StancerRefunds(
+			payment=payment_id,
+			amount=round(flt(amount) * 100)
+		)
+
+		refunds_api = self.get_refunds_api()
+		return refunds_api.create(data=dict(**refund))
 
 	def get_payment_url(self, **kwargs):
 		data = kwargs
