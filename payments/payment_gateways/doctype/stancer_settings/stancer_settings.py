@@ -60,6 +60,15 @@ class StancerSettings(PaymentGatewayController):
 		)
 		call_hook_method("payment_gateway_enabled", gateway="Stancer-" + self.gateway_name)
 
+	def get_customers_api(self):
+		return StancerCustomersAPI(self)
+
+	def get_payment_intents_api(self):
+		return StancerPaymentIntentsAPI(self)
+
+	def get_payments_api(self):
+		return StancerPaymentsAPI(self)
+
 	def get_payment_url(self, **kwargs):
 		data = kwargs
 
@@ -108,7 +117,7 @@ class StancerSettings(PaymentGatewayController):
 			return
 
 		customer_doc = frappe.get_cached_doc("Customer", payment_request_doc.customer)
-		customer_api = StancerCustomersAPI(self)
+		customer_api = self.get_customers_api()
 
 		if stancer_id := customer_doc.get(
 			"payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)
@@ -180,7 +189,7 @@ class StancerSettings(PaymentGatewayController):
 		)
 
 		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
-		payment_intent_api = StancerPaymentIntentsAPI(self)
+		payment_intent_api = self.get_payment_intents_api()
 		payment_intent = StancerPaymentIntent(
 			description=data.get("description") or data.get("title"),
 			amount=round(flt(data.get("amount")) * 100),
@@ -220,7 +229,7 @@ class StancerSettings(PaymentGatewayController):
 		customer_id = data.get("customer_id") or self.get_or_create_customer(data.get("order_id"))
 
 		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
-		payment_api = StancerPaymentsAPI(self)
+		payment_api = self.get_payments_api()
 		payment = StancerPayment(
 			description=data.get("description") or data.get("title"),
 			amount=round(flt(data.get("amount")) * 100),
@@ -251,7 +260,7 @@ class StancerSettings(PaymentGatewayController):
 			payment = self.get_processed_payment(payment_request_doc.reference_no)
 
 		if not payment:
-			payments_api = StancerPaymentsAPI(self)
+			payments_api = self.get_payments_api()
 			if payments := payments_api.get_list(dict(order_id=payment_request)):
 				if payments.get("payments"):
 					payment = next(iter(payments.get("payments")))
@@ -291,12 +300,12 @@ class StancerSettings(PaymentGatewayController):
 			return {}
 
 		if ref.startswith("pi_"):
-			payment_intents_api = StancerPaymentIntentsAPI(self)
+			payment_intents_api = self.get_payment_intents_api()
 			if payments := payment_intents_api.get_payments(ref):
 				if payments.get("payments"):
 					return next(iter(payments.get("payments")))
 		else:
-			payments_api = StancerPaymentsAPI(self)
+			payments_api = self.get_payments_api()
 			if payment := payments_api.get_one(ref):
 				return payment
 
@@ -382,7 +391,7 @@ class StancerSettings(PaymentGatewayController):
 			)
 
 	def get_transaction_fees(self, payment):
-		payments_api = StancerPaymentsAPI(self)
+		payments_api = self.get_payments_api()
 		stancer_payment = payments_api.get_one(payment)
 		fee_amount = flt(stancer_payment.get("fee")) / 100.0
 		vat_amount = fee_amount * 0.2 # TODO: Hardcoded VAT on fees until we can change it after receiving the payout
@@ -392,7 +401,6 @@ class StancerSettings(PaymentGatewayController):
 			tax_amount=vat_amount,
 			exchange_rate=1,
 		)
-
 
 @frappe.whitelist()
 def create_delete_webhooks(settings, action="create"):
