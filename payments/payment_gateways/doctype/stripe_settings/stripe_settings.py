@@ -245,6 +245,11 @@ class StripeSettings(PaymentGatewayController):
 		)
 
 		self.trigger_on_payment_authorized(metadata, payment_intent.get("id"))
+		self.register_payment_session(
+			metadata.get("reference_doctype"),
+			metadata.get("reference_name") or metadata.get("reference_docname"),
+			payment_intent
+		)
 
 		return payment_intent.get("id")
 
@@ -332,6 +337,13 @@ class StripeSettings(PaymentGatewayController):
 		# https://stripe.com/docs/upgrades#2022-08-01
 		self.trigger_on_payment_authorized(options["metadata"], payment_intent=checkout_session.get("id"))
 
+		metadata = options["metadata"]
+		self.register_payment_session(
+				metadata.get("reference_doctype"),
+				metadata.get("reference_name") or metadata.get("reference_docname"),
+				checkout_session
+			)
+
 		return checkout_session
 
 	def create_setup_checkout_session(self, **kwargs):
@@ -342,10 +354,16 @@ class StripeSettings(PaymentGatewayController):
 		if checkout_session.get("id") and metadata.get("reference_doctype") and (
 			metadata.get("reference_name") or metadata.get("reference_docname")
 		):
+			reference_name =(metadata.get("reference_name") or metadata.get("reference_docname"))
 			self.register_transaction_reference(
 				metadata.get("reference_doctype"),
-				(metadata.get("reference_name") or metadata.get("reference_docname")),
+				reference_name,
 				checkout_session.get("id")
+			)
+			self.register_payment_session(
+				metadata.get("reference_doctype"),
+				reference_name,
+				checkout_session
 			)
 		return checkout_session
 
@@ -373,6 +391,16 @@ class StripeSettings(PaymentGatewayController):
 		# For compatibility with web forms
 		if frappe.db.has_column(reference_dt, "reference_no"):
 			frappe.db.set_value(reference_dt, reference_name, "reference_no", payment_intent)
+
+		frappe.db.commit() # Can be called from a GET request
+
+	def register_payment_session(self, reference_doctype, reference_name, reference):
+		self.payment_session = self.get_or_create_payment_session(
+			reference_doctype=reference_doctype,
+			reference_docname=reference_name,
+			reference=reference.get("id")
+		)
+		self.payment_session.db_set("data", str(reference))
 
 		frappe.db.commit() # Can be called from a GET request
 
