@@ -58,17 +58,56 @@ class PaymentGatewayController(Document):
 		if hasattr(self, "update_reference_document_status"):
 			self.update_reference_document_status(status)
 
+	def get_or_create_payment_session(self, reference_doctype, reference_docname, reference=None):
+		query_filters = {
+			"status": "Pending",
+			"reference_doctype": reference_doctype,
+			"reference_name": reference_docname
+		}
 
-	def create_payment_session(self, reference_doctype, reference_name):
+		if reference:
+			query_filters["payment_gateway_reference"] = reference
+
+		if ps := frappe.db.get_value("Payment Session", reference):
+			return frappe.get_doc("Payment Session", ps)
+
+		return self.initiate_payment_session(reference_doctype=reference_doctype, reference_docname=reference_docname, reference=reference)
+
+
+	def initiate_payment_session(self, reference_doctype, reference_docname, reference=None):
+		return self.create_payment_session(reference_doctype, reference_docname, reference=reference)
+
+
+	def create_payment_session(self, reference_doctype, reference_name, reference=None):
 		reference_document = frappe.get_doc(reference_doctype, reference_name)
 
 		payment_session = frappe.new_doc("Payment Session")
 		payment_session.payment_gateway = reference_document.payment_gateway
 		payment_session.reference_doctype = reference_doctype
 		payment_session.reference_name = reference_name
+		payment_session.payment_gateway_reference = reference
 		payment_session.insert(ignore_permissions=True)
 
 		return payment_session
+
+	def update_payment_session(self, payment_request_doc, status, reference=None, payment=None):
+		self.integration_request = self.get_or_create_payment_session(
+			reference_doctype=payment_request_doc.doctype,
+			reference_docname=payment_request_doc.name,
+			reference=reference
+		)
+
+		if payment:
+				self.integration_request.db_set("data", str(payment))
+
+		if status == "Pending":
+			return
+
+		elif status == "Failed":
+			self.integration_request.db_set("status", "Failed")
+
+		elif status == "Paid":
+			self.integration_request.db_set("status", "Success")
 
 
 def validate_integration_request(docname: str | None):
