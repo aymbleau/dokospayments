@@ -17,7 +17,7 @@ class PaymentSession(Document):
 			"reference_doctype": self.reference_doctype,
 			"reference_name": self.reference_name
 		}):
-			frappe.db.set_value("Payment Session", existing_session.name, "status", "Cancelled")
+			frappe.db.set_value("Payment Session", existing_session.name, "status", "Closed")
 
 
 	def check_if_session_is_already_successful(self):

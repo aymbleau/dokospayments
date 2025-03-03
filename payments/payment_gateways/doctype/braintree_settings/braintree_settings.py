@@ -225,19 +225,6 @@ class BraintreeSettings(PaymentGatewayController):
 				"status": 401,
 			}
 
-	def initiate_payment_session(self, reference_doctype, reference_docname):
-		return self.create_payment_session(reference_doctype, reference_docname)
-
-	def get_or_create_payment_session(self, reference_doctype, reference_docname):
-		if ps := frappe.db.get_value("Payment Session", {
-			"status": "Pending",
-			"reference_doctype": reference_doctype,
-			"reference_name": reference_docname
-		}):
-			return frappe.get_doc("Payment Session", ps)
-
-		return self.initiate_payment_session(reference_doctype, reference_docname)
-
 	def get_merchant_account(self):
 		result = self.gateway.merchant_account.all()
 		matching_merchants = [

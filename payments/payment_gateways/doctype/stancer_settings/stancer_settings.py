@@ -174,6 +174,7 @@ class StancerSettings(PaymentGatewayController):
 
 	def create_payment_intent(self, **kwargs):
 		data = kwargs
+
 		customer_id = data.get("customer_id") or self.get_or_create_customer(
 			data.get("reference_doctype"), data.get("reference_docname")
 		)
@@ -203,6 +204,13 @@ class StancerSettings(PaymentGatewayController):
 		# For compatibility with web forms
 		if frappe.db.has_column(data.get("reference_doctype"), "reference_no"):
 			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "reference_no", stancer_payment_intent.get("id"))
+
+		self.payment_session = self.get_or_create_payment_session(
+			reference_doctype=data.get("reference_doctype"),
+			reference_docname=data.get("reference_docname"),
+			reference=stancer_payment_intent.get("id")
+		)
+		self.payment_session.db_set("data", str(stancer_payment_intent))
 
 		return stancer_payment_intent
 
@@ -267,6 +275,7 @@ class StancerSettings(PaymentGatewayController):
 			reference_no = payment_request_doc.reference_no
 
 		try:
+			self.update_payment_session(payment_request_doc, status, reference_no, payment)
 			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 			frappe.db.commit() # To fix: Can currently be called from a GET method
 

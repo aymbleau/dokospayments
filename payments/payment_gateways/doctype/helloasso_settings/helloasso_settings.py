@@ -157,6 +157,13 @@ class HelloAssoSettings(PaymentGatewayController):
 			if frappe.db.has_column(kwargs.get("reference_doctype"), "reference_no"):
 				frappe.db.set_value(kwargs["reference_doctype"], kwargs["reference_docname"], "reference_no", payment_intent.get("id"))
 
+			self.payment_session = self.get_or_create_payment_session(
+				reference_doctype=kwargs.get("reference_doctype"),
+				reference_docname=kwargs.get("reference_docname"),
+				reference=payment_intent.get("id")
+			)
+			self.payment_session.db_set("data", str(payment_intent))
+
 			return payment_intent
 
 	def get_payer(self, **kwargs):
@@ -220,6 +227,7 @@ class HelloAssoSettings(PaymentGatewayController):
 			reference_no = payment.get("id")
 
 		try:
+			self.update_payment_session(payment_request_doc, status, reference_no, payment)
 			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 			frappe.db.commit() # To fix: Can currently be called from a GET method
 		except Exception:
