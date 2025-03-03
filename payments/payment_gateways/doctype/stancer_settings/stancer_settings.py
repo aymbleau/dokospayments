@@ -12,6 +12,7 @@ from frappe.utils import call_hook_method, flt, get_url
 from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerCustomer,
 	StancerCustomersAPI,
+	StancerDisputesAPI,
 	StancerPayment,
 	StancerPaymentIntent,
 	StancerPaymentIntentsAPI,
@@ -68,6 +69,17 @@ class StancerSettings(PaymentGatewayController):
 
 	def get_payments_api(self):
 		return StancerPaymentsAPI(self)
+
+	def get_disputes_api(self):
+		return StancerDisputesAPI(self)
+
+	def get_payment_disputes(self, payment_id):
+		payments_api = self.get_payments_api()
+		return payments_api.get_disputes(payment_id)
+
+	def get_dispute(self, dispute_id):
+		payments_api = self.get_disputes_api()
+		return payments_api.get_one(dispute_id)
 
 	def get_payment_url(self, **kwargs):
 		data = kwargs
