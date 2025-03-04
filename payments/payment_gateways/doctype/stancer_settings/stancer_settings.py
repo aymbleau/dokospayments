@@ -332,7 +332,8 @@ class StancerSettings(PaymentGatewayController):
 			payment_intents_api = self.get_payment_intents_api()
 			if payments := payment_intents_api.get_payments(ref):
 				if payments.get("payments"):
-					return next(iter(payments.get("payments")))
+					*_, last = iter(payments.get("payments"))
+					return last
 		else:
 			payments_api = self.get_payments_api()
 			if payment := payments_api.get_one(ref):
