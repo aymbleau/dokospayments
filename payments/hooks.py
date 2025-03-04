@@ -31,7 +31,8 @@ app_include_js = "payments.bundle.js"
 # include js in doctype views
 doctype_js = {
 	"Payment Request": "public/js/payment_request.js",
-	"Sales Invoice": "public/js/sales_invoice.js"
+	"Sales Invoice": "public/js/sales_invoice.js",
+	"Payment Entry": "public/js/payment_entry.js"
 }
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
