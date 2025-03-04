@@ -4,6 +4,8 @@ from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe import _
 from frappe.utils import flt, nowdate
 
+from payments.payment_gateways.doctype.stancer_settings.stancer_settings import PAYMENT_STATUSES
+
 
 @frappe.whitelist()
 def can_be_refunded(doc):
@@ -30,7 +32,12 @@ def is_available_for_refund(doc):
 	if doc.get("payment_request"):
 		if gateway := frappe.db.get_value("Payment Request", doc["payment_request"], "payment_gateway"):
 			if frappe.db.get_value("Payment Gateway", gateway, "gateway_settings") == "Stancer Settings":
-				return True
+				controller_name = frappe.db.get_value("Payment Gateway", gateway, "gateway_controller")
+				settings = frappe.get_doc("Stancer Settings", controller_name)
+				api = settings.get_payments_api()
+				payment = api.get_one(doc.reference_no)
+				if payment.get("status") in PAYMENT_STATUSES["success"]:
+					return True
 
 	return False
 
@@ -84,11 +91,6 @@ class PaymentRefund:
 		self.return_doc.flags.no_reconciliation_message_for_returns = True
 		self.return_doc.insert()
 		self.return_doc.submit()
-
-		self.reconcile_return(
-			invoice=frappe.get_doc(self.reference.reference_doctype, self.reference.reference_name).as_dict(),
-			payment=self.return_doc.as_dict()
-		)
 
 
 	def generate_refund(self):
