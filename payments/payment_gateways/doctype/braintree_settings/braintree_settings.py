@@ -193,8 +193,8 @@ class BraintreeSettings(PaymentGatewayController):
 		try:
 			self.get_merchant_account()
 			return self.gateway.client_token.generate({"merchant_account_id": self.merchant_account.id})
-		except Exception as e:
-			frappe.log_error(e, _("Client token generation issue"))
+		except Exception:
+			frappe.log_error(_("Client token generation issue"))
 
 	def validate_transaction_currency(self, currency):
 		if currency not in self.supported_currencies:
@@ -300,7 +300,7 @@ class BraintreeSettings(PaymentGatewayController):
 					if braintree_success_page:
 						custom_redirect_to = frappe.get_attr(braintree_success_page[-1])(self.data)
 				except Exception:
-					frappe.log_error(frappe.get_traceback())
+					frappe.log_error(_("Braintree Payment Error"))
 
 				if custom_redirect_to and custom_redirect_to != "no-redirection":
 					redirect_to = custom_redirect_to
