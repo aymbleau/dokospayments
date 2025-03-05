@@ -19,12 +19,15 @@ const billingFields = [
 	};
 
 	const field = fields[fieldName];
-	field.input.addEventListener('focus', function () {
-		clearFieldValidations(field);
-		if (validateBillingFields()) {
-			submitButton.removeAttribute('disabled');
-		}
-	});
+	const events = 'focus blur'.split(' ')
+	events.forEach(event => {
+		field.input.addEventListener(event, function () {
+			clearFieldValidations(field);
+			if (validateBillingFields()) {
+				submitButton.removeAttribute('disabled');
+			}
+		});
+	})
 
 	return fields;
 }, {});
@@ -144,6 +147,7 @@ const addListeners = (instance) => {
 const submitPayment = payload => {
 	frappe.call({
 		method: "payments.templates.pages.braintree_checkout.make_payment",
+		type: "POST",
 		freeze: true,
 		headers: { "X-Requested-With": "XMLHttpRequest" },
 		args: {
