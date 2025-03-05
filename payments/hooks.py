@@ -192,3 +192,8 @@ override_doctype_dashboards = {"Customer": "payments.overrides.customer_dashboar
 # auth_hooks = [
 # 	"pay.auth.validate"
 # ]
+
+# log doctype cleanups to automatically add in log settings
+default_log_clearing_doctypes = {
+	"Payment Session": 180,
+}
