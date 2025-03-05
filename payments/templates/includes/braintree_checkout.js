@@ -95,7 +95,6 @@ braintree.dropin.create({
 });
 
 const addListeners = (instance) => {
-	console.log(instance)
 	submitButton.addEventListener('click', function (e) {
 		submitButton.setAttribute('disabled', 'disabled');
 		submitButton.value = __('Processing...');
