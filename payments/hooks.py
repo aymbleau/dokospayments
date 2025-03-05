@@ -7,6 +7,16 @@ app_description = "Payments app for frappe"
 app_email = "hello@frappe.io"
 app_license = "MIT"
 
+add_to_apps_screen = [
+	{
+		"name": app_name,
+		"logo": "/assets/erpnext/images/dokos_logo.svg",
+		"title": app_title,
+		"route": "/app/payments",
+		"has_permission": "payments.check_app_permission",
+	}
+]
+
 # Includes in <head>
 # ------------------
 
