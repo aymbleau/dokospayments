@@ -315,7 +315,7 @@ def get_gateway_controller(doctype, doc):
 	return gateway_controller
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def initiate_payment_session(reference_doctype, reference_name):
 	gateway_controller = get_gateway_controller(reference_doctype, reference_name)
 	settings = frappe.get_doc("Braintree Settings", gateway_controller)
