@@ -13,31 +13,23 @@ if TYPE_CHECKING:
 class StancerAPI:
 	def __init__(self, gateway):
 		self.base = "https://api.stancer.com/v2/"
-		self.gateway: "StancerSettings" = gateway
+		self.gateway: StancerSettings = gateway
 		self.auth = HTTPBasicAuth(gateway.get_secret_key(), "")
 
-	def get(self, params={}):
-		return make_get_request(
-			url=f"{self.base}{self.url}",
-			auth=self.auth,
-			params=params
-		)
+	def get(self, params=None):
+		if not params:
+			params = {}
+		return make_get_request(url=f"{self.base}{self.url}", auth=self.auth, params=params)
 
+	def post(self, data=None):
+		if not data:
+			data = {}
+		return make_post_request(url=f"{self.base}{self.url}", auth=self.auth, json=data)
 
-	def post(self, data={}):
-		return make_post_request(
-			url=f"{self.base}{self.url}",
-			auth=self.auth,
-			json=data
-		)
-
-
-	def patch(self, data={}):
-		return make_patch_request(
-			url=f"{self.base}{self.url}",
-			auth=self.auth,
-			json=data
-		)
+	def patch(self, data=None):
+		if not data:
+			data = {}
+		return make_patch_request(url=f"{self.base}{self.url}", auth=self.auth, json=data)
 
 	def delete(self):
 		# We can't use make_delete_request because of a JSONDecodeError with the response
