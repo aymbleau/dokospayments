@@ -80,7 +80,7 @@ class PrefilledCustomer:
 		customer = (
 			self.reference.customer if hasattr(self.reference, "customer") else self.reference.get("customer")
 		)
-		self.customer = frappe.get_doc("Customer", customer)
+		self.customer = frappe.get_doc("Customer", customer) if customer else frappe._dict()
 		self.customer_address = {}
 		self.primary_contact = {}
 
