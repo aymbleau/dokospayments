@@ -78,8 +78,10 @@ class PrefilledCustomer:
 	def __init__(self, reference_document, context):
 		self.reference = reference_document
 		self.context = context
-		customer = self.reference.customer if hasattr(self.reference, 'customer') else self.reference.get("customer")
-		self.customer = frappe.get_doc("Customer", customer)
+		customer = (
+			self.reference.customer if hasattr(self.reference, "customer") else self.reference.get("customer")
+		)
+		self.customer = frappe.get_doc("Customer", customer) if customer else frappe._dict()
 		self.customer_address = {}
 		self.primary_contact = {}
 
