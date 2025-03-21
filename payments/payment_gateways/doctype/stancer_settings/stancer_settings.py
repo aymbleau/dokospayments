@@ -209,6 +209,14 @@ class StancerSettings(PaymentGatewayController):
 	def create_payment_intent(self, **kwargs):
 		data = kwargs
 
+		try:
+			if pi_id := self.get("transaction_reference"):
+				pi = self.get_payment_intents_api().get_one(pi_id)
+				if pi and pi.get("status") != "canceled":
+					return pi
+		except Exception:
+			frappe.log_error()  # pass
+
 		customer_id = data.get("customer_id") or self.get_or_create_customer(
 			data.get("reference_doctype"), data.get("reference_docname")
 		)
