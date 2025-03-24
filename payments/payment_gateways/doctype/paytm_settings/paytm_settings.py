@@ -18,8 +18,8 @@ from frappe.utils import (
 	get_url,
 )
 from frappe.utils.password import get_decrypted_password
-from paytmchecksum import generateSignature, verifySignature
 
+from payments.payment_gateways.doctype.paytm_settings.paytmchecksum import generateSignature, verifySignature
 from payments.utils import create_payment_gateway
 
 
