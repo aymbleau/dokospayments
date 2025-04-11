@@ -184,7 +184,7 @@ def can_make_immediate_payment(payment_request, controller):
 		"payment_gateways_references", dict(payment_gateway=payment_request.payment_gateway), limit=1
 	)
 	if payment_request.payment_gateway and payment_gateway_references:
-		reference: PaymentGatewaysReferences = payment_gateway_references[0]
+		reference: "PaymentGatewaysReferences" = payment_gateway_references[0]
 
 		if controller.doctype == "Stripe Settings":
 			if reference.customer_id:
