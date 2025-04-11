@@ -172,6 +172,9 @@ def create_payment_gateway(gateway, settings=None, controller=None):
 def can_make_immediate_payment(payment_request, controller):
 	from payments.payment_gateways.doctype.stripe_settings.api.customer import StripeCustomer
 
+	if frappe.get_cached_value("Payment Gateway", payment_request.payment_gateway, "disabled"):
+		return
+
 	customer = payment_request.get_customer()
 	if not customer:
 		return
