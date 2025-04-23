@@ -127,7 +127,7 @@ class GoCardlessSettings(PaymentGatewayController):
 		GoCardlessCustomers(self).register(redirect_flow.links.customer, customer)
 
 		payment = GoCardlessPayments(self, reference_document.name).create(
-			amount=cint((reference_document.get("grand_total") or reference_document.get("amount")) * 100),
+			amount=round((reference_document.get("grand_total") or reference_document.get("amount")) * 100),
 			currency=reference_document.get("currency"),
 			description=reference_document.get("subject") or reference_document.get("description"),
 			reference=reference_document.name,
