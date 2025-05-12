@@ -61,6 +61,28 @@ class SumupSettings(Document):
 		frappe.local.flags.redirect_location = get_url_to_form(payment_request_doc.reference_doctype, payment_request_doc.reference_name)
 		raise frappe.Redirect
 
+	def validate_transaction_currency(self, currency):
+		supported_currencies = [
+			"EUR",
+			"GBP",
+			"USD",
+			"BRL",
+			"CLP",
+			"PLN",
+			"CHF",
+			"SEK",
+			"CZK",
+			"NOK",
+			"DKK",
+			"HUF",
+			"BGN",
+		]
+		if currency not in supported_currencies:
+			frappe.throw(
+				_(
+					"Please select another payment method. SumUp does not support transactions in currency '{0}'"
+				).format(currency)
+			)
 
 	def get_transaction(self, transaction_code):
 		api = self.get_transactions_api()
