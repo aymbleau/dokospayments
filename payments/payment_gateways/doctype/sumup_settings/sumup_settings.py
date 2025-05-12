@@ -4,10 +4,6 @@
 from urllib.parse import urlencode
 
 import frappe
-from erpnext.accounts.doctype.payment_request.payment_request import (
-	get_existing_payment_request_amount,
-	make_payment_request,
-)
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.model.document import Document
@@ -16,19 +12,14 @@ from requests.exceptions import HTTPError
 
 from payments.payment_gateways.doctype.sumup_settings.api.payouts import SumUpPayoutsAPI
 from payments.payment_gateways.doctype.sumup_settings.api.transactions import SumUpTransactionsAPI
-from payments.utils import create_payment_gateway
+from payments.utils import create_payment_gateway, erpnext_app_import_guard
 
-PAYMENT_STATUSES = {
-	"success": ["SUCCESSFUL"],
-	"failure": ["CANCELLED", "FAILED"],
-	"pending": ["PENDING"]
-}
+PAYMENT_STATUSES = {"success": ["SUCCESSFUL"], "failure": ["CANCELLED", "FAILED"], "pending": ["PENDING"]}
+
 
 class SumupSettings(Document):
 	def on_update(self):
-		create_payment_gateway(
-			"Sumup", settings="Sumup Settings"
-		)
+		create_payment_gateway("Sumup", settings="Sumup Settings")
 		call_hook_method("payment_gateway_enabled", gateway="Sumup")
 
 		if "erpnext" in frappe.get_installed_apps():
@@ -57,14 +48,38 @@ class SumupSettings(Document):
 
 		try:
 			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
-			frappe.db.commit() # To fix: Can currently be called from a GET method
+			frappe.db.commit()  # To fix: Can currently be called from a GET method
 		except Exception:
 			frappe.log_error("Sumup payment entry creation error")
 			frappe.db.commit()
 
-		frappe.local.flags.redirect_location = get_url_to_form(payment_request_doc.reference_doctype, payment_request_doc.reference_name)
+		frappe.local.flags.redirect_location = get_url_to_form(
+			payment_request_doc.reference_doctype, payment_request_doc.reference_name
+		)
 		raise frappe.Redirect
 
+	def validate_transaction_currency(self, currency):
+		supported_currencies = [
+			"EUR",
+			"GBP",
+			"USD",
+			"BRL",
+			"CLP",
+			"PLN",
+			"CHF",
+			"SEK",
+			"CZK",
+			"NOK",
+			"DKK",
+			"HUF",
+			"BGN",
+		]
+		if currency not in supported_currencies:
+			frappe.throw(
+				_(
+					"Please select another payment method. SumUp does not support transactions in currency '{0}'"
+				).format(currency)
+			)
 
 	def get_transaction(self, transaction_code):
 		api = self.get_transactions_api()
@@ -94,7 +109,9 @@ def get_sumup_app_link(
 ):
 	ref_docs = ["Payment Request", "Sales Invoice"]
 	if reference_doctype not in ref_docs:
-		frappe.throw(_("The reference document should be one of the following: {0}").format(", ".join(ref_docs)))
+		frappe.throw(
+			_("The reference document should be one of the following: {0}").format(", ".join(ref_docs))
+		)
 
 	settings = frappe.get_single("Sumup Settings")
 	transaction_id = reference_name
@@ -104,7 +121,9 @@ def get_sumup_app_link(
 			reference_name=reference_name,
 			grand_total=flt(total),
 			currency=currency,
-			payment_gateway=frappe.db.get_value("Payment Gateway", dict(gateway_settings=settings.name, disabled=0)),
+			payment_gateway=frappe.db.get_value(
+				"Payment Gateway", dict(gateway_settings=settings.name, disabled=0)
+			),
 		)
 		transaction_id = payment_request
 
@@ -118,7 +137,7 @@ def get_sumup_app_link(
 		"title": title,
 		"skip-screen-success": bool(settings.skip_success_screen),
 		"foreign-tx-id": transaction_id,
-		"callback": callback_url
+		"callback": callback_url,
 	}
 
 	if email:
@@ -129,10 +148,7 @@ def get_sumup_app_link(
 
 	frappe.db.set_value("Payment Request", transaction_id, "status", "Pending")
 
-	return {
-		"payment_app_url": f"sumupmerchant://pay/1.0?{urlencode(args)}",
-		"name": transaction_id
-	}
+	return {"payment_app_url": f"sumupmerchant://pay/1.0?{urlencode(args)}", "name": transaction_id}
 
 
 def create_payment_request(
@@ -142,16 +158,21 @@ def create_payment_request(
 	currency=None,
 	payment_gateway=None,
 ):
+	with erpnext_app_import_guard():
+		from erpnext.accounts.doctype.payment_request.payment_request import (
+			get_existing_payment_request_amount,
+			make_payment_request,
+		)
+
 	existing_payment_request_amount = flt(
 		get_existing_payment_request_amount(reference_doctype, reference_name)
 	)
 
 	if (grand_total - existing_payment_request_amount) <= 0:
-		return frappe.db.get_value("Payment Request", dict(
-			reference_doctype=reference_doctype,
-			reference_name=reference_name,
-			docstatus=1
-		))
+		return frappe.db.get_value(
+			"Payment Request",
+			dict(reference_doctype=reference_doctype, reference_name=reference_name, docstatus=1),
+		)
 
 	payment_request = make_payment_request(
 		dt=reference_doctype,
@@ -164,7 +185,6 @@ def create_payment_request(
 		payment_gateway=payment_gateway,
 	)
 	return payment_request.name
-
 
 
 def create_custom_pos_fields():
