@@ -4,10 +4,6 @@
 from urllib.parse import urlencode
 
 import frappe
-from erpnext.accounts.doctype.payment_request.payment_request import (
-	get_existing_payment_request_amount,
-	make_payment_request,
-)
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.model.document import Document
@@ -16,7 +12,7 @@ from requests.exceptions import HTTPError
 
 from payments.payment_gateways.doctype.sumup_settings.api.payouts import SumUpPayoutsAPI
 from payments.payment_gateways.doctype.sumup_settings.api.transactions import SumUpTransactionsAPI
-from payments.utils import create_payment_gateway
+from payments.utils import create_payment_gateway, erpnext_app_import_guard
 
 PAYMENT_STATUSES = {
 	"success": ["SUCCESSFUL"],
@@ -142,6 +138,12 @@ def create_payment_request(
 	currency=None,
 	payment_gateway=None,
 ):
+	with erpnext_app_import_guard():
+		from erpnext.accounts.doctype.payment_request.payment_request import (
+			get_existing_payment_request_amount,
+			make_payment_request,
+		)
+
 	existing_payment_request_amount = flt(
 		get_existing_payment_request_amount(reference_doctype, reference_name)
 	)
