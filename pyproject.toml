@@ -12,7 +12,8 @@ dependencies = [
     "stripe~=11.5.0",
     "braintree~=4.33.1",
     "pycryptodome>=3.18.0,<4.0.0",
-    "gocardless-pro~=1.47.0",
+    "gocardless-pro~=1.22.0",
+    "setuptools==80.9.0",
 ]
 
 [build-system]
