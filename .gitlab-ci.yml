@@ -1,34 +1,18 @@
-workflow:
-  rules:
-    # Exclude commits with a title containing "[no-ci]"
-    - if: $CI_COMMIT_TITLE =~ /\[no-ci\]/
-      when: never
-
-    # Don't run for the source branch if there is an open merge request (to avoid duplicate builds)
-    # https://docs.gitlab.com/ee/ci/yaml/workflow.html#switch-between-branch-pipelines-and-merge-request-pipelines
-    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
-      when: never
-
-    # Run for merge requests, or...
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-
-    # or run if the branch is the v3.x.x, v3.x.x-hotfix, master or develop branch
-    - if: $CI_COMMIT_REF_NAME =~ /(\.x\.x|master|develop)/
-
-    # or run if there is a tag
-    - if: $CI_COMMIT_TAG != null
-
-    # or run if the commit message contains "[build-docker]"
-    - if: $CI_COMMIT_MESSAGE =~ /\[build-docker\]/
+include:
+  - project: "dokos/docli"
+    ref: develop
+    file: "/.gitlab-ci.base.yml"
 
 stages:
   - Semgrep
-  - Unit Tests
+  - Test
+
+variables:
+  DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-develop"
 
 unittests:
-  image: "python:3.10-buster"
-
-  stage: Unit Tests
+  image: $DOCLI_IMAGE
+  stage: Test
 
   rules:
     # Skip if the commit message contains "[skip-tests]"
@@ -44,7 +28,7 @@ unittests:
     - if: $CI_COMMIT_TAG == null
 
   services:
-    - name: mariadb:10.6
+    - name: mariadb:10.8
       command: ['mysqld', '--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci', '--character-set-client-handshake=FALSE', '--innodb_read_only_compressed=OFF']
     - name: redis
       alias: redis_queue
@@ -59,45 +43,24 @@ unittests:
     MYSQL_ROOT_PASSWORD: "test_dodock"
 
   before_script:
-    # Fetch base branch from commit message if it contains "[dodock-branch=<branch>]"
-    - export BRANCH_FROM_COMMIT_MESSAGE=$(echo "$CI_COMMIT_MESSAGE" | sed -n 's/.*\[dodock-branch=\(.*\)\].*/\1/p')
-    - if [ -n "$BRANCH_FROM_COMMIT_MESSAGE" ]; then export BASE_BRANCH="$BRANCH_FROM_COMMIT_MESSAGE"; fi
-
-    - apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-suggests --no-install-recommends mariadb-client xfonts-75dpi xfonts-base
-    - export LANG=C.UTF-8
-    - export LC_ALL=C.UTF-8
-    - export LANGUAGE=en_US.UTF-8
-    - wget https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6-1/wkhtmltox_0.12.6-1.buster_amd64.deb
-    - dpkg -i wkhtmltox_0.12.6-1.buster_amd64.deb && rm wkhtmltox_0.12.6-1.buster_amd64.deb
-    - rm -rf /var/lib/apt/lists/*
-    - rm -rf /etc/apt/sources.list.d/*
-    - curl -sL https://deb.nodesource.com/setup_18.x | bash
-    - apt-get install -y nodejs
-    - npm install --global yarn
-    - export PATH=$PATH:/home/dokotest/.local/bin
-    - adduser --disabled-password --gecos "" dokotest
-    - usermod -aG sudo dokotest
-    - echo 'dokotest ALL=(ALL)  NOPASSWD:ALL' >> /etc/sudoers
-    - su -c "pip install dokos-cli" dokotest
-    - su -c "cd /home/dokotest && bench init dokos-bench --no-backups --skip-redis-config-generation --skip-assets --frappe-branch $BASE_BRANCH" dokotest
-    - su -c "cd /home/dokotest/dokos-bench && bench get-app /builds/dokos/payments/" dokotest
-    - su -c "cd /home/dokotest/dokos-bench && bench get-app https://gitlab.com/dokos/dokos.git --branch $BASE_BRANCH" dokotest # Added temporarily until this module is fully independant
-    - su -c "cd /home/dokotest/dokos-bench && bench config set-common-config -c redis_queue redis://redis_queue:6379 -c redis_cache redis://redis_cache:6379 -c redis_socketio redis://redis_socketio:6379" dokotest
-    - su -c "cp -r /home/dokotest/dokos-bench/apps/frappe/test_sites/test_site /home/dokotest/dokos-bench/sites/" dokotest
-    - su -c "cd /home/dokotest/dokos-bench && sed -i 's/^watch:/# watch:/g' Procfile"
-    - su -c "cd /home/dokotest/dokos-bench && sed -i 's/^schedule:/# schedule:/g' Procfile"
-    - su -c "cd /home/dokotest/dokos-bench && sed -i 's/^socketio:/# socketio:/g' Procfile"
-    - su -c "cd /home/dokotest/dokos-bench && sed -i 's/^redis_socketio:/# redis_socketio:/g' Procfile"
-    - su -c "cd /home/dokotest/dokos-bench && cat Procfile"
-    - su -c "cd /home/dokotest/dokos-bench && /home/dokotest/dokos-bench/env/bin/python -m pip install --quiet unittest-xml-reporting"
-    - su -c "cd /home/dokotest/dokos-bench && bench --site test_site add-to-hosts" dokotest
-    - su -c "cd /home/dokotest/dokos-bench && bench start &> bench_start.log &" dokotest
-    - su -c "cd /home/dokotest/dokos-bench && bench --site test_site reinstall --yes --mariadb-root-password test_dodock" dokotest
-    - su -c "cd /home/dokotest/dokos-bench && bench --site test_site install-app dokos" dokotest
-    - su -c "cd /home/dokotest/dokos-bench && bench build --app payments" dokotest
+    - bench init . --ignore-exist --no-backups --skip-redis-config-generation --skip-assets --frappe-branch $BASE_BRANCH
+    - bench get-app https://gitlab.com/dokos/dokos.git --branch ${DOKOS_BRANCH:-$BASE_BRANCH}
+    - bench get-app /builds/dokos/payments/
+    - /ci-utils/setup-redis.sh v1
+    - /ci-utils/patch-procfile.sh v1
+    - cp -r apps/frappe/test_sites/test_site sites/
+    - env/bin/python -m pip install --quiet hypothesis==6.68.2 unittest-xml-reporting
+    - bench start &> bench_start.log &
+    - bench build --app erpnext &
+    - build_pid=$!
+    - bench --site test_site reinstall --yes --mariadb-root-password test_dodock
+    - bench --site test_site install-app payments
+    - bench --site test_site install-app erpnext
+    - wait $build_pid
 
   script:
-    - su -c "cd /home/dokotest/dokos-bench && bench --site test_site run-parallel-tests --app payments" dokotest
+    - bench --site test_site run-parallel-tests --app payments
+    - bench --site test_site uninstall-app --yes --no-backup payments
 
   after_script:
     - bench generate-pot-file --app payments
