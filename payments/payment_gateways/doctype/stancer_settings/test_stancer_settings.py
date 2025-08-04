@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from erpnext.selling.doctype.sales_order.test_sales_order import make_sales_order
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils.make_random import get_random
 
 from payments.payment_gateways.doctype.stancer_settings.api import (
@@ -13,7 +13,8 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerPaymentIntentsAPI,
 )
 
-class TestStancerSettings(FrappeTestCase):
+
+class TestStancerSettings(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls) -> None:
 		frappe.get_doc(
