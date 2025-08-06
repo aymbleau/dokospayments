@@ -328,7 +328,7 @@ msgstr "URL de redirection en cas d'échec"
 
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:125
 msgid "For currency {0}, the minimum transaction amount should be {1}"
-msgstr "Pour la devise {0}, le montant minimum de chaque transaction doit être {0}"
+msgstr "Pour la devise {0}, le montant minimum de chaque transaction doit être {1}"
 
 #: payments/payment_gateways/doctype/paytm_settings/paytm_settings.js:7
 msgid "For more information, {0}."
