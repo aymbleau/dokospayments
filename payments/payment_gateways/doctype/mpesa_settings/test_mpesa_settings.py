@@ -11,7 +11,6 @@ from erpnext.accounts.doctype.pos_invoice.test_pos_invoice import create_pos_inv
 from erpnext.accounts.doctype.pos_opening_entry.test_pos_opening_entry import create_opening_entry
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 from erpnext.stock.doctype.item.test_item import make_item
-from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 
 from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
 	process_balance_info,
@@ -47,6 +46,7 @@ class TestMpesaSettings(unittest.TestCase):
 	def tearDown(self):
 		frappe.db.sql("delete from `tabMpesa Settings`")
 		frappe.db.sql("delete from `tabIntegration Request` where integration_request_service = 'Mpesa'")
+		frappe.db.delete("POS Opening Entry") # @dokos
 
 	def test_creation_of_payment_gateway(self):
 		mode_of_payment = create_mode_of_payment("Mpesa-_Test", payment_type="Phone")
