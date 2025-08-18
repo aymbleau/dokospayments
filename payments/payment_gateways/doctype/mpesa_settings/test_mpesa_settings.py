@@ -39,13 +39,15 @@ class TestMpesaSettings(unittest.TestCase):
 			write_off_account="Write Off - WP",
 			write_off_cost_center="Main - WP",
 		)
-		self.pos_profile = pos_profile.name
-		create_opening_entry(pos_profile, frappe.session.user)
+		self.pos_profile = pos_profile
 
 	def tearDown(self):
+		frappe.db.rollback()
+		for x in frappe.db.get_all("POS Opening Entry"):
+			frappe.get_doc("POS Opening Entry", x.name).cancel().delete()
 		frappe.db.sql("delete from `tabMpesa Settings`")
 		frappe.db.sql("delete from `tabIntegration Request` where integration_request_service = 'Mpesa'")
-		frappe.db.delete("POS Opening Entry") # @dokos
+		frappe.db.delete("POS Opening Entry")  # @dokos
 
 	def test_creation_of_payment_gateway(self):
 		mode_of_payment = create_mode_of_payment("Mpesa-_Test", payment_type="Phone")
@@ -85,6 +87,7 @@ class TestMpesaSettings(unittest.TestCase):
 
 	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
 	def test_processing_of_callback_payload(self):
+		create_opening_entry(self.pos_profile, frappe.session.user)
 		frappe.db.set_single_value("POS Settings", "invoice_type", "POS Invoice")
 		mpesa_account = frappe.db.get_value(
 			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
@@ -99,7 +102,7 @@ class TestMpesaSettings(unittest.TestCase):
 			cost_center="Main - WP",
 			company="Wind Power LLC",
 			income_account="Sales - WP",
-			pos_profile=self.pos_profile,
+			pos_profile=self.pos_profile.name,
 			account_for_change_amount="Cash - WP",
 			expense_account="Cost of Goods Sold - WP",
 			do_not_submit=1,
@@ -148,6 +151,7 @@ class TestMpesaSettings(unittest.TestCase):
 
 	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
 	def test_processing_of_multiple_callback_payload(self):
+		create_opening_entry(self.pos_profile, frappe.session.user)
 		frappe.db.set_single_value("POS Settings", "invoice_type", "POS Invoice")
 		mpesa_account = frappe.db.get_value(
 			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
@@ -164,7 +168,7 @@ class TestMpesaSettings(unittest.TestCase):
 			cost_center="Main - WP",
 			company="Wind Power LLC",
 			income_account="Sales - WP",
-			pos_profile=self.pos_profile,
+			pos_profile=self.pos_profile.name,
 			account_for_change_amount="Cash - WP",
 			expense_account="Cost of Goods Sold - WP",
 			do_not_submit=1,
@@ -219,7 +223,8 @@ class TestMpesaSettings(unittest.TestCase):
 		pos_invoice.delete()
 
 	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
-	def test_processing_of_only_one_succes_callback_payload(self):
+	def test_processing_of_only_one_success_callback_payload(self):
+		create_opening_entry(self.pos_profile, frappe.session.user)
 		frappe.db.set_single_value("POS Settings", "invoice_type", "POS Invoice")
 		mpesa_account = frappe.db.get_value(
 			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
@@ -236,7 +241,7 @@ class TestMpesaSettings(unittest.TestCase):
 			cost_center="Main - WP",
 			company="Wind Power LLC",
 			income_account="Sales - WP",
-			pos_profile=self.pos_profile,
+			pos_profile=self.pos_profile.name,
 			account_for_change_amount="Cash - WP",
 			expense_account="Cost of Goods Sold - WP",
 			do_not_submit=1,
