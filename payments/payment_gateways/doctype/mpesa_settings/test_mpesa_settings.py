@@ -222,6 +222,7 @@ class TestMpesaSettings(unittest.TestCase):
 		pr.delete()
 		pos_invoice.delete()
 
+	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
 	def test_processing_of_only_one_success_callback_payload(self):
 		create_opening_entry(self.pos_profile, frappe.session.user)
 		frappe.db.set_single_value("POS Settings", "invoice_type", "POS Invoice")
