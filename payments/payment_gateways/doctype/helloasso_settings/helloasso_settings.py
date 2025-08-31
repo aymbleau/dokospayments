@@ -171,7 +171,7 @@ class HelloAssoSettings(PaymentGatewayController):
 			payment_request = frappe.db.get_value(
 				"Payment Request",
 				kwargs.get("reference_docname"),
-				["reference_doctype", "reference_name", "customer"],
+				["reference_doctype", "reference_name", "party"],
 				as_dict=True,
 			)
 			if payment_request.reference_doctype in ["Sales Order", "Sales Invoice"]:
@@ -200,7 +200,7 @@ class HelloAssoSettings(PaymentGatewayController):
 				"city": address.city,
 				"zipCode": address.pincode,
 				"country": get_iso_3166_1_country_code(address.country),
-				"companyName": payment_request.customer,
+				"companyName": payment_request.party,
 			}
 
 		return {}
