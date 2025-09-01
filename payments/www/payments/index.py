@@ -34,11 +34,17 @@ def get_context(context):
 	if reference_document:
 		gateway = None
 		if reference_document.get("payment_gateway"):
-			gateway = reference_document.get("payment_gateway")
+			gateway = reference_document.payment_gateway
 		elif reference_document.get("mode_of_payment"):
-			gateway = frappe.db.get_value("Mode of Payment", reference_document.get("mode_of_payment"), "payment_gateway")
+			gateway = frappe.db.get_value(
+				"Mode of Payment Account",
+				dict(parent=reference_document.get("mode_of_payment"), company=reference_document.company),
+				"payment_gateway",
+			)
 
-		context.enabled_mode_of_payments = get_modes_of_payment(company=reference_document.company, gateway=gateway)
+		context.enabled_mode_of_payments = get_modes_of_payment(
+			company=reference_document.company, gateway=gateway
+		)
 
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
@@ -71,7 +77,9 @@ def get_modes_of_payment(company=None, gateway=None):
 	if methods := frappe.get_hooks("authorized_modes_of_payment"):
 		enabled_modes_of_payment = frappe.get_attr(methods[-1])(company)
 		if gateway:
-			enabled_modes_of_payment = [mop for mop in enabled_modes_of_payment if mop.get("payment_gateway") == gateway]
+			enabled_modes_of_payment = [
+				mop for mop in enabled_modes_of_payment if mop.get("payment_gateway") == gateway
+			]
 
 	else:
 		fields = ["name", "name as payment_gateway"]
