@@ -408,10 +408,11 @@ class StripeSettings(PaymentGatewayController):
 		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(
 			payment_intent, expand=["latest_charge.balance_transaction"]
 		)
+		balance_transaction = stripe_payment_intent_object.latest_charge.balance_transaction or {}
 		return frappe._dict(
 			base_amount=flt(stripe_payment_intent_object.latest_charge.amount) / 100.0,
-			fee_amount=flt(stripe_payment_intent_object.latest_charge.balance_transaction.fee) / 100.0,
-			exchange_rate=flt(stripe_payment_intent_object.latest_charge.balance_transaction.exchange_rate),
+			fee_amount=flt(balance_transaction.fee) / 100.0 if balance_transaction.get("fee") else 0.0,
+			exchange_rate=flt(stripe_payment_intent_object.latest_charge.balance_transaction.exchange_rate) if balance_transaction.get("exchange_rate") else 0.0,
 		)
 
 	def get_customer_id(self, payment_intent):
