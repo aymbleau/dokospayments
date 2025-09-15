@@ -76,29 +76,47 @@ class GoCardlessSettings(PaymentGatewayController):
 				_(f"GoCardless direct processing failed for {reference}"),
 			)
 
-	def check_mandate_validity(self, customer=None):
-		if customer and frappe.db.exists(
-			"Sepa Mandate", dict(customer=customer, status=["not in", ["Cancelled", "Expired", "Failed"]])
-		):
+		data = {
+			"amount": flt(data.grand_total, data.precision("grand_total")),
+			"title": customer_data.company.encode("utf-8"),
+			"description": data.subject.encode("utf-8"),
+			"reference_doctype": data.doctype,
+			"reference_docname": data.name,
+			"payer_email": data.email_to or frappe.session.user,
+			"payer_name": customer_data.customer_name,
+			"order_id": data.name,
+			"currency": data.currency,
+			"charge_date": data.transaction_date or frappe.utils.nowdate(),
+		}
+
+		valid_mandate, next_possible_charge_date = self.check_mandate_validity(data)
+		if valid_mandate is not None:
+			data.update(valid_mandate)
+			data["charge_date"] = max(data.get("charge_date"), next_possible_charge_date)
+			self.create_payment_request(data)
+			return False
+		else:
+			return True
+
+	def check_mandate_validity(self, data):
+		if frappe.db.exists("GoCardless Mandate", dict(customer=data.get("payer_name"), disabled=0)):
 			registered_mandate = frappe.db.get_value(
 				"Sepa Mandate",
 				dict(customer=customer, status=["not in", ["Cancelled", "Expired", "Failed"]]),
 				"mandate",
 			)
 
-			try:
-				mandate = GoCardlessMandates(self).get(registered_mandate)
-
-				if (
-					mandate.status == "pending_customer_approval"
-					or mandate.status == "pending_submission"
-					or mandate.status == "submitted"
-					or mandate.status == "active"
-				):
-					return {"mandate": registered_mandate}
-			except errors.InvalidApiUsageError:
-				pass
-		return {}
+			if (
+				mandate.status == "pending_customer_approval"
+				or mandate.status == "pending_submission"
+				or mandate.status == "submitted"
+				or mandate.status == "active"
+			):
+				return {"mandate": registered_mandate}, mandate.next_possible_charge_date
+			else:
+				return None, None
+		else:
+			return None, None
 
 	def get_environment(self):
 		return "sandbox" if self.use_sandbox else "live"
@@ -137,10 +155,22 @@ class GoCardlessSettings(PaymentGatewayController):
 
 		return getattr(payment, "id")
 
-	def get_transaction_fees(self, payments):
-		gc_payments = GoCardlessPayments(self).get(payments)
-		gc_payment_links = getattr(gc_payments, "links", {})
-		gc_payout = getattr(gc_payment_links, "payout")
+		try:
+			payment = self.client.payments.create(
+				params={
+					"amount": cint(reference_doc.grand_total * 100),
+					"charge_date": self.data.get("charge_date"),
+					"currency": reference_doc.currency,
+					"links": {"mandate": self.data.get("mandate")},
+					"metadata": {
+						"reference_doctype": reference_doc.doctype,
+						"reference_document": reference_doc.name,
+					},
+				},
+				headers={
+					"Idempotency-Key": self.data.get("reference_docname"),
+				},
+			)
 
 		if not gc_payout:
 			frappe.throw(_("This payment has not been paid out yet"))
