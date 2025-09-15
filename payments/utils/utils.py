@@ -57,7 +57,7 @@ class PaymentGatewayController(Document):
 		query_filters = {
 			"status": "Pending",
 			"reference_doctype": reference_doctype,
-			"reference_name": reference_docname
+			"reference_name": reference_docname,
 		}
 
 		if reference:
@@ -66,12 +66,12 @@ class PaymentGatewayController(Document):
 		if ps := frappe.db.get_value("Payment Session", reference):
 			return frappe.get_doc("Payment Session", ps)
 
-		return self.initiate_payment_session(reference_doctype=reference_doctype, reference_docname=reference_docname, reference=reference)
-
+		return self.initiate_payment_session(
+			reference_doctype=reference_doctype, reference_docname=reference_docname, reference=reference
+		)
 
 	def initiate_payment_session(self, reference_doctype, reference_docname, reference=None):
 		return self.create_payment_session(reference_doctype, reference_docname, reference=reference)
-
 
 	def create_payment_session(self, reference_doctype, reference_name, reference=None):
 		reference_document = frappe.get_doc(reference_doctype, reference_name)
@@ -89,11 +89,11 @@ class PaymentGatewayController(Document):
 		self.integration_request = self.get_or_create_payment_session(
 			reference_doctype=payment_request_doc.doctype,
 			reference_docname=payment_request_doc.name,
-			reference=reference
+			reference=reference,
 		)
 
 		if payment:
-				self.integration_request.db_set("data", str(payment))
+			self.integration_request.db_set("data", str(payment))
 
 		if status == "Pending":
 			return
@@ -235,7 +235,7 @@ def update_payment_requests_statuses():
 			"status": ("in", pending_statuses),
 			"payment_gateway": ("in", payment_gateways),
 			"creation": (">=", add_days(nowdate(), -7)),
-			"transaction_reference": ("is", "set")
+			"transaction_reference": ("is", "set"),
 		},
 	):
 		update_payment_request_status(pr.name)
@@ -387,26 +387,33 @@ def get_custom_fields():
 
 
 def delete_custom_fields():
-	if frappe.get_meta("Web Form").has_field("payments_tab"):
-		click.secho("* Uninstalling Payment Custom Fields from Web Form")
+	if not frappe.get_meta("Web Form").has_field("payments_tab"):
+		return
 
-		fieldnames = (
-			"payments_tab",
-			"accept_payment",
-			"payment_gateway",
-			"payment_button_label",
-			"payment_button_help",
-			"payments_cb",
-			"amount_field",
-			"amount_based_on_field",
-			"amount",
-			"currency",
-		)
+	click.secho("* Uninstalling Payment Custom Fields from Web Form")
+	frappe.db.delete(
+		"Custom Field",
+		{
+			"dt": "Web Form",
+			"fieldname": (
+				"in",
+				(
+					"payments_tab",
+					"accept_payment",
+					"payment_gateway",
+					"payment_button_label",
+					"payment_button_help",
+					"payments_cb",
+					"amount_field",
+					"amount_based_on_field",
+					"amount",
+					"currency",
+				),
+			),
+		},
+	)
 
-		for fieldname in fieldnames:
-			frappe.db.delete("Custom Field", {"name": "Web Form-" + fieldname})
-
-		frappe.clear_cache(doctype="Web Form")
+	frappe.clear_cache(doctype="Web Form")
 
 
 def before_install():
