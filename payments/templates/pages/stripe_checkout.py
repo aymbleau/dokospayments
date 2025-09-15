@@ -146,74 +146,8 @@ def get_api_key(gateway_controller):
 	return gateway_controller.publishable_key
 
 
-@frappe.whitelist(allow_guest=True)
-def make_payment_intent(
-	payment_key,
-	customer=None,
-	reference_doctype=None,
-	reference_docname=None,
-	webform=None,
-	grand_total=None,
-	currency=None,
-):
-	if frappe.db.exists("Payment Request", {"payment_key": payment_key}):
-		payment_request = frappe.get_doc("Payment Request", {"payment_key": payment_key})
-		gateway_controller_name = get_gateway_controller("Payment Request", payment_request.name)
-		gateway_controller = frappe.get_doc("Stripe Settings", gateway_controller_name)
-
-	elif webform and reference_doctype and reference_docname:
-		gateway_controller_name = get_gateway_controller("Web Form", webform)
-		gateway_controller = frappe.get_doc("Stripe Settings", gateway_controller_name)
-		payment_request = create_payment_request(
-			reference_doctype=reference_doctype,
-			reference_name=reference_docname,
-			grand_total=grand_total,
-			currency=currency,
-			payment_gateway=frappe.db.get_value("Web Form", webform, "payment_gateway"),
-		)
-
-	payment_intent_object = dict(
-		metadata={
-			"reference_doctype": payment_request.reference_doctype,
-			"reference_name": payment_request.reference_name,
-			"payment_request": payment_request.name,
-		}
-	)
-
-	if not webform:
-		payment_intent_object.update(dict(setup_future_usage="off_session"))
-
-	if customer:
-		payment_intent_object.update(dict(customer=customer))
-
-	payment_intent = StripePaymentIntent(gateway_controller, payment_request).create(
-		amount=round(flt(payment_request.grand_total) * 100),
-		currency=payment_request.currency,
-		**payment_intent_object,
-	)
-
-	return payment_intent
-
-
-def create_payment_request(
-	reference_doctype=None,
-	reference_name=None,
-	grand_total=None,
-	currency=None,
-	payment_gateway=None,
-):
-	from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
-
-	return make_payment_request(
-		dt=reference_doctype,
-		dn=reference_name,
-		grand_total=grand_total,
-		submit_doc=True,
-		return_doc=True,
-		mute_email=1,
-		currency=currency,
-		payment_gateway=payment_gateway,
-	)
+def get_header_image(doc, gateway_controller):
+	return frappe.db.get_value("Stripe Settings", gateway_controller, "header_img")
 
 
 @frappe.whitelist(allow_guest=True)
