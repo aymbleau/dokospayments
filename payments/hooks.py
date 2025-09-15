@@ -42,7 +42,7 @@ app_include_js = "payments.bundle.js"
 doctype_js = {
 	"Payment Request": "public/js/payment_request.js",
 	"Sales Invoice": "public/js/sales_invoice.js",
-	"Payment Entry": "public/js/payment_entry.js"
+	"Payment Entry": "public/js/payment_entry.js",
 }
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -108,9 +108,9 @@ before_uninstall = "payments.utils.delete_custom_fields"
 
 # DocType Class
 # ---------------
-# Override standard doctype classes
+# Extend standard doctype classes
 
-override_doctype_class = {"Web Form": "payments.overrides.payment_webform.PaymentWebForm"}
+extend_doctype_class = {"Web Form": "payments.overrides.payment_webform.PaymentWebForm"}
 
 webhooks_handler = {
 	"Stripe": "payments.payment_gateways.doctype.stripe_settings.stripe_settings.handle_webhooks",
