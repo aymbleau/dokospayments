@@ -146,6 +146,9 @@ def get_api_key(gateway_controller):
 	return gateway_controller.publishable_key
 
 
+# def get_header_image(doc, gateway_controller): @dokos
+# 	return frappe.db.get_value("Stripe Settings", gateway_controller, "header_img")
+
 @frappe.whitelist(allow_guest=True)
 def make_payment_intent(
 	payment_key,

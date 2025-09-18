@@ -241,7 +241,9 @@ class BraintreeSettings(PaymentGatewayController):
 			frappe.log_error(_(f"Merchant account for currency {self.data.currency} missing"))
 
 	def create_charge_on_braintree(self):
-		self.integration_request = self.get_or_create_payment_session(self.data.reference_doctype, self.data.reference_docname)
+		self.integration_request = self.get_or_create_payment_session(
+			self.data.reference_doctype, self.data.reference_docname
+		)
 
 		self.get_merchant_account()
 
@@ -307,12 +309,9 @@ class BraintreeSettings(PaymentGatewayController):
 		return {"redirect_to": redirect_url, "status": status}
 
 
-def get_gateway_controller(doctype, doc):
-	reference_document = frappe.get_doc(doctype, doc)
-	gateway_controller = frappe.db.get_value(
-		"Payment Gateway", reference_document.payment_gateway, "gateway_controller"
-	)
-	return gateway_controller
+def get_gateway_controller(doc):
+	payment_request = frappe.get_doc("Payment Request", doc)
+	return frappe.db.get_value("Payment Gateway", payment_request.payment_gateway, "gateway_controller")
 
 
 @frappe.whitelist(allow_guest=True)
