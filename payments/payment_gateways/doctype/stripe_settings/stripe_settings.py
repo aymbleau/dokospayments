@@ -596,8 +596,8 @@ def delete_webhooks(stripe_settings, url):
 				frappe.log_error(_("Stripe webhook deletion error"))
 
 
-def get_gateway_controller(doctype, docname, payment_gateway=None):
-	if not payment_gateway:
-		reference_doc = frappe.get_doc(doctype, docname)
-		payment_gateway = reference_doc.payment_gateway
-	return frappe.db.get_value("Payment Gateway", payment_gateway, "gateway_controller")
+# def get_gateway_controller(doctype, docname, payment_gateway=None): @dokos
+# 	if not payment_gateway:
+# 		reference_doc = frappe.get_doc(doctype, docname)
+# 		payment_gateway = reference_doc.payment_gateway
+# 	return frappe.db.get_value("Payment Gateway", payment_gateway, "gateway_controller")

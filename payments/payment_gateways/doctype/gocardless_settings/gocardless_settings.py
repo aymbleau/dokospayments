@@ -192,16 +192,21 @@ class GoCardlessSettings(PaymentGatewayController):
 		return flt(getattr(payout.fx, "exchange_rate", 1) or 1)
 
 
-def get_gateway_controller(doc):
-	payment_request = frappe.get_doc("Payment Request", doc)
-	return frappe.db.get_value("Payment Gateway", payment_request.payment_gateway, "gateway_controller")
+# def get_gateway_controller(doc): @dokos
+# 	payment_request = frappe.get_doc("Payment Request", doc)
+# 	return frappe.db.get_value("Payment Gateway", payment_request.payment_gateway, "gateway_controller")
 
 
 def handle_webhooks(**kwargs):
 	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
 
+	if integration_request.service_document in ["mandates", "payments"]:
+		GoCardlessWebhookHandler(**kwargs)
+	else:
+		integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
 
-def gocardless_initialization(doc):
-	gateway_controller = get_gateway_controller(doc)
-	settings = frappe.get_doc("GoCardless Settings", gateway_controller)
-	return settings.initialize_client()
+
+# def gocardless_initialization(doc): @dokos
+# 	gateway_controller = get_gateway_controller(doc)
+# 	settings = frappe.get_doc("GoCardless Settings", gateway_controller)
+# 	return settings.initialize_client()
