@@ -396,7 +396,7 @@ class StancerSettings(PaymentGatewayController):
 				frappe.db.set_value("Customer", customer, "mode_of_payment", mode_of_payment)
 
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata):
+	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
 		try:
 			payment_request = frappe.get_doc("Payment Request", reference)
 			customer_reference = self.get_customer_references(customer, payment_request.payment_gateway)
