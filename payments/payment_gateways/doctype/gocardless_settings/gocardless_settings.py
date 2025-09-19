@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 import frappe
 import gocardless_pro
 from frappe import _
-from frappe.utils import call_hook_method, cint, flt, get_url
+from frappe.utils import call_hook_method, flt, get_url, nowdate
 from gocardless_pro import errors
 
 from payments.payment_gateways.doctype.gocardless_settings.api import (
@@ -52,20 +52,22 @@ class GoCardlessSettings(PaymentGatewayController):
 		)
 		call_hook_method("payment_gateway_enabled", gateway="GoCardless-" + self.gateway_name)
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata):
+	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
 		try:
-			processed_data = dict(
+			processed_data: dict = dict(
 				amount=round(flt(amount) * 100.0),
 				currency=currency,
 				description=description,
 				reference=reference,
 				links={},
 				metadata=metadata,
+				charge_date=transaction_date or nowdate(),
 			)
 
-			valid_mandate = self.check_mandate_validity(customer)
+			valid_mandate, next_possible_charge_date = self.check_mandate_validity(customer)
 			if valid_mandate.get("mandate"):
 				processed_data["links"] = valid_mandate
+				processed_data["charge_date"] = max(processed_data["charge_date"], next_possible_charge_date)
 
 				return getattr(GoCardlessPayments(self, reference).create(**processed_data), "id", None)
 			else:
@@ -95,7 +97,7 @@ class GoCardlessSettings(PaymentGatewayController):
 					or mandate.status == "submitted"
 					or mandate.status == "active"
 				):
-					return {"mandate": registered_mandate}
+					return {"mandate": registered_mandate}, mandate.next_possible_charge_date
 			except errors.InvalidApiUsageError:
 				pass
 		return {}

@@ -209,7 +209,7 @@ class StripeSettings(PaymentGatewayController):
 				"customer_id",
 			)
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata):
+	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
 		try:
 			stripe_customer_id = self.get_stripe_customer_id(customer)
 			payment_intent_id = self.create_payment_intent(
