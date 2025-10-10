@@ -3,7 +3,11 @@
 
 
 import json
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs
+
+if TYPE_CHECKING:
+	from werkzeug import Request
 
 import frappe
 from frappe import _
@@ -11,7 +15,7 @@ from frappe import _
 
 @frappe.whitelist(allow_guest=True)
 def webhooks():
-	r = frappe.request
+	r: "Request" = frappe.request
 	if not r:
 		return
 
@@ -34,10 +38,11 @@ def webhooks():
 	frappe.response.http_status_code = 200
 
 
-def get_events(request):
+def get_events(request: "Request"):
 	account = get_account(request)
 	payload = request.get_data()
-	return account, payload
+	events = [json.loads(payload)]
+	return account, events
 
 
 def get_account(request):
@@ -67,15 +72,15 @@ def create_new_integration_log(event, account):
 			"doctype": "Integration Request",
 			"request_description": "Webhook",
 			"integration_request_service": "HelloAsso",
-			"service_document": event.attributes.get("resource_type"),
-			"service_status": event.attributes.get("action"),
-			"service_id": event.attributes.get("id"),
-			"data": json.dumps(event.attributes, indent=4),
+			"service_document": event.get("eventType"),
+			"service_status": event.get("data", {}).get("state"),
+			"service_id": event.get("metadata", {}).get("id"),
+			"data": json.dumps(event, indent=None, separators=(",", ":")),
 			"payment_gateway_controller": account,
 		}
 	)
 
-	integration_request.flags._name = event.attributes.get("id")
+	integration_request.flags._name = event.get("metadata", {}).get("id")
 
 	integration_request.insert(ignore_permissions=True, ignore_if_duplicate=True)
 	frappe.db.commit()
