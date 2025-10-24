@@ -1,5 +1,5 @@
 import json
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Union, dict, list, tuple
 
 import frappe
 import requests
@@ -29,7 +29,7 @@ class AcceptAPI:
 		"""
 		return self.connection.auth_token
 
-	def create_payment_intent(self, data: Dict) -> Tuple[str, Union[Dict, None], ResponseFeedBack]:
+	def create_payment_intent(self, data: dict) -> tuple[str, dict | None, ResponseFeedBack]:
 		"""
 		Creates a Paymob Payment Intent
 		:param data: Dictionary containing payment intent details (refer to Paymob documentation)
@@ -54,7 +54,7 @@ class AcceptAPI:
 
 		return code, payment_intent, feedback
 
-	def retrieve_transaction(self, transaction_id: int) -> Tuple[str, Union[Dict, None], ResponseFeedBack]:
+	def retrieve_transaction(self, transaction_id: int) -> tuple[str, dict | None, ResponseFeedBack]:
 		"""Retrieves Transaction Data by Transaction ID
 
 		Args:

@@ -1,6 +1,6 @@
 import hashlib
 import hmac
-from typing import Any, Dict
+from typing import Any, dict
 
 import frappe
 
@@ -8,7 +8,7 @@ from .constants import AcceptCallbackTypes
 
 
 class HMACValidator:
-	def __init__(self, incoming_hmac: str, callback_dict: Dict[str, Any], **kwargs) -> None:
+	def __init__(self, incoming_hmac: str, callback_dict: dict[str, Any], **kwargs) -> None:
 		"""Initialize HMAC Attributes
 
 		Args:
@@ -44,7 +44,7 @@ class HMACValidator:
 		)
 
 	@classmethod
-	def _generate_processed_hmac(cls, hmac_dict: Dict[str, Any]) -> str:
+	def _generate_processed_hmac(cls, hmac_dict: dict[str, Any]) -> str:
 		"""Creates HMAC from sent self.callback_obj_dict
 
 		Args:

@@ -1,6 +1,8 @@
 # Copyright (c) 2025, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from urllib.parse import urlencode
+
 import frappe
 from frappe import _
 from frappe.integrations.utils import (
@@ -11,9 +13,9 @@ from frappe.model.document import Document
 from payments.payment_gateways.paymob.accept_api import AcceptAPI
 from payments.payment_gateways.paymob.connection import AcceptConnection
 from payments.payment_gateways.paymob.hmac_validator import HMACValidator
-from urllib.parse import urlencode
-from frappe.integrations.utils import (
-	create_request_log,
+from payments.payment_gateways.paymob.paymob_urls import PaymobUrls
+from payments.payment_gateways.paymob.response_codes import SUCCESS
+
 
 class PaymobSettings(Document):
 	# begin: auto-generated types
@@ -119,6 +121,9 @@ class PaymobSettings(Document):
 			if code != SUCCESS:
 				frappe.throw(_("Failed to create order in Paymob"))
 
+			order = feedback.data
+			paymob_order_id = order.get("id")
+
 			integration_request_dict = frappe.parse_json(integration_request.data)
 			integration_request_dict["paymob_order_id"] = str(paymob_order_id)
 
@@ -170,19 +175,21 @@ def callback():
 		if not paymob_order_id:
 			frappe.throw(_("Missing order ID"))
 
-		integration_request_doc=get_integration_request(paymob_order_id)
+		integration_request_doc = get_integration_request(paymob_order_id)
 		integration_request_dict = frappe.parse_json(integration_request_doc.data)
 
-		integration_request_dict.update({
-			"paymob_payment_id": str(paymob_payment_id),
-			"order_id": str(paymob_order_id),
-		})
+		integration_request_dict.update(
+			{
+				"paymob_payment_id": str(paymob_payment_id),
+				"order_id": str(paymob_order_id),
+			}
+		)
 
 		integration_request_doc.data = frappe.as_json(integration_request_dict)
 
 		if is_payment_successful:
-			if capture_status =="CAPTURED":
-				integration_request_doc.status ="Completed"
+			if capture_status == "CAPTURED":
+				integration_request_doc.status = "Completed"
 
 			integration_request_doc.save(ignore_permissions=True)
 			frappe.db.commit()
@@ -190,12 +197,14 @@ def callback():
 			handle_payment_success(integration_request_dict)
 
 		else:
-			integration_request_doc.error = f"Payment Status: {payment_status}, Response Code: {txn_response_code}"
+			integration_request_doc.error = (
+				f"Payment Status: {payment_status}, Response Code: {txn_response_code}"
+			)
 			integration_request_doc.save(ignore_permissions=True)
 			frappe.db.commit()
 			frappe.log_error(frappe.get_traceback(), "Paymob Payment not authorized")
 
-	except Exception as e:
+	except Exception:
 		frappe.log_error(frappe.get_traceback(), "Paymob Callback Error")
 
 
@@ -203,15 +212,15 @@ def get_integration_request(paymob_order_id):
 	"""Fetch Integration Request linked to Paymob order."""
 
 	integration_requests = frappe.get_all(
-			"Integration Request",
-			filters={
-				"integration_request_service": "Paymob",
-				"data": ["like", f'%"paymob_order_id": "{paymob_order_id}"%'],
-			},
-			fields=["name", "data", "reference_doctype", "reference_docname"],
-			order_by="creation desc",
-			limit=1,
-		)
+		"Integration Request",
+		filters={
+			"integration_request_service": "Paymob",
+			"data": ["like", f'%"paymob_order_id": "{paymob_order_id}"%'],
+		},
+		fields=["name", "data", "reference_doctype", "reference_docname"],
+		order_by="creation desc",
+		limit=1,
+	)
 	if not integration_requests:
 		frappe.throw(_("No Integration Request found for this order"))
 
@@ -221,15 +230,13 @@ def get_integration_request(paymob_order_id):
 def handle_payment_success(integration_request_dict):
 	"""Handle post-success payments"""
 
-	redirect_to=integration_request_dict['redirect_to']
-	if integration_request_dict['reference_doctype'] and integration_request_dict['reference_docname']:
+	redirect_to = integration_request_dict["redirect_to"]
+	if integration_request_dict["reference_doctype"] and integration_request_dict["reference_docname"]:
 		custom_redirect_to = None
 		try:
 			custom_redirect_to = frappe.get_doc(
-				integration_request_dict['reference_doctype'],
-				integration_request_dict['reference_docname']
+				integration_request_dict["reference_doctype"], integration_request_dict["reference_docname"]
 			).run_method("on_payment_authorized", "Completed")
-
 
 		except Exception:
 			frappe.log_error(frappe.get_traceback())
@@ -237,9 +244,7 @@ def handle_payment_success(integration_request_dict):
 		if custom_redirect_to:
 			redirect_to = custom_redirect_to
 
-	redirect_url = (
-		f"payment-success?doctype={integration_request_dict['reference_doctype']}&docname={integration_request_dict['reference_docname']}"
-	)
+	redirect_url = f"payment-success?doctype={integration_request_dict['reference_doctype']}&docname={integration_request_dict['reference_docname']}"
 
 	if redirect_to:
 		redirect_url += "&" + urlencode({"redirect_to": redirect_to})
@@ -264,5 +269,5 @@ def update_paymob_settings(**kwargs):
 		paymob_settings = frappe.get_doc("Paymob Settings").update(fields)
 		paymob_settings.save()
 		return "Paymob Credentials Successfully"
-	except Exception as e:
+	except Exception:
 		return "Failed to Update Paymob Credentials"

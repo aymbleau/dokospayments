@@ -1,4 +1,4 @@
-from typing import Any, Dict, Tuple, Union
+from typing import Any, Union, dict, tuple
 
 import requests
 from frappe.utils.password import get_decrypted_password
@@ -33,7 +33,7 @@ class AcceptConnection:
 		self.auth_token = self._get_auth_token()
 		self.session.headers.update(self._get_headers())
 
-	def _get_headers(self) -> Dict[str, Any]:
+	def _get_headers(self) -> dict[str, Any]:
 		"""Initialize Header for Requests
 
 		Returns:
@@ -44,7 +44,7 @@ class AcceptConnection:
 			"Authorization": f"{self.auth_token}",
 		}
 
-	def _get_auth_token(self) -> Union[str, None]:
+	def _get_auth_token(self) -> str | None:
 		"""Retrieve an Auth Token
 
 		Returns:
@@ -63,7 +63,7 @@ class AcceptConnection:
 			token = feedback.data.get("token")
 		return token
 
-	def _process_request(self, call, *args, **kwargs) -> Tuple[str, Dict[str, Any], ResponseFeedBack]:
+	def _process_request(self, call, *args, **kwargs) -> tuple[str, dict[str, Any], ResponseFeedBack]:
 		"""Process the Request
 
 		Args:
@@ -76,7 +76,7 @@ class AcceptConnection:
 
 		reponse_data = None
 		try:
-			response = call(timeout=90, *args, **kwargs)
+			response = call(*args, timeout=90, **kwargs)
 			reponse_data = response.json()
 			response.raise_for_status()
 		except JSONDecodeError as error:
@@ -114,7 +114,7 @@ class AcceptConnection:
 		)
 		return SUCCESS, reponse_feedback
 
-	def get(self, *args, **kwargs) -> Tuple[str, Dict[str, Any], ResponseFeedBack]:
+	def get(self, *args, **kwargs) -> tuple[str, dict[str, Any], ResponseFeedBack]:
 		"""Wrapper for requests.get method
 
 		Args:
@@ -123,9 +123,9 @@ class AcceptConnection:
 		Returns:
 		        Tuple[str, Dict[str, Any], ResponseFeedBack]: Tuple containes the Following (Code, Data, Success/Error Message)
 		"""
-		return self._process_request(call=self.session.get, *args, **kwargs)
+		return self._process_request(*args, call=self.session.get, **kwargs)
 
-	def post(self, *args, **kwargs) -> Tuple[str, Dict[str, Any], ResponseFeedBack]:
+	def post(self, *args, **kwargs) -> tuple[str, dict[str, Any], ResponseFeedBack]:
 		"""Wrapper for requests.get method
 
 		Args:
@@ -134,4 +134,4 @@ class AcceptConnection:
 		Returns:
 		        Tuple[str, Dict[str, Any], ResponseFeedBack]: Tuple containes the Following (Code, Data, Success/Error Message)
 		"""
-		return self._process_request(call=self.session.post, *args, **kwargs)
+		return self._process_request(*args, call=self.session.post, **kwargs)
