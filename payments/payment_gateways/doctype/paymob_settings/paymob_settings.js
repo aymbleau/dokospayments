@@ -3,11 +3,9 @@
 
 frappe.ui.form.on("Paymob Settings", {
   refresh(frm) {
-    frm
-      .add_custom_button(__("Get Access Token"), () => {
-        frm.trigger("get_access_token");
-      })
-      .addClass("btn btn-primary");
+    frm.add_custom_button(__("Get Access Token"), () => {
+      frm.trigger("get_access_token");
+    });
   },
   get_access_token: function (frm) {
     try {
