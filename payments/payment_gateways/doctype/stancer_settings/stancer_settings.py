@@ -1,6 +1,7 @@
 # Copyright (c) 2024, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from typing import TYPE_CHECKING
 from urllib.parse import quote_plus
 
 import frappe
@@ -21,9 +22,14 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerRefundsAPI,
 	StancerWebhook,
 	StancerWebhooksAPI,
+	StancerPayoutsAPI,
 )
 from payments.utils import create_payment_gateway
 from payments.utils.utils import PaymentGatewayController
+
+if TYPE_CHECKING:
+	from erpnext.accounts.doctype.payment_entry.payment_entry import PaymentEntry
+	from erpnext.accounts.doctype.mode_of_payment_account.mode_of_payment_account import ModeofPaymentAccount
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
@@ -77,6 +83,9 @@ class StancerSettings(PaymentGatewayController):
 
 	def get_refunds_api(self):
 		return StancerRefundsAPI(self)
+
+	def get_payouts_api(self):
+		return StancerPayoutsAPI(self)
 
 	def get_payment_disputes(self, payment_id):
 		payments_api = self.get_payments_api()
@@ -383,18 +392,19 @@ class StancerSettings(PaymentGatewayController):
 				new_reference = frappe.new_doc("Payment Gateways References")
 				new_reference.parenttype = "Customer"
 				new_reference.parent = customer
-				new_reference.update({
-					"payment_gateway": payment_gateway,
-					"customer_id": payment.get("customer", {}).get("id"),
-					"payment_method": payment_method,
-					"payment_method_id": payment_method_id,
-				})
+				new_reference.update(
+					{
+						"payment_gateway": payment_gateway,
+						"customer_id": payment.get("customer", {}).get("id"),
+						"payment_method": payment_method,
+						"payment_method_id": payment_method_id,
+					}
+				)
 				new_reference.insert(ignore_permissions=True)
 
 			if not frappe.db.get_value("Customer", customer, "mode_of_payment"):
 				mode_of_payment = get_mode_of_payment_for_company(payment_request.company, payment_gateway)
 				frappe.db.set_value("Customer", customer, "mode_of_payment", mode_of_payment)
-
 
 	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
 		try:
@@ -439,6 +449,49 @@ class StancerSettings(PaymentGatewayController):
 			tax_amount=vat_amount,
 			exchange_rate=1,
 		)
+
+	def amend_payment_with_fees(self, docname: str) -> "PaymentEntry":
+		doc: PaymentEntry = frappe.get_doc("Payment Entry", docname)  # type: ignore
+
+		transaction_fees = self.get_transaction_fees(doc.reference_no)
+		if not transaction_fees.base_amount or not transaction_fees.fee_amount:
+			return doc
+
+		if not doc.mode_of_payment:
+			return doc
+
+		if (
+			doc.paid_amount == transaction_fees.base_amount
+			and transaction_fees.fee_amount
+			and doc.payment_request
+		):
+			mode_of_payment_defaults: ModeofPaymentAccount = frappe.db.get_value("Mode of Payment Account", dict(parent=doc.mode_of_payment, company=doc.company), ["default_account", "fee_account", "tax_account", "cost_center"], as_dict=True)  # type: ignore
+			amended_payment: PaymentEntry = frappe.copy_doc(doc, ignore_no_copy=False)  # type: ignore
+			amended_payment.amended_from = doc.name
+			amended_payment.paid_amount = transaction_fees.base_amount
+			if transaction_fees.fee_amount:
+				amended_payment.add_payment_gateway_fees(
+					mode_of_payment_defaults.fee_account,
+					mode_of_payment_defaults.cost_center,
+					transaction_fees.fee_amount,
+				)
+			if transaction_fees.tax_amount:
+				amended_payment.add_payment_gateway_taxes(
+					mode_of_payment_defaults.tax_account,
+					mode_of_payment_defaults.cost_center,
+					transaction_fees.tax_amount,
+				)
+			amended_payment.deduct_fees_from_paid_amount()
+
+			doc.cancel()
+
+			amended_payment.insert()
+			amended_payment.submit()
+
+			doc = amended_payment
+
+		return doc
+
 
 @frappe.whitelist()
 def create_delete_webhooks(settings, action="create"):
