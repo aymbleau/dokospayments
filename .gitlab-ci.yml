@@ -8,7 +8,8 @@ stages:
   - Test
 
 variables:
-  DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-develop"
+  BASE_BRANCH: v4
+  DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-master"
 
 unittests:
   image: $DOCLI_IMAGE
