@@ -7,11 +7,6 @@ stages:
   - Semgrep
   - Test
 
-variables:
-  BASE_BRANCH: v4
-  DOKOS_BRANCH: v4
-  DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-develop"
-
 unittests:
   image: $DOCLI_IMAGE
   stage: Test
@@ -40,7 +35,9 @@ unittests:
       alias: redis_socketio
 
   variables:
-    BASE_BRANCH: "develop"
+    BASE_BRANCH: v4
+    DOKOS_BRANCH: v4
+    DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-develop"
     MYSQL_DATABASE: "test_dodock"
     MYSQL_ROOT_PASSWORD: "test_dodock"
 
