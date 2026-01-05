@@ -10,7 +10,7 @@ stages:
 variables:
   BASE_BRANCH: v4
   DOKOS_BRANCH: v4
-  DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-master"
+  DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-develop"
 
 unittests:
   image: $DOCLI_IMAGE
