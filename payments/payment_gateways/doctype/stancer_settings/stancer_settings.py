@@ -462,7 +462,8 @@ class StancerSettings(PaymentGatewayController):
 					mode_of_payment_defaults.cost_center,
 					transaction_fees.tax_amount,
 				)
-			amended_payment.deduct_fees_from_paid_amount()
+			fees = transaction_fees.fee_amount + transaction_fees.tax_amount
+			amended_payment.deduct_fees_from_paid_amount(fees=fees)
 
 			doc.cancel()
 
