@@ -107,7 +107,7 @@ def get_sumup_app_link(
 	mobile_no=None,
 	email=None,
 ):
-	ref_docs = ["Payment Request", "Sales Invoice"]
+	ref_docs = ["Payment Request", "Sales Invoice", "POS Invoice"]
 	if reference_doctype not in ref_docs:
 		frappe.throw(
 			_("The reference document should be one of the following: {0}").format(", ".join(ref_docs))
