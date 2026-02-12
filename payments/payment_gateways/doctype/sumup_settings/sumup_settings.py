@@ -144,7 +144,7 @@ def get_sumup_app_link(
 		args["receipt-email"] = email
 
 	if mobile_no:
-		args["receipt-mobilephone"] = email
+		args["receipt-mobilephone"] = mobile_no
 
 	frappe.db.set_value("Payment Request", transaction_id, "status", "Pending")
 
