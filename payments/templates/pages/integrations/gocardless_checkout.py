@@ -91,7 +91,7 @@ class PrefilledCustomer:
 		email = self.primary_contact.get("email_id") or self.context.payer_email or frappe.session.user
 
 		return {
-			"company_name": self.customer.customer_name,
+			"company_name": self.customer.customer_name or "",
 			"given_name": self.primary_contact.get("first_name") or "",
 			"family_name": self.primary_contact.get("last_name") or "",
 			"email": email if check_format(email) else "",
