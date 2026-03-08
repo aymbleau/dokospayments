@@ -3,6 +3,7 @@
 
 frappe.ui.form.on("Paytm Settings", {
   refresh: function (frm) {
+    payments.render_gateway_setup_section(frm);
     frm.dashboard.set_headline(
       __("For more information, {0}.", [
         `<a href='https://erpnext.com/docs/user/manual/en/erpnext_integration/paytm-integration'>${__(

@@ -4,6 +4,7 @@
 
 frappe.ui.form.on("Stancer Settings", {
   refresh(frm) {
+    payments.render_gateway_setup_section(frm);
     if (!frm.is_new()) {
       return; // Webhooks are not yet available
       frm.add_custom_button(

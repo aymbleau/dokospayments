@@ -3,6 +3,7 @@
 
 frappe.ui.form.on("Paymob Settings", {
   refresh(frm) {
+    payments.render_gateway_setup_section(frm);
     frm.add_custom_button(__("Get Access Token"), () => {
       frm.trigger("get_access_token");
     });

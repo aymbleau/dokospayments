@@ -3,6 +3,7 @@
 
 frappe.ui.form.on("Stripe Settings", {
   refresh: function (frm) {
+    payments.render_gateway_setup_section(frm);
     frm.add_custom_button(
       __("Create Stripe Webhooks"),
       () => {

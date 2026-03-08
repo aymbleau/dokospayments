@@ -1,0 +1,263 @@
+// ── Gateway Setup Section ────────────────────────────────────────────────────
+
+// Drawer layout: pin footer to bottom
+.list-overlay-body {
+	flex: 1;
+	overflow-y: auto;
+	min-height: 0;
+}
+
+.list-overlay-footer {
+	flex-shrink: 0;
+}
+
+// Section wrapper
+.gws-section {
+	font-size: 13px;
+}
+
+.gws-section-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 10px;
+}
+
+.gws-section-label {
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.07em;
+	color: var(--text-light);
+}
+
+// Gateway status row
+.gws-gateway-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	margin-bottom: 16px;
+}
+
+.gws-gateway-name {
+	font-weight: 500;
+	color: var(--text-color);
+	flex: 1;
+}
+
+// Account cards
+.gws-accounts-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+	gap: 10px;
+}
+
+.gws-account-card {
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	overflow: hidden;
+	transition: border-color 0.15s, box-shadow 0.15s;
+
+	&:hover {
+		border-color: var(--dark-border-color);
+		box-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
+	}
+}
+
+.gws-account-card-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 12px;
+	background: var(--control-bg, var(--secondary));
+	border-bottom: 1px solid var(--border-color);
+}
+
+.gws-account-card-company {
+	font-weight: 600;
+	color: var(--text-color);
+	font-size: 13px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gws-account-card-body {
+	padding: 10px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gws-account-field {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--text-muted);
+
+	.gws-account-value {
+		color: var(--text-color);
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	a {
+		color: var(--text-color);
+		font-weight: 500;
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+}
+
+.gws-tags {
+	display: flex;
+	gap: 4px;
+	flex-wrap: wrap;
+	margin-top: 2px;
+}
+
+// MoP list
+.gws-mop-list {
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	overflow: hidden;
+}
+
+.gws-mop-row {
+	display: flex;
+	align-items: center;
+	padding: 9px 14px;
+	gap: 10px;
+	border-bottom: 1px solid var(--border-color);
+	transition: background 0.1s;
+
+	&:last-child {
+		border-bottom: none;
+	}
+
+	&:hover {
+		background: var(--control-bg, var(--secondary));
+	}
+}
+
+.gws-mop-name {
+	font-weight: 500;
+	color: var(--text-color);
+	min-width: 130px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+
+	a {
+		color: var(--text-color);
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+}
+
+.gws-mop-meta {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+.gws-mop-account {
+	color: var(--text-color);
+}
+
+// Empty state
+.gws-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 24px 16px;
+	text-align: center;
+	border: 1px dashed var(--border-color);
+	border-radius: var(--border-radius-md);
+	color: var(--text-muted);
+	font-size: 13px;
+
+	svg {
+		opacity: 0.4;
+	}
+}
+
+// Shared pill badge
+.gws-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 1px 8px;
+	border-radius: 99px;
+	font-size: 11px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.gws-pill-green  { background: var(--green-100, #dcfce7);  color: var(--green-600, #16a34a); }
+.gws-pill-orange { background: var(--orange-100, #ffedd5); color: var(--orange-600, #ea580c); }
+.gws-pill-red    { background: var(--red-100, #fee2e2);    color: var(--red-600, #dc2626); }
+.gws-pill-blue   { background: var(--blue-100, #dbeafe);   color: var(--blue-600, #2563eb); }
+.gws-pill-gray   { background: var(--gray-100, #f3f4f6);   color: var(--gray-600, #4b5563); }
+
+// Icon button
+.gws-icon-btn {
+	background: none;
+	border: none;
+	cursor: pointer;
+	padding: 3px 5px;
+	border-radius: var(--border-radius);
+	color: var(--text-light);
+	line-height: 1;
+	display: inline-flex;
+	align-items: center;
+
+	&:hover {
+		background: var(--btn-default-bg, var(--gray-100));
+		color: var(--text-color);
+	}
+
+	.icon {
+		width: 14px;
+		height: 14px;
+	}
+}
+
+// Overlay form
+.gws-overlay-body {
+	padding: 16px;
+}
+
+.gws-overlay-footer {
+	padding: 12px 16px;
+	border-top: 1px solid var(--border-color);
+	display: flex;
+	gap: 8px;
+}
+
+// Divider
+.gws-divider {
+	height: 1px;
+	background: var(--border-color);
+	margin: 16px 0;
+}

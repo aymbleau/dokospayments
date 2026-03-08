@@ -4,6 +4,7 @@
 frappe.ui.form.on("HelloAsso Settings", {
   refresh(frm) {
     frm.trigger("show_headline");
+    payments.render_gateway_setup_section(frm);
   },
 
   show_headline(frm) {

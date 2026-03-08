@@ -3,6 +3,6 @@
 
 frappe.ui.form.on("GoCardless Settings", {
   refresh: function (frm) {
-    //
+    payments.render_gateway_setup_section(frm);
   },
 });
