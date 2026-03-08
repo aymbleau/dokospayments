@@ -10,10 +10,9 @@ app_license = "MIT"
 add_to_apps_screen = [
 	{
 		"name": app_name,
-		"logo": "/assets/erpnext/images/dokos_logo.svg",
+		"logo": "/assets/erpnext/images/payments_logo.svg",
 		"title": app_title,
 		"route": "/app/payments",
-		"has_permission": "payments.check_app_permission",
 	}
 ]
 
@@ -21,7 +20,7 @@ add_to_apps_screen = [
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = "/assets/pay/css/pay.css"
+app_include_css = "payments.bundle.css"
 app_include_js = "payments.bundle.js"
 
 # include js, css files in header of web template

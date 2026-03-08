@@ -1,0 +1,53 @@
+{
+ "app": "payments",
+ "charts": [],
+ "color": "#024a70",
+ "content": "[{\"id\":\"pa-header-1\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Payment Requests</b></span>\",\"col\":12}},{\"id\":\"pa-nc-1\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Total Payment Requests\",\"col\":4}},{\"id\":\"pa-nc-2\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Pending Payment Requests\",\"col\":4}},{\"id\":\"pa-spacer-1\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"pa-header-2\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Integration Requests</b></span>\",\"col\":12}},{\"id\":\"pa-nc-3\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Total Integration Requests\",\"col\":4}},{\"id\":\"pa-nc-4\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Failed Integration Requests\",\"col\":4}},{\"id\":\"pa-spacer-2\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"pa-header-3\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Errors</b></span>\",\"col\":12}},{\"id\":\"pa-nc-5\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Payment Error Logs\",\"col\":4}},{\"id\":\"pa-spacer-3\",\"type\":\"spacer\",\"data\":{\"col\":12}}]",
+ "creation": "2026-03-06 10:00:00",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "chart-bar",
+ "idx": 0,
+ "is_hidden": 0,
+ "is_standard": 1,
+ "label": "Payment Analytics",
+ "links": [],
+ "modified": "2026-03-06 22:04:17.900995",
+ "modified_by": "Administrator",
+ "module": "Payments",
+ "name": "Payment Analytics",
+ "number_cards": [
+  {
+   "label": "Total Payment Requests",
+   "number_card_name": "Total Payment Requests"
+  },
+  {
+   "label": "Pending Payment Requests",
+   "number_card_name": "Pending Payment Requests"
+  },
+  {
+   "label": "Total Integration Requests",
+   "number_card_name": "Total Integration Requests"
+  },
+  {
+   "label": "Failed Integration Requests",
+   "number_card_name": "Failed Integration Requests"
+  },
+  {
+   "label": "Payment Error Logs",
+   "number_card_name": "Payment Error Logs"
+  }
+ ],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [],
+ "sequence_id": 51.0,
+ "shortcuts": [],
+ "title": "Payment Analytics",
+ "type": "Workspace"
+}

@@ -2,5 +2,7 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on("PayPal Settings", {
-  refresh: function (frm) {},
+  refresh: function (frm) {
+    payments.render_gateway_setup_section(frm);
+  },
 });

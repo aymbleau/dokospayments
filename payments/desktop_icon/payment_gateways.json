@@ -1,0 +1,23 @@
+{
+ "app": "payments",
+ "bg_color": "blue",
+ "creation": "2026-03-06 10:00:00",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon_type": "App",
+ "idx": 0,
+ "label": "Payment Gateways",
+ "link": "",
+ "link_to": "Payment Gateways",
+ "link_type": "Workspace Sidebar",
+ "logo_url": "/assets/payments/images/payments_logo.svg",
+ "modified": "2026-03-08 11:41:14.476283",
+ "modified_by": "Administrator",
+ "name": "Payment Gateways",
+ "owner": "Administrator",
+ "parent_icon": "Dokos",
+ "restrict_removal": 0,
+ "roles": [],
+ "standard": 1
+}
