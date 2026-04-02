@@ -52,7 +52,16 @@ class GoCardlessSettings(PaymentGatewayController):
 		)
 		call_hook_method("payment_gateway_enabled", gateway="GoCardless-" + self.gateway_name)
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
+	def immediate_payment_processing(
+		self,
+		reference,
+		customer,
+		amount,
+		currency,
+		description,
+		metadata,
+		transaction_date=None,
+	):
 		try:
 			processed_data: dict = dict(
 				amount=round(flt(amount) * 100.0),
@@ -64,10 +73,13 @@ class GoCardlessSettings(PaymentGatewayController):
 				charge_date=transaction_date or nowdate(),
 			)
 
-			valid_mandate, next_possible_charge_date = self.check_mandate_validity(customer)
-			if valid_mandate.get("mandate"):
-				processed_data["links"] = valid_mandate
-				processed_data["charge_date"] = max(processed_data["charge_date"], next_possible_charge_date)
+			valid = self.check_mandate_validity(customer)
+			if valid:
+				processed_data["links"] = valid.mandate
+				processed_data["charge_date"] = max(
+					processed_data["charge_date"],
+					valid.next_possible_charge_date,
+				)
 
 				return getattr(GoCardlessPayments(self, reference).create(**processed_data), "id", None)
 			else:
@@ -78,15 +90,22 @@ class GoCardlessSettings(PaymentGatewayController):
 				_(f"GoCardless direct processing failed for {reference}"),
 			)
 
-	def check_mandate_validity(self, customer=None):
+	class _MandateValidity:
+		def __init__(self, mandate: str, next_possible_charge_date) -> None:
+			self.mandate = mandate
+			self.next_possible_charge_date = next_possible_charge_date
+
+	def check_mandate_validity(self, customer=None) -> _MandateValidity | None:
 		if customer and frappe.db.exists(
 			"Sepa Mandate", dict(customer=customer, status=["not in", ["Cancelled", "Expired", "Failed"]])
 		):
-			registered_mandate = frappe.db.get_value(
+			registered_mandate: str = frappe.db.get_value(  # type: ignore
 				"Sepa Mandate",
 				dict(customer=customer, status=["not in", ["Cancelled", "Expired", "Failed"]]),
 				"mandate",
 			)
+			if not registered_mandate:
+				return
 
 			try:
 				mandate = GoCardlessMandates(self).get(registered_mandate)
@@ -97,10 +116,10 @@ class GoCardlessSettings(PaymentGatewayController):
 					or mandate.status == "submitted"
 					or mandate.status == "active"
 				):
-					return {"mandate": registered_mandate}, mandate.next_possible_charge_date
+					return self._MandateValidity(registered_mandate, mandate.next_possible_charge_date)
 			except errors.InvalidApiUsageError:
 				pass
-		return {}
+		return
 
 	def get_environment(self):
 		return "sandbox" if self.use_sandbox else "live"

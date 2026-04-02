@@ -191,7 +191,7 @@ def can_make_immediate_payment(payment_request, controller):
 				return has_default_source or has_default_payment_method
 
 		elif controller.doctype == "GoCardless Settings":
-			return bool(controller.check_mandate_validity(payment_request.get_customer()).get("mandate"))
+			return bool(controller.check_mandate_validity(payment_request.get_customer()))
 
 		elif controller.doctype == "Stancer Settings":
 			if reference.customer_id and reference.payment_method_id:
