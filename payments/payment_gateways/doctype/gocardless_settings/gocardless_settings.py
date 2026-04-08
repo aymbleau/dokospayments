@@ -75,7 +75,7 @@ class GoCardlessSettings(PaymentGatewayController):
 
 			valid = self.check_mandate_validity(customer)
 			if valid:
-				processed_data["links"] = valid.mandate
+				processed_data["links"] = {"mandate": valid.mandate}
 				processed_data["charge_date"] = max(
 					processed_data["charge_date"],
 					valid.next_possible_charge_date,
