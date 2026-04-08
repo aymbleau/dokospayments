@@ -1,8 +1,7 @@
 # Copyright (c) 2020, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
-# import frappe
-import unittest
+from payments.tests.utils import PaymentsTestSuite
 
 
-class TestPaytmSettings(unittest.TestCase):
+class TestPaytmSettings(PaymentsTestSuite):
 	pass
