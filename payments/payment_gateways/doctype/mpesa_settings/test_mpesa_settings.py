@@ -11,6 +11,7 @@ from erpnext.accounts.doctype.pos_opening_entry.test_pos_opening_entry import cr
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 from erpnext.stock.doctype.item.test_item import make_item
 
+from payments.tests.utils import PaymentsTestSuite
 from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
 	create_mode_of_payment,
 	process_balance_info,
@@ -18,7 +19,7 @@ from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
 )
 
 
-class TestMpesaSettings(unittest.TestCase):
+class TestMpesaSettings(PaymentsTestSuite):
 	def setUp(self):
 		# create payment gateway in setup
 		create_mpesa_settings(payment_gateway_name="_Test")
