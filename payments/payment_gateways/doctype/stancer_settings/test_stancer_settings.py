@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from erpnext.selling.doctype.sales_order.test_sales_order import make_sales_order
-from frappe.tests import IntegrationTestCase
+from payments.tests.utils import PaymentsTestSuite
 from frappe.utils.make_random import get_random
 
 from payments.payment_gateways.doctype.stancer_settings.api import (
@@ -14,10 +14,11 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 )
 
 
-class TestStancerSettings(IntegrationTestCase):
+class TestStancerSettings(PaymentsTestSuite):
 	@classmethod
 	def setUpClass(cls) -> None:
-		frappe.get_doc(
+		super().setUpClass()
+		doc = frappe.get_doc(
 			{
 				"doctype": "Stancer Settings",
 				"gateway_name": "Stancer",
@@ -26,7 +27,16 @@ class TestStancerSettings(IntegrationTestCase):
 				"card": 1,
 				"sepa": 1,
 			}
-		).insert(ignore_if_duplicate=True)
+		)
+		doc.insert(ignore_if_duplicate=True)
+		if not frappe.db.exists("Payment Gateway", "Stancer-Stancer"):
+			frappe.get_doc({
+				"doctype": "Payment Gateway",
+				"gateway": "Stancer",
+				"gateway_controller": "Stancer Settings",
+				"gateway_settings": "Stancer"
+			}).insert(ignore_if_duplicate=True)
+		frappe.db.commit()
 
 	def test_create_payment_intent(self):
 		so = make_sales_order(
