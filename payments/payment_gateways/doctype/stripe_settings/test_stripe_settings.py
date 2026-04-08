@@ -2,8 +2,8 @@
 # See license.txt
 
 
-import unittest
+from payments.tests.utils import PaymentsTestSuite
 
 
-class TestStripeSettings(unittest.TestCase):
+class TestStripeSettings(PaymentsTestSuite):
 	pass
