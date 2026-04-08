@@ -21,6 +21,22 @@ from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
 
 class TestMpesaSettings(PaymentsTestSuite):
 	def setUp(self):
+		company = frappe.db.get_single_value("Global Defaults", "default_company") # @dokos
+		if not company: # @dokos
+			company = "_Test Company" # @dokos
+			if not frappe.db.exists("Company", company): # @dokos
+				frappe.get_doc( # @dokos
+					{
+						"doctype": "Company",
+						"company_name": company,
+						"country": "India",
+						"default_currency": "INR",
+						"create_chart_of_accounts_based_on": "Standard Template",
+						"chart_of_accounts": "Standard",
+					}
+				).insert(ignore_permissions=True)
+			frappe.db.set_single_value("Global Defaults", "default_company", company)
+
 		# create payment gateway in setup
 		create_mpesa_settings(payment_gateway_name="_Test")
 		create_mpesa_settings(payment_gateway_name="_Account Balance")
