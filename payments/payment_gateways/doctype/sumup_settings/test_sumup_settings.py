@@ -2,7 +2,8 @@
 # For license information, please see license.txt
 
 # import frappe
-from frappe.tests import IntegrationTestCase, UnitTestCase
+from payments.tests.utils import PaymentsTestSuite
+from frappe.tests import UnitTestCase
 
 
 # On IntegrationTestCase, the doctype test records and all
@@ -21,7 +22,7 @@ class UnitTestSumupSettings(UnitTestCase):
 	pass
 
 
-class IntegrationTestSumupSettings(IntegrationTestCase):
+class IntegrationTestSumupSettings(PaymentsTestSuite):
 	"""
 	Integration tests for SumupSettings.
 	Use this class for testing interactions between multiple components.
