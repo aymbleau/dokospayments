@@ -1,1 +1,0 @@
-global_test_dependencies = ["Item", "Price List"]
