@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2025-02-03 09:57+0009\n"
+"POT-Creation-Date: 2026-04-20 06:37+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -16,16 +16,48 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"Generated-By: Babel 2.13.1\n"
-"X-Generator: Poedit 3.4.2\n"
+"Generated-By: Babel 2.16.0\n"
 
 #. Label of the online_passkey (Password) field in DocType 'Mpesa Settings'
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
 msgid " Online PassKey"
 msgstr "PassKey en ligne"
 
+#: payments/public/js/gateway_settings_section.js:78
+msgid "(No company)"
+msgstr "(Aucune société)"
+
+#. Header text in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "<span class=\"h4\"><b>Errors</b></span>"
+msgstr "<span class=\"h4\"><b>Erreurs</b></span>"
+
+#. Header text in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "<span class=\"h4\"><b>Integration Requests</b></span>"
+msgstr "<span class=\"h4\"><b>Requêtes d'intégration</b></span>"
+
+#. Header text in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "<span class=\"h4\"><b>Payment Requests</b></span>"
+msgstr "<span class=\"h4\"><b>Demandes de paiement</b></span>"
+
+#. Header text in the Payment Gateways Workspace
+#: payments/payment_gateways/workspace/payment_gateways/payment_gateways.json
+msgid "<span class=\"h4\">📲<b>Payment Providers</b></span>"
+msgstr "<span class=\"h4\">📲<b>Fournisseurs de paiement</b></span>"
+
+#: payments/public/js/gateway_settings_section.js:107
+msgid "A payment account is required for each company that uses this gateway."
+msgstr "Un compte de paiement est requis pour chaque société utilisant cette passerelle."
+
+#: payments/overrides/payment_entry.py:60
+msgid "A refund can only be triggered if a payment gateway is linked to the payment request."
+msgstr "Un remboursement ne peut être déclenché que si une passerelle de paiement est associée à la demande de paiement."
+
+#. Label of the api_key (Password) field in DocType 'Paymob Settings'
 #. Label of the api_key (Data) field in DocType 'Razorpay Settings'
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
 msgid "API Key"
 msgstr "Clé API"
 
@@ -44,7 +76,7 @@ msgstr "Secret API"
 msgid "API Username"
 msgstr "Nom d'Utilisateur API"
 
-#: payments/utils/utils.py:203
+#: payments/utils/utils.py:257
 msgid "Accept Payment"
 msgstr "Accepter les paiements"
 
@@ -52,6 +84,10 @@ msgstr "Accepter les paiements"
 #: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
 msgid "Access Token"
 msgstr "Jeton d'accès"
+
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.js:24
+msgid "Access Token Updated"
+msgstr "Jeton d'accès mis à jour"
 
 #. Label of the account_balance (Long Text) field in DocType 'Mpesa Settings'
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
@@ -62,16 +98,31 @@ msgstr "Solde du compte"
 msgid "Account Type"
 msgstr "Type de compte"
 
+#: payments/public/js/gateway_settings_section.js:144
+msgid "Account not set"
+msgstr "Compte non défini"
+
+#: payments/public/js/gateway_settings_section.js:88
+msgid "Account:"
+msgstr "Compte :"
+
 #. Name of a role
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json payments/payment_gateways/doctype/paymob_settings/paymob_settings.json payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
 msgid "Accounts Manager"
 msgstr "Responsable comptable"
 
 #. Name of a role
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
 msgid "Accounts User"
 msgstr "Comptable"
+
+#: payments/public/js/gateway_settings_section.js:125
+msgid "Add"
+msgstr "Ajouter"
+
+#: payments/public/js/gateway_settings_section.js:111 payments/public/js/gateway_settings_section.js:264
+msgid "Add Payment Account"
+msgstr "Ajouter un compte de paiement"
 
 #: payments/www/me.html:43
 msgid "Add a new card"
@@ -81,20 +132,28 @@ msgstr "Ajouter une nouvelle carte"
 msgid "Add this card"
 msgstr "Ajouter cette carte"
 
+#: payments/templates/pages/braintree_checkout.html:54
+msgid "Address line 1"
+msgstr "Adresse ligne 1"
+
+#: payments/templates/pages/braintree_checkout.html:59
+msgid "Address line 2"
+msgstr "Adresse ligne 2"
+
 #. Label of the affiliate_code (Data) field in DocType 'Sumup Settings'
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Affiliate Code"
 msgstr "Code d'affiliation"
 
-#: payments/utils/utils.py:208
+#: payments/utils/utils.py:262
 msgid "Amount"
 msgstr "Montant"
 
-#: payments/utils/utils.py:206
+#: payments/utils/utils.py:260
 msgid "Amount Based On Field"
 msgstr "Montant récupéré depuis un champ"
 
-#: payments/utils/utils.py:207
+#: payments/utils/utils.py:261
 msgid "Amount Field"
 msgstr "Champ portant le montant"
 
@@ -106,6 +165,10 @@ msgstr "Le montant doit être supérieur à 0."
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Application ID"
 msgstr "ID de l'application"
+
+#: payments/public/js/gateway_settings_section.js:179
+msgid "At least one Mode of Payment per company is required. Fee and tax accounts must also be configured."
+msgstr "Au moins un mode de paiement par société est requis. Les comptes de frais et de taxes doivent également être configurés."
 
 #: payments/payment_gateways/doctype/mpesa_settings/account_balance.html:8
 msgid "Available Balance"
@@ -126,26 +189,38 @@ msgstr "Banque"
 
 #. Label of the bank_account (Link) field in DocType 'GoCardless Settings'
 #. Label of the bank_account (Link) field in DocType 'Stripe Settings'
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
 msgid "Bank Account"
 msgstr "Compte bancaire"
 
+#: payments/public/js/gateway_settings_section.js:306
+msgid "Bank or cash account used to collect payments."
+msgstr "Compte bancaire ou de caisse utilisé pour encaisser les paiements."
+
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:292
+msgid "Braintree Payment Error"
+msgstr "Erreur de paiement Braintree"
+
 #. Name of a DocType
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Braintree Settings"
 msgstr "Paramètres Braintree"
+
+#: payments/public/js/gateway_settings_section.js:401
+msgid "Browse Modes of Payment"
+msgstr "Parcourir les modes de paiement"
 
 #. Label of the business_shortcode (Data) field in DocType 'Mpesa Settings'
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
 msgid "Business Shortcode"
 msgstr "Code court d'entreprise"
 
-#: payments/utils/utils.py:213
+#: payments/utils/utils.py:267
 msgid "Button Help"
 msgstr "Bouton d'aide"
 
-#: payments/utils/utils.py:212
+#: payments/utils/utils.py:266
 msgid "Button Label"
 msgstr "Libellé du bouton"
 
@@ -153,6 +228,15 @@ msgstr "Libellé du bouton"
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
 msgid "Callback URL"
 msgstr "URL de retour"
+
+#: payments/public/js/gateway_settings_section.js:331
+msgid "Cancel"
+msgstr "Annuler"
+
+#. Option for the 'Status' (Select) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Cancelled"
+msgstr "Annulé"
 
 #. Label of the card (Check) field in DocType 'Stripe Settings'
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
@@ -164,9 +248,18 @@ msgstr "Carte"
 msgid "Check this if you are testing your payment using the Sandbox API"
 msgstr "Cochez cette case si vous testez votre paiement en utilisant l'API Sandbox"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.js:6
+#: payments/templates/pages/braintree_checkout.html:71
+msgid "City"
+msgstr "Ville"
+
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.js:7
 msgid "Clear"
 msgstr "Vider"
+
+#. Paragraph text in the Payment Gateways Workspace
+#: payments/payment_gateways/workspace/payment_gateways/payment_gateways.json
+msgid "Click on a gateway to access its configuration settings."
+msgstr "Cliquez sur une passerelle pour accéder à ses paramètres de configuration."
 
 #. Label of the client_id (Data) field in DocType 'HelloAsso Settings'
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
@@ -182,13 +275,38 @@ msgstr "Secret client"
 msgid "Client token generation issue"
 msgstr "Problème lors de la génération du jeton client"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:13
+#: payments/public/js/gateway_settings_section.js:411
+msgid "Close"
+msgstr "Fermer"
+
+#. Option for the 'Status' (Select) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Closed"
+msgstr "Clôturé"
+
+#: payments/public/js/gateway_settings_section.js:294
+msgid "Company"
+msgstr "Société"
+
+#: payments/public/js/gateway_settings_section.js:182
+msgid "Configure Modes of Payment"
+msgstr "Configurer les modes de paiement"
+
+#: payments/public/js/gateway_settings_section.js:283
+msgid "Configure a payment account for a company that will use this gateway."
+msgstr "Configurer un compte de paiement pour une société qui utilisera cette passerelle."
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:14
 msgid "Configure webhooks on your Stancer Dashboard"
 msgstr "Configurer les webhooks sur votre tableau de bord Stancer"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:10
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:11
 msgid "Configure webhooks on your Stripe Dashboard"
 msgstr "Configurer les webhooks sur votre tableau de bord Stripe"
+
+#: payments/public/js/gateway_settings_section.js:45
+msgid "Configured"
+msgstr "Configuré"
 
 #. Label of the connected_application (Link) field in DocType 'HelloAsso
 #. Settings'
@@ -206,46 +324,61 @@ msgstr "Clé client"
 msgid "Consumer Secret"
 msgstr "Secret client"
 
-#: payments/templates/pages/payment-cancel.html:13
-#: payments/templates/pages/payment-failed.html:13
-#: payments/templates/pages/payment-success.html:17
+#: payments/templates/pages/payment-cancel.html:13 payments/templates/pages/payment-failed.html:13 payments/templates/pages/payment-success.html:17
 msgid "Continue"
 msgstr "Continuer"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:433
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:573
 msgid "Controller method get_razorpay_order missing"
 msgstr "La méthode de contrôleur get_razorpay_order est manquante"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:434
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:155
+msgid "Could not create Paymob order"
+msgstr "Impossible de créer la commande Paymob"
+
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:574
 msgid "Could not create Razorpay order. Please contact Administrator"
 msgstr "La commande Razorpay n'a pas pu être créé. Veuillez contacter votre administrateur."
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:230
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:365
 msgid "Could not create razorpay order"
 msgstr "La commande Razorpay n'a pas pu être créé"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:10
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:112
+msgid "Could not generate Paymob payment URL"
+msgstr "Impossible de générer l'URL de paiement Paymob"
+
+#: payments/public/js/gateway_settings_section.js:404
+msgid "Create New"
+msgstr "Créer"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:11
 msgid "Create Stancer Webhooks"
 msgstr "Créer des webhooks Stancer"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:7
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:8
 msgid "Create Stripe Webhooks"
 msgstr "Créer des webhooks Stripe"
+
+#. Label of the credentials_section (Section Break) field in DocType 'Paymob
+#. Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid "Credentials"
+msgstr "Identifiants"
 
 #: payments/www/me.html:51
 msgid "Credit or debit card"
 msgstr "Carte de crédit ou de débit"
 
-#: payments/overrides/payment_webform.py:43
-#: payments/overrides/payment_webform.py:45 payments/utils/utils.py:211
+#: payments/overrides/payment_webform.py:43 payments/overrides/payment_webform.py:45 payments/public/js/gateway_settings_section.js:309 payments/utils/utils.py:265
 msgid "Currency"
 msgstr "Devise"
 
-#: payments/utils/utils.py:209
+#: payments/utils/utils.py:263
 msgid "Currency Based On Field"
 msgstr "Devise récupérée de puis un champ"
 
-#: payments/utils/utils.py:210
+#: payments/utils/utils.py:264
 msgid "Currency Field"
 msgstr "Champ portant la devise"
 
@@ -253,16 +386,25 @@ msgstr "Champ portant la devise"
 msgid "Current Balance"
 msgstr "Solde actuel"
 
+#. Label of a Workspace Sidebar Item
+#: payments/workspace_sidebar/payment_gateways.json
+msgid "Dashboard"
+msgstr "Tableau de bord"
+
 #. Label of the card (Check) field in DocType 'Stancer Settings'
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
 msgid "Debit/Credit Card"
 msgstr "Carte de débit/crédit"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:47
+#: payments/public/js/gateway_settings_section.js:66
+msgid "Default"
+msgstr "Par défaut"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:48
 msgid "Delete Stancer Webhooks"
 msgstr "Supprimer les webhooks Stancer"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:44
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:45
 msgid "Delete Stripe Webhooks"
 msgstr "Supprimer les webhooks Stripe"
 
@@ -270,32 +412,45 @@ msgstr "Supprimer les webhooks Stripe"
 msgid "Delete card"
 msgstr "Supprimer la carte"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:50
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:51
 msgid "Delete webhooks configured on your Stancer Dashboard"
 msgstr "Supprimer les webhooks configurés sur votre tableau de bord Stancer"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:47
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:48
 msgid "Delete webhooks configured on your Stripe Dashboard"
 msgstr "Supprimer les webhooks configurés sur votre tableau de bord Stripe"
 
 #. Label of the disabled (Check) field in DocType 'Payment Gateway'
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:99
-#: payments/payments/doctype/payment_gateway/payment_gateway.json
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:102 payments/payments/doctype/payment_gateway/payment_gateway.json
 msgid "Disabled"
 msgstr "Désactivé"
 
-#: payments/templates/includes/payment_methods.js:111
-#: payments/templates/includes/payment_methods.js:144
+#: payments/templates/includes/payment_methods.js:111 payments/templates/includes/payment_methods.js:144
 msgid "Do you want to delete this payment method ?"
 msgstr "Voulez-vous supprimer cette méthode de paiement ?"
 
-#: payments/utils/utils.py:374
+#: payments/utils/utils.py:435
 msgid "Dokos app is not installed. Please install it from {0}"
 msgstr "L'application Dokos n'est pas installée. Veuillez l'installer depuis {0}"
 
+#: payments/public/js/gateway_settings_section.js:390
+msgid "Each company that uses this gateway needs a Mode of Payment with the gateway linked and a payment account configured."
+msgstr "Chaque société utilisant cette passerelle nécessite un mode de paiement avec la passerelle associée et un compte de paiement configuré."
+
+#: payments/public/js/gateway_settings_section.js:252
+msgid "Edit Payment Account — {0}"
+msgstr "Modifier le compte de paiement — {0}"
+
+#: payments/public/js/gateway_settings_section.js:72
+msgid "Edit payment account"
+msgstr "Modifier le compte de paiement"
+
+#: payments/templates/pages/braintree_checkout.html:42
+msgid "Email"
+msgstr "E-mail"
+
 #. Label of the enabled (Check) field in DocType 'Sumup Settings'
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:99
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:102 payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Enabled"
 msgstr "Activé"
 
@@ -305,19 +460,48 @@ msgstr "Activé"
 msgid "Enabled Payment Methods"
 msgstr "Méthodes de paiement autorisées"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:283
+#. Label of the error (Code) field in DocType 'Payment Session'
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:279 payments/payments/doctype/payment_session/payment_session.json
 msgid "Error"
 msgstr "Erreur"
 
-#: payments/utils/utils.py:59
+#. Label of a Workspace Sidebar Item
+#: payments/workspace_sidebar/payment_gateways.json
+msgid "Error Logs"
+msgstr "Journaux d'erreurs"
+
+#: payments/utils/utils.py:110
 msgid "Expired Token"
 msgstr "Jeton expiré"
+
+#. Label of the expires_in (Datetime) field in DocType 'Paymob Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid "Expires In"
+msgstr "Expire dans"
+
+#. Option for the 'Status' (Select) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Failed"
+msgstr "Échoué"
+
+#. Label of a number card in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "Failed Integration Requests"
+msgstr "Requêtes d'intégration échouées"
 
 #: payments/templates/pages/stripe_checkout.py:83
 msgid "Failed to create Stripe customer."
 msgstr "Erreur lors de la création du client Stripe."
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:451
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:139
+msgid "Failed to create order in Paymob"
+msgstr "Échec de la création de la commande dans Paymob"
+
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:103
+msgid "Failed to retrieve payment token from Paymob"
+msgstr "Échec de la récupération du jeton de paiement depuis Paymob"
+
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:452
 msgid "Failed while amending subscription"
 msgstr "Échec lors de la modification de l'abonnement"
 
@@ -326,11 +510,27 @@ msgstr "Échec lors de la modification de l'abonnement"
 msgid "Failure redirect URL"
 msgstr "URL de redirection en cas d'échec"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:125
+#: payments/public/js/gateway_settings_section.js:146
+msgid "Fee account"
+msgstr "Compte de frais"
+
+#: payments/public/js/gateway_settings_section.js:147
+msgid "Fee account not set"
+msgstr "Compte de frais non défini"
+
+#: payments/templates/includes/braintree_checkout.js:56
+msgid "Field cannot be blank."
+msgstr "Le champ ne peut pas être vide."
+
+#: payments/templates/pages/braintree_checkout.html:30
+msgid "First name"
+msgstr "Prénom"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:129
 msgid "For currency {0}, the minimum transaction amount should be {1}"
 msgstr "Pour la devise {0}, le montant minimum de chaque transaction doit être {1}"
 
-#: payments/payment_gateways/doctype/paytm_settings/paytm_settings.js:7
+#: payments/payment_gateways/doctype/paytm_settings/paytm_settings.js:8
 msgid "For more information, {0}."
 msgstr "Pour plus d'informations, {0}."
 
@@ -350,24 +550,30 @@ msgstr "Contrôleur de la passerelle de paiement"
 msgid "Gateway Settings"
 msgstr "Paramètres de passerelle"
 
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.js:7
+msgid "Get Access Token"
+msgstr "Obtenir un jeton d'accès"
+
 #. Label of the get_account_balance (Button) field in DocType 'Mpesa Settings'
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
 msgid "Get Account Balance"
 msgstr "Obtenir le solde du compte"
 
-#: payments/templates/pages/integrations/gocardless_checkout.py:63
-#: payments/templates/pages/integrations/gocardless_confirmation.py:38
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.js:18
+msgid "Getting Access Token ..."
+msgstr "Obtention du jeton d'accès..."
+
+#: payments/templates/pages/integrations/gocardless_checkout.py:63 payments/templates/pages/integrations/gocardless_confirmation.py:38
 msgid "GoCardless Payment Error"
 msgstr "Erreur de paiement GoCardless"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "GoCardless Settings"
 msgstr "Paramètres GoCardless"
 
-#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:48
-#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:50
-#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:69
+#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:48 payments/payment_gateways/doctype/gocardless_settings/__init__.py:50 payments/payment_gateways/doctype/gocardless_settings/__init__.py:69
 msgid "GoCardless webhook error"
 msgstr "Erreur de webhook GoCardless"
 
@@ -375,15 +581,20 @@ msgstr "Erreur de webhook GoCardless"
 msgid "GoCardless webhooks processing error"
 msgstr "Erreur de traitement du webhook GoCardless"
 
+#. Label of the hmac (Password) field in DocType 'Paymob Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid "HMAC"
+msgstr "HMAC"
+
 #. Label of the header_img (Attach Image) field in DocType 'Braintree Settings'
 #. Label of the header_img (Attach Image) field in DocType 'Stripe Settings'
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
 msgid "Header Image"
 msgstr "Image d'en-tête"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "HelloAsso Settings"
 msgstr "Paramètres HelloAsso"
 
@@ -391,17 +602,26 @@ msgstr "Paramètres HelloAsso"
 msgid "HelloAsso checkout can only be used on a secure HTTPS site."
 msgstr "Le Checkout HelloAsso ne peut être utilisé qu'avec un site sécurisé via HTTPS."
 
-#: payments/payment_gateways/doctype/helloasso_settings/__init__.py:59
+#: payments/payment_gateways/doctype/helloasso_settings/__init__.py:64
 msgid "HelloAsso webhook error"
 msgstr "Erreur de webhook HelloAsso."
 
-#: payments/payment_gateways/doctype/helloasso_settings/__init__.py:31
+#: payments/payment_gateways/doctype/helloasso_settings/__init__.py:35
 msgid "HelloAsso webhooks processing error"
 msgstr "Erreur de traitement des webhooks HelloAsso"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:490
+#. Label of the iframe (Data) field in DocType 'Paymob Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid "Iframe"
+msgstr "Iframe"
+
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:491
 msgid "In Valid Request"
 msgstr "Requête invalide"
+
+#: payments/public/js/gateway_settings_section.js:394
+msgid "In the {0} table, add a row for your company."
+msgstr "Dans le tableau {0}, ajoutez une ligne pour votre société."
 
 #. Label of the industry_type_id (Data) field in DocType 'Paytm Settings'
 #: payments/payment_gateways/doctype/paytm_settings/paytm_settings.json
@@ -413,37 +633,40 @@ msgstr "ID du type d'industrie"
 msgid "Initiator Name"
 msgstr "Nom de l'initiateur"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:178
+#. Label of a Workspace Sidebar Item
+#: payments/workspace_sidebar/payment_gateways.json
+msgid "Integration Requests"
+msgstr "Demandes d'intégration"
+
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:175
 msgid "Invalid Checkout Request ID"
 msgstr "ID de demande de Checkout invalide"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:293
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:289
 msgid "Invalid Conversation ID"
 msgstr "ID de conversation invalide"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:143
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:172
+msgid "Invalid HMAC"
+msgstr "HMAC invalide"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:147
 msgid "Invalid Stripe plan or currency: {0} - {1}"
 msgstr "Plan ou devise Stripe invalide: {0} - {1}"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:522
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:662
 msgid "Invalid Subscription"
 msgstr "Abonnement invalide"
 
-#: payments/templates/pages/paytm_checkout.py:31
-#: payments/templates/pages/razorpay_checkout.py:48
+#: payments/templates/pages/paytm_checkout.py:31 payments/templates/pages/razorpay_checkout.py:48
 msgid "Invalid Token"
 msgstr "Jeton invalide"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:156
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:160
 msgid "Invalid currency for invoice item: {0} - {1}"
 msgstr "Devise invalide pour l'article de facturation: {0} - {1}"
 
-#: payments/payment_gateways/doctype/helloasso_settings/api.py:38
-#: payments/templates/pages/braintree_checkout.py:40
-#: payments/templates/pages/helloasso_checkout.py:36
-#: payments/templates/pages/integrations/gocardless_checkout.py:71
-#: payments/templates/pages/integrations/gocardless_confirmation.py:45
-#: payments/templates/pages/stripe_checkout.py:123
+#: payments/payment_gateways/doctype/helloasso_settings/api.py:38 payments/templates/pages/braintree_checkout.py:44 payments/templates/pages/helloasso_checkout.py:36 payments/templates/pages/integrations/gocardless_checkout.py:71 payments/templates/pages/integrations/gocardless_confirmation.py:45 payments/templates/pages/stripe_checkout.py:123
 msgid "Invalid link"
 msgstr "Lien invalide"
 
@@ -451,7 +674,7 @@ msgstr "Lien invalide"
 msgid "Invalid payment gateway credentials"
 msgstr "Identifiants de la passerelle de paiement invalides"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:166
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:170
 msgid "Invalid payment type: {0}"
 msgstr "Type de paiement invalide: {0}"
 
@@ -459,23 +682,27 @@ msgstr "Type de paiement invalide: {0}"
 msgid "Invalid token URL"
 msgstr "URL de jeton invalide"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:161
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:158
 msgid "Issue detected with Mpesa configuration, check the error logs for more details"
 msgstr "Erreur détectée dans votre configuration Mpesa, vérifiez le journal des erreurs pour plus de détails."
+
+#: payments/templates/pages/braintree_checkout.html:35
+msgid "Last name"
+msgstr "Nom"
 
 #: payments/templates/pages/integrations/gocardless_checkout.html:10
 msgid "Loading Payment System"
 msgstr "Chargement du système de paiement"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:215
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:216
 msgid "Looks like something is wrong with this site's Paypal configuration."
 msgstr "Il semble qu'il y ait une erreur avec la configuration Paypal de ce site."
 
-#: payments/utils/utils.py:94
+#: payments/utils/utils.py:145
 msgid "Looks like something is wrong with this site's payment gateway configuration. No payment has been made."
 msgstr "On dirait que quelque chose ne va pas dans la configuration de la passerelle de paiement de ce site. Aucun paiement n'a été effectué."
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:279
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:280
 msgid "Looks like something went wrong during the transaction. Since we haven't confirmed the payment, Paypal will automatically refund you this amount. If it doesn't, please send us an email and mention the Correlation ID: {0}."
 msgstr "On dirait que quelque chose s'est mal déroulé lors de la transaction. Puisque nous avons pas confirmé le paiement, PayPal vous remboursera automatiquement ce montant. Si ce n'est pas le cas, envoyez-nous un email et mentionnez l'ID de Corrélation: {0}."
 
@@ -489,10 +716,18 @@ msgstr "Mandat mis à jour avec succès"
 
 #. Description of the 'Redirect To' (Data) field in DocType 'PayPal Settings'
 #. Description of the 'Redirect To' (Data) field in DocType 'Razorpay Settings'
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
 msgid "Mention transaction completion page URL"
 msgstr "Mentionnez la page URL de fin de transaction"
+
+#. Description of the 'Redirect To' (Data) field in DocType 'Paymob Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid ""
+"Mention transaction completion page URL\n"
+"\n"
+msgstr ""
+"Indiquez l'URL de la page de finalisation de la transaction\n"
+"\n"
 
 #. Label of the merchant_code (Data) field in DocType 'Sumup Settings'
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
@@ -501,8 +736,7 @@ msgstr "Code marchant"
 
 #. Label of the merchant_id (Data) field in DocType 'Braintree Settings'
 #. Label of the merchant_id (Data) field in DocType 'Paytm Settings'
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
-#: payments/payment_gateways/doctype/paytm_settings/paytm_settings.json
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/payment_gateways/doctype/paytm_settings/paytm_settings.json
 msgid "Merchant ID"
 msgstr "ID de marchand"
 
@@ -511,9 +745,21 @@ msgstr "ID de marchand"
 msgid "Merchant Key"
 msgstr "Clé de marchand"
 
-#: payments/utils/utils.py:378
+#: payments/utils/utils.py:439
 msgid "Missing Dokos App"
 msgstr "Application Dokos manquante"
+
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:164
+msgid "Missing HMAC"
+msgstr "HMAC manquant"
+
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:192
+msgid "Missing order ID"
+msgstr "Identifiant de commande manquant"
+
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:69
+msgid "Missing order ID or amount"
+msgstr "Identifiant de commande ou montant manquant"
 
 #: payments/templates/pages/sumup.html:15
 msgid "Missing transaction ID"
@@ -523,7 +769,11 @@ msgstr "ID de transaction manquant"
 msgid "Mobile No"
 msgstr "N° de mobile"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:162
+#: payments/public/js/gateway_settings_section.js:190 payments/public/js/gateway_settings_section.js:367
+msgid "Modes of Payment"
+msgstr "Modes de paiement"
+
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:159
 msgid "Mpesa Express Error"
 msgstr "Erreur Mpesa Express"
 
@@ -532,33 +782,73 @@ msgid "Mpesa Receipt Number"
 msgstr "Numéro de reçu MPesa"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Mpesa Settings"
 msgstr "Paramètres Mpesa"
 
-#: payments/www/payments/index.py:121
+#: payments/www/payments/index.py:129
 msgid "My Account"
 msgstr "Mon compte"
+
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:241
+msgid "No Integration Request found for this order"
+msgstr "Aucune demande d'intégration trouvée pour cette commande"
+
+#: payments/public/js/gateway_settings_section.js:177
+msgid "No Mode of Payment configured for this gateway."
+msgstr "Aucun mode de paiement configuré pour cette passerelle."
+
+#: payments/public/js/gateway_settings_section.js:106
+msgid "No Payment Gateway Account configured yet."
+msgstr "Aucun compte de passerelle de paiement configuré."
 
 #: payments/www/payments/index.html:75
 msgid "No amount could be found for this payment link."
 msgstr "Aucun montant n'a pu être trouvé pour ce lien de paiement."
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:105
+#: payments/public/js/gateway_settings_section.js:147
+msgid "No fee account"
+msgstr "Aucun compte de frais"
+
+#: payments/public/js/gateway_settings_section.js:150
+msgid "No tax account"
+msgstr "Aucun compte de taxes"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:106
 msgid "No webhooks configured"
 msgstr "Aucun webhook n'est configuré"
+
+#: payments/public/js/gateway_settings_section.js:53
+msgid "Not configured"
+msgstr "Non configuré"
+
+#: payments/public/js/gateway_settings_section.js:70
+msgid "Not set"
+msgstr "Non défini"
+
+#: payments/public/js/gateway_settings_section.js:164
+msgid "Open"
+msgstr "Ouvrir"
+
+#: payments/public/js/gateway_settings_section.js:393
+msgid "Open or create a {0}."
+msgstr "Ouvrez ou créez un(e) {0}."
+
+#: payments/public/js/gateway_settings_section.js:81
+msgid "Open record"
+msgstr "Ouvrir l'enregistrement"
 
 #. Label of the organization_slug (Data) field in DocType 'HelloAsso Settings'
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
 msgid "Organization Slug"
 msgstr "Slug de l'organisation"
 
-#: payments/templates/pages/braintree_checkout.html:29
+#: payments/templates/pages/braintree_checkout.html:85
 msgid "Pay"
 msgstr "Payer"
 
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:174
-#: payments/public/js/floating_button/sumup_button.js:42
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:194 payments/public/js/floating_button/sumup_button.js:42
 msgid "Pay with SumUp"
 msgstr "Payer avec SumUp"
 
@@ -567,39 +857,68 @@ msgid "Pay {0}"
 msgstr "Payer {0}"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "PayPal Settings"
 msgstr "Paramètres PayPal"
 
-#: payments/www/payments/index.html:4 payments/www/payments/index.html:6
-#: payments/www/payments/index.html:58
+#: payments/www/payments/index.html:4 payments/www/payments/index.html:6 payments/www/payments/index.html:58
 msgid "Payment"
 msgstr "Paiement"
 
-#: payments/templates/pages/payment-cancel.html:3
-#: payments/templates/pages/payment-cancel.html:9
+#: payments/public/js/gateway_settings_section.js:230 payments/public/js/gateway_settings_section.js:301
+msgid "Payment Account"
+msgstr "Compte de paiement"
+
+#: payments/public/js/gateway_settings_section.js:121
+msgid "Payment Accounts"
+msgstr "Comptes de paiement"
+
+#. Name of a Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "Payment Analytics"
+msgstr "Analytique des paiements"
+
+#: payments/templates/pages/payment-cancel.html:3 payments/templates/pages/payment-cancel.html:9
 msgid "Payment Cancelled"
 msgstr "Paiement annulé"
+
+#. Label of the payment_config (Section Break) field in DocType 'Paymob
+#. Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid "Payment Config"
+msgstr "Configuration du paiement"
+
+#: payments/public/js/gateway_settings_section.js:19
+msgid "Payment Configuration"
+msgstr "Configuration du paiement"
 
 #: payments/templates/pages/integrations/gocardless_confirmation.html:10
 msgid "Payment Confirmation"
 msgstr "Confirmation de paiement"
 
-#: payments/templates/pages/payment-failed.html:3
-#: payments/templates/pages/payment-failed.html:9
+#. Label of the data (Code) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Payment Data"
+msgstr "Données de paiement"
+
+#. Label of a number card in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "Payment Error Logs"
+msgstr "Journaux d'erreurs de paiement"
+
+#: payments/templates/pages/payment-failed.html:3 payments/templates/pages/payment-failed.html:9
 msgid "Payment Failed"
 msgstr "Le paiement a échoué"
 
 #. Group in HelloAsso Settings's connections
 #. Name of a DocType
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
-#: payments/payments/doctype/payment_gateway/payment_gateway.json
-#: payments/utils/utils.py:204
+#. Label of the payment_gateway (Link) field in DocType 'Payment Session'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json payments/payments/doctype/payment_gateway/payment_gateway.json payments/payments/doctype/payment_session/payment_session.json payments/utils/utils.py:258
 msgid "Payment Gateway"
 msgstr "Passerelle de paiement"
 
-#: payments/payment_gateways/doctype/stripe_settings/idempotency.py:29
-#: payments/templates/pages/stripe_checkout.py:133
+#: payments/payment_gateways/doctype/stripe_settings/idempotency.py:29 payments/templates/pages/stripe_checkout.py:133
 msgid "Payment Gateway Error"
 msgstr "Erreur de passerelle de paiement"
 
@@ -609,19 +928,27 @@ msgstr "Erreur de passerelle de paiement"
 #. Label of the payment_gateway_name (Data) field in DocType 'Mpesa Settings'
 #. Label of the gateway_name (Data) field in DocType 'Stancer Settings'
 #. Label of the gateway_name (Data) field in DocType 'Stripe Settings'
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json payments/payment_gateways/doctype/stancer_settings/stancer_settings.json payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
 msgid "Payment Gateway Name"
 msgstr "Nom de la passerelle de paiement"
 
+#. Label of the payment_gateway_reference (Data) field in DocType 'Payment
+#. Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Payment Gateway Reference"
+msgstr "Référence de la passerelle de paiement"
+
+#. Label of a Workspace Sidebar Item
+#: payments/workspace_sidebar/payment_gateways.json
+msgid "Payment Gateway Settings"
+msgstr "Paramètres de la passerelle de paiement"
+
+#. Label of a Desktop Icon
 #. Group in Stancer Settings's connections
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings_dashboard.py:7
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings_dashboard.py:7
+#. Name of a Workspace
+#. Title of a Workspace Sidebar
+#. Label of a Workspace Sidebar Item
+#: payments/desktop_icon/payment_gateways.json payments/payment_gateways/doctype/braintree_settings/braintree_settings_dashboard.py:7 payments/payment_gateways/doctype/gocardless_settings/gocardless_settings_dashboard.py:7 payments/payment_gateways/doctype/helloasso_settings/helloasso_settings_dashboard.py:7 payments/payment_gateways/doctype/mpesa_settings/mpesa_settings_dashboard.py:7 payments/payment_gateways/doctype/paymob_settings/paymob_settings_dashboard.py:7 payments/payment_gateways/doctype/paypal_settings/paypal_settings_dashboard.py:7 payments/payment_gateways/doctype/paytm_settings/paytm_settings_dashboard.py:7 payments/payment_gateways/doctype/razorpay_settings/razorpay_settings_dashboard.py:7 payments/payment_gateways/doctype/stancer_settings/stancer_settings.json payments/payment_gateways/doctype/stancer_settings/stancer_settings_dashboard.py:7 payments/payment_gateways/doctype/stripe_settings/stripe_settings_dashboard.py:7 payments/payment_gateways/doctype/sumup_settings/sumup_settings_dashboard.py:7 payments/payment_gateways/workspace/payment_gateways/payment_gateways.json payments/workspace_sidebar/payment_gateways.json
 msgid "Payment Gateways"
 msgstr "Passerelles de paiement"
 
@@ -629,9 +956,14 @@ msgstr "Passerelles de paiement"
 msgid "Payment In Progress"
 msgstr "Paiement en cours..."
 
-#: payments/www/payments/index.py:117
+#: payments/www/payments/index.py:125
 msgid "Payment Instructions"
 msgstr "Instructions de paiement"
+
+#. Label of the payment_integration (Int) field in DocType 'Paymob Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid "Payment Integration"
+msgstr "Intégration de paiement"
 
 #. Label of the section_break_zxbl (Section Break) field in DocType 'Stancer
 #. Settings'
@@ -639,13 +971,40 @@ msgstr "Instructions de paiement"
 msgid "Payment Methods"
 msgstr "Méthodes de paiement"
 
+#. Label of a Workspace Sidebar Item
+#: payments/workspace_sidebar/payment_gateways.json
+msgid "Payment Providers"
+msgstr "Fournisseurs de paiement"
+
+#: payments/overrides/payment_entry.py:78
+msgid "Payment Refund Error"
+msgstr "Erreur de remboursement"
+
+#. Label of a Workspace Sidebar Item
+#: payments/workspace_sidebar/payment_gateways.json
+msgid "Payment Requests"
+msgstr "Demandes de paiement"
+
+#. Name of a DocType
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Payment Session"
+msgstr "Session de paiement"
+
 #: payments/templates/pages/payment-success.html:3
 msgid "Payment Success"
 msgstr "Paiement effectué avec succès"
 
-#: payments/utils/utils.py:205
+#: payments/utils/utils.py:259
 msgid "Payment Type"
 msgstr "Type de paiement"
+
+#: payments/public/js/gateway_settings_section.js:349
+msgid "Payment account added"
+msgstr "Compte de paiement ajouté"
+
+#: payments/public/js/gateway_settings_section.js:246
+msgid "Payment account updated"
+msgstr "Compte de paiement mis à jour"
 
 #: payments/utils/utils.py:30
 msgid "Payment custom redirect error"
@@ -663,29 +1022,49 @@ msgstr "La passerelle de paiement {0} ne permet pas les abonnements"
 msgid "Payment in progress"
 msgstr "Paiement en cours..."
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:137
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:150
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:141 payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:154
 msgid "Payment plan {0} is in currency {1}, not {2}."
 msgstr "Le plan de paiement {0} est en devise {1} au lieu de {2}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:134
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:138
 msgid "Payment plan {0} is no longer active."
 msgstr "Le plan de paiement {0} n'est plus actif"
 
-#: payments/config/desktop.py:5 payments/utils/utils.py:202
+#: payments/config/desktop.py:5 payments/utils/utils.py:256
 msgid "Payments"
 msgstr "Paiements"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/paytm_settings/paytm_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json payments/workspace_sidebar/payment_gateways.json
+msgid "Paymob Settings"
+msgstr "Paramètres Paymob"
+
+#. Name of a DocType
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/paytm_settings/paytm_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Paytm Settings"
 msgstr "Paramètres Paytm"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:283
+#. Option for the 'Status' (Select) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Pending"
+msgstr "En attente"
+
+#. Label of a number card in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "Pending Payment Requests"
+msgstr "Demandes de paiement en attente"
+
+#: payments/templates/pages/braintree_checkout.html:47
+msgid "Phone"
+msgstr "Téléphone"
+
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:279
 msgid "Please check your configuration and try again"
 msgstr "Veuillez vérifier votre configuration et réessayer"
 
-#: payments/www/payments/index.py:108
+#: payments/www/payments/index.py:116
 msgid "Please contact us to get the payment instructions"
 msgstr "Veuillez nous contacter pour obtenir les instructions de paiement."
 
@@ -693,7 +1072,7 @@ msgstr "Veuillez nous contacter pour obtenir les instructions de paiement."
 msgid "Please define your GoCardless account in the webhook URL's query string"
 msgstr "Veuillez indiquer votre compte GoCardless dans les paramètres d'URL du webhook"
 
-#: payments/payment_gateways/doctype/helloasso_settings/__init__.py:58
+#: payments/payment_gateways/doctype/helloasso_settings/__init__.py:63
 msgid "Please define your HelloAsso account in the webhook URL's query string"
 msgstr "Veuillez indiquer le nom de vos paramètres HelloAsso dans les paramètres d'URL du webhook"
 
@@ -701,7 +1080,7 @@ msgstr "Veuillez indiquer le nom de vos paramètres HelloAsso dans les paramètr
 msgid "Please define your Stancer account in the webhook URL's query string"
 msgstr "Veuillez définir votre compte Stancer dans les paramètres de l'URL de webhook"
 
-#: payments/payment_gateways/doctype/stripe_settings/__init__.py:65
+#: payments/payment_gateways/doctype/stripe_settings/__init__.py:69
 msgid "Please define your Stripe account in the webhook URL's query string"
 msgstr "Veuillez indiquer votre compte Stripe dans les paramètres d'URL du webhook"
 
@@ -725,7 +1104,7 @@ msgstr "Veuillez sélectionner un champ {0}."
 msgid "Please select another payment method. Braintree does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Braintree ne prend pas en charge les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:109
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:130
 msgid "Please select another payment method. GoCardless does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. GoCardless ne supporte pas les transactions en devise '{0}'"
 
@@ -745,19 +1124,23 @@ msgstr "Veuillez choisir un autre mode de paiement. PayPal ne prend pas en charg
 msgid "Please select another payment method. Paytm does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Paytm ne prend pas en charge les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:111
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:242
 msgid "Please select another payment method. Razorpay does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Razorpay ne prend pas en charge les transactions en devise ‘{0}'"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:52
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:61
 msgid "Please select another payment method. Stancer does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Stancer ne prend pas en charge les transactions en devise ‘{0}'"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:116
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:120
 msgid "Please select another payment method. Stripe does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Stripe ne prend pas en charge les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:41
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:79
+msgid "Please select another payment method. SumUp does not support transactions in currency '{0}'"
+msgstr "Veuillez sélectionner un autre moyen de paiement. SumUp ne prend pas en charge les transactions en devise « {0} »"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:50
 msgid "Please select at least one payment method"
 msgstr "Veuillez sélectionner au moins une méthode de paiement"
 
@@ -765,29 +1148,29 @@ msgstr "Veuillez sélectionner au moins une méthode de paiement"
 msgid "Please set a payment gateway for reference document {0} {1}"
 msgstr "Veuillez définir une passerelle de paiement pour le document de référence {0} {1}"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.js:19
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.js:20
 msgid "Please set the initiator name and the security credential"
 msgstr "Veuillez indiquer le nom de l'initiateur et les identifiants de sécurité"
 
+#: payments/templates/pages/braintree_checkout.html:66
+msgid "Postal code"
+msgstr "Code postal"
+
 #. Label of the private_key (Password) field in DocType 'Braintree Settings'
 #. Label of the private_key (Password) field in DocType 'Stancer Settings'
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
 msgid "Private Key"
 msgstr "Clé privée"
 
-#: payments/templates/includes/payment_methods.js:28
-#: payments/templates/includes/payment_methods.js:77
-#: payments/templates/includes/payment_methods.js:137
+#: payments/templates/includes/braintree_checkout.js:103 payments/templates/includes/payment_methods.js:28 payments/templates/includes/payment_methods.js:77 payments/templates/includes/payment_methods.js:137
 msgid "Processing..."
 msgstr "Traitement en cours..."
 
 #. Label of the public_key (Data) field in DocType 'Braintree Settings'
+#. Label of the public_key (Password) field in DocType 'Paymob Settings'
 #. Label of the public_key (Data) field in DocType 'Stancer Settings'
 #. Label of the public_key (Data) field in DocType 'Sumup Settings'
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/payment_gateways/doctype/paymob_settings/paymob_settings.json payments/payment_gateways/doctype/stancer_settings/stancer_settings.json payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Public Key"
 msgstr "Clé publique"
 
@@ -797,18 +1180,19 @@ msgid "Publishable Key"
 msgstr "Clé publiable"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Razorpay Settings"
 msgstr "Paramètres Razorpay"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:361
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:496
 msgid "Razorpay Signature Verification Failed"
 msgstr "Echec de la vérification de la signature Razorpay"
 
+#. Label of the redirect_to (Data) field in DocType 'Paymob Settings'
 #. Label of the redirect_to (Data) field in DocType 'PayPal Settings'
 #. Label of the redirect_to (Data) field in DocType 'Razorpay Settings'
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json payments/payment_gateways/doctype/paypal_settings/paypal_settings.json payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
 msgid "Redirect To"
 msgstr "Rediriger vers"
 
@@ -826,6 +1210,17 @@ msgstr "Redirection en cours"
 msgid "Redirection in progress"
 msgstr "Redirection In Progress"
 
+#. Label of the reference_doctype (Link) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Reference Doctype"
+msgstr "Type de document de référence"
+
+#. Label of the reference_name (Dynamic Link) field in DocType 'Payment
+#. Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Reference Name"
+msgstr "Nom de référence"
+
 #: payments/templates/pages/stripe_checkout.py:74
 msgid "Reference document must have a value for the `{0}` field in order to setup Stripe Checkout for future payments."
 msgstr "Le document de référence doit avoir une valeur pour le champ `{0}` afin de paramétrer Stripe Checkout pour les futurs paiements."
@@ -834,8 +1229,19 @@ msgstr "Le document de référence doit avoir une valeur pour le champ `{0}` afi
 msgid "Reference: {0} {1}"
 msgstr "Référence : {0} {1}"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:9
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:173
+#: payments/public/js/payment_entry.js:15
+msgid "Refund"
+msgstr "Remboursement"
+
+#: payments/public/js/payment_entry.js:37
+msgid "Refund completed"
+msgstr "Remboursement effectué"
+
+#: payments/public/js/payment_entry.js:25
+msgid "Refund in progress"
+msgstr "Remboursement en cours"
+
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:9 payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:193
 msgid "Request for Payment"
 msgstr "Demande de paiements"
 
@@ -848,10 +1254,22 @@ msgstr "Solde réservé"
 msgid "Sandbox"
 msgstr "Sandbox"
 
+#: payments/public/js/gateway_settings_section.js:253 payments/public/js/gateway_settings_section.js:330
+msgid "Save"
+msgstr "Enregistrer"
+
+#: payments/public/js/gateway_settings_section.js:397
+msgid "Save the Mode of Payment."
+msgstr "Enregistrez le mode de paiement."
+
+#: payments/public/js/gateway_settings_section.js:54
+msgid "Save this document to create the Payment Gateway record."
+msgstr "Enregistrez ce document pour créer la fiche Passerelle de paiement."
+
+#. Label of the secret_key (Password) field in DocType 'Paymob Settings'
 #. Label of the secret_key (Password) field in DocType 'Stripe Settings'
 #. Label of the secret_key (Password) field in DocType 'Sumup Settings'
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json payments/payment_gateways/doctype/stripe_settings/stripe_settings.json payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Secret Key"
 msgstr "Clé secrète"
 
@@ -861,18 +1279,21 @@ msgstr "Clé secrète"
 msgid "Security Credential"
 msgstr "Identifiants de sécurité"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:106
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:237
 msgid "Seems API Key or API Secret is wrong !!!"
 msgstr "Il semble que la Clé API ou le Secret API soient incorrects."
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:245
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:380
 msgid "Seems issue with server's razorpay config. Don't worry, in case of failure amount will get refunded to your account."
 msgstr "Il semble y avoir un problème avec la configuration razorpay du serveur. Ne vous inquiétez pas, en cas d'échec le montant sera remboursé sur votre compte."
 
-#: payments/templates/pages/paytm_checkout.py:32
-#: payments/templates/pages/razorpay_checkout.py:49
+#: payments/templates/pages/paytm_checkout.py:32 payments/templates/pages/razorpay_checkout.py:49
 msgid "Seems token you are using is invalid!"
 msgstr "Le jeton que vous utilisez est invalide!"
+
+#: payments/public/js/gateway_settings_section.js:236
+msgid "Select the bank/cash account for this gateway account."
+msgstr "Sélectionnez le compte bancaire ou de caisse pour ce compte de passerelle."
 
 #: payments/www/payments/index.html:62
 msgid "Select your payment method"
@@ -880,8 +1301,7 @@ msgstr "Sélectionnez une méthode de paiement"
 
 #. Label of the sepa (Check) field in DocType 'Stancer Settings'
 #. Label of the sepa_debit (Check) field in DocType 'Stripe Settings'
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
 msgid "Sepa Direct Debit"
 msgstr "Prélèvement Sepa"
 
@@ -889,14 +1309,27 @@ msgstr "Prélèvement Sepa"
 msgid "Sepa Mandates"
 msgstr "Mandats Sepa"
 
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:221
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:244
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:220 payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:379
 msgid "Server Error"
 msgstr "Erreur du Serveur"
 
+#: payments/public/js/gateway_settings_section.js:315
+msgid "Set as Default"
+msgstr "Définir par défaut"
+
+#: payments/public/js/gateway_settings_section.js:396
+msgid "Set the {0}, and optionally fee/tax accounts."
+msgstr "Définissez le {0}, et éventuellement les comptes de frais et de taxes."
+
+#: payments/public/js/gateway_settings_section.js:384
+msgctxt "<em></em>"
+msgid "Set {0} = {1}."
+msgstr "Définir {0} = {1}."
+
 #. Label of the settings_section (Section Break) field in DocType 'GoCardless
 #. Settings'
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Settings"
 msgstr "Paramètres"
 
@@ -904,7 +1337,7 @@ msgstr "Paramètres"
 msgid "Setup automatic payments for {0} {1}"
 msgstr "Configurez les paiement automatiques pour le·la {0} {1}"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:84
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:85
 msgid "Show Stancer Webhooks"
 msgstr "Afficher les webhooks Stancer"
 
@@ -918,8 +1351,7 @@ msgstr "Signature"
 msgid "Skip Success Screen on App"
 msgstr "Ne pas afficher la page d'envoi du reçu sur l'application"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:278
-#: payments/utils/utils.py:93
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:279 payments/utils/utils.py:144
 msgid "Something went wrong"
 msgstr "Quelque chose s'est mal passé"
 
@@ -929,19 +1361,24 @@ msgid "Staging"
 msgstr "Test"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Stancer Settings"
 msgstr "Paramètres Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:369
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:436
 msgid "Stancer direct processing failed for {0}"
 msgstr "Le traitement direct par Stancer a échoué à cause {0}"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:409
+#: payments/overrides/payment_entry.py:103
+msgid "Stancer refund error"
+msgstr "Erreur de remboursement Stancer"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:519
 msgid "Stancer webhook creation error"
 msgstr "Erreur de création de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:422
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:532
 msgid "Stancer webhook deletion error"
 msgstr "Erreur de suppression de webhook Stancer"
 
@@ -949,36 +1386,43 @@ msgstr "Erreur de suppression de webhook Stancer"
 msgid "Stancer webhook error"
 msgstr "Erreur de webhook Stancer"
 
+#. Label of the status (Select) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Status"
+msgstr "Statut"
+
 #: payments/payment_gateways/doctype/stripe_settings/api/errors.py:10
 msgid "Stripe Gateway Error"
 msgstr "Erreur de passerelle Stripe"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Stripe Settings"
 msgstr "Paramètres Stripe"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:111
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:115
 msgid "Stripe connection could not be initialized.<br>Error: {0}"
 msgstr "La connexion Stripe n'a pas pu être initialisée.<br>Erreur: {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:219
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:221
 msgid "Stripe direct processing failed for {0}"
 msgstr "Le traitement direct du paiement par Stripe a échoué pour {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:529
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:584
 msgid "Stripe webhook creation error"
 msgstr "Erreur de création de webhook Stripe"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:541
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:596
 msgid "Stripe webhook deletion error"
 msgstr "Erreur de suppression de webhook Stripe"
 
-#: payments/payment_gateways/doctype/stripe_settings/__init__.py:66
+#: payments/payment_gateways/doctype/stripe_settings/__init__.py:70
 msgid "Stripe webhook error"
 msgstr "Erreur de webhook Stripe"
 
-#: payments/templates/pages/payment-success.html:9
+#. Option for the 'Status' (Select) field in DocType 'Payment Session'
+#: payments/payments/doctype/payment_session/payment_session.json payments/templates/pages/payment-success.html:9
 msgid "Success"
 msgstr "Succès"
 
@@ -988,26 +1432,25 @@ msgid "Success redirect URL"
 msgstr "URL de redirection en cas de succès"
 
 #. Name of a DocType
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
+#. Label of a Workspace Sidebar Item
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json payments/workspace_sidebar/payment_gateways.json
 msgid "Sumup Settings"
 msgstr "Paramètres SumUp"
 
 #. Name of a role
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
-#: payments/payment_gateways/doctype/paytm_settings/paytm_settings.json
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
-#: payments/payments/doctype/payment_gateway/payment_gateway.json
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json payments/payment_gateways/doctype/paymob_settings/paymob_settings.json payments/payment_gateways/doctype/paypal_settings/paypal_settings.json payments/payment_gateways/doctype/paytm_settings/paytm_settings.json payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json payments/payment_gateways/doctype/stancer_settings/stancer_settings.json payments/payment_gateways/doctype/stripe_settings/stripe_settings.json payments/payment_gateways/doctype/sumup_settings/sumup_settings.json payments/payments/doctype/payment_gateway/payment_gateway.json payments/payments/doctype/payment_session/payment_session.json
 msgid "System Manager"
 msgstr "Responsable Système"
 
-#: payments/templates/includes/braintree_checkout.js:28
+#: payments/public/js/gateway_settings_section.js:149
+msgid "Tax account"
+msgstr "Compte de taxes"
+
+#: payments/public/js/gateway_settings_section.js:150
+msgid "Tax account not set"
+msgstr "Compte de taxes non défini"
+
+#: payments/templates/includes/braintree_checkout.js:127
 msgid "The bank could not authenticate this card. Please try again or contact your bank."
 msgstr "La banque n'a pas pu authentifier cette carte. Veuillez réessayer ou contacter votre banque."
 
@@ -1027,20 +1470,23 @@ msgstr "Le paiement a échoué. Veuillez vérifier l'application SumUp."
 msgid "The payment gateway is not configured correctly. Please contact us."
 msgstr "La passerelle de paiement n'est pas configuré correctement. Veuillez nous contacter."
 
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:93
-#: payments/payment_gateways/doctype/stripe_settings/webhook_events/base.py:44
+#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:93 payments/payment_gateways/doctype/stripe_settings/webhook_events/base.py:44
 msgid "The reference document does not exist"
 msgstr "Le document de référence n'existe pas"
 
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:97
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:113
 msgid "The reference document should be one of the following: {0}"
 msgstr "Le document de référence doit être parmi les suivants: {0}"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:100
+msgid "The refunded amount must be positive"
+msgstr "Le montant remboursé doit être positif"
 
 #: payments/overrides/payment_webform.py:26
 msgid "The selected document type ({0}) must contain a `{1}` field. This field is used to store data when the form is submitted. Required fields are: {2}"
 msgstr "Le type de document sélectionné ({0}) doit contenir un champ `{1}`. Ce champ est utilisé pour enregistrer les données lors de l'envoi du formulaire. Les champs obligatoires sont : {2}"
 
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:222
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:221
 msgid "There seems to be an issue with the server's braintree configuration. Don't worry, in case of failure, the amount will get refunded to your account."
 msgstr "Il semble y avoir un problème avec la configuration de Braintree sur le serveur. Ne vous inquiétez pas, en cas d'échec, le montant sera remboursé sur votre compte."
 
@@ -1050,9 +1496,13 @@ msgstr "Il semble y avoir un problème avec la configuration de Braintree sur le
 msgid "These payment methods must also be enabled in your Stripe dashboard"
 msgstr "Ces modes de paiement doivent aussi être activées dans votre tableau de bord Stripe"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:72
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:86
 msgid "This customer has no valid mandate"
 msgstr "Ce client n'a pas de mandat valide"
+
+#: payments/overrides/payment_entry.py:84
+msgid "This document is not available for refund."
+msgstr "Ce document n'est pas disponible pour un remboursement."
 
 #: payments/payment_gateways/doctype/stripe_settings/webhook_events/base.py:40
 msgid "This event contains no metadata"
@@ -1066,20 +1516,19 @@ msgstr "Cet événement ne contient pas de métadonnées"
 msgid "This link is not valid or not activated yet."
 msgstr "Ce lien n'est pas valide ou n'a pas encore été activé."
 
-#: payments/payment_gateways/doctype/helloasso_settings/api.py:38
-#: payments/templates/pages/braintree_checkout.py:40
-#: payments/templates/pages/helloasso_checkout.py:36
-#: payments/templates/pages/integrations/gocardless_checkout.py:71
-#: payments/templates/pages/integrations/gocardless_confirmation.py:45
-#: payments/templates/pages/stripe_checkout.py:123
+#: payments/payment_gateways/doctype/helloasso_settings/api.py:38 payments/templates/pages/braintree_checkout.py:44 payments/templates/pages/helloasso_checkout.py:36 payments/templates/pages/integrations/gocardless_checkout.py:71 payments/templates/pages/integrations/gocardless_confirmation.py:45 payments/templates/pages/stripe_checkout.py:123
 msgid "This link is not valid.<br>Please contact us."
 msgstr "Ce lien n'est pas valide.<br>Veuillez nous contacter."
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:146
+#: payments/payments/doctype/payment_session/payment_session.py:29
+msgid "This payment has already been completed successfully."
+msgstr "Ce paiement a déjà été effectué avec succès."
+
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:167
 msgid "This payment has not been paid out yet"
 msgstr "Ce paiement n'a pas encore été versé"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:292
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:299
 msgid "This payment method will be used for subsequent recurring payments."
 msgstr "Cette méthode de paiement sera utilisée pour les prochains paiements récurrents."
 
@@ -1087,12 +1536,7 @@ msgstr "Cette méthode de paiement sera utilisée pour les prochains paiements r
 msgid "This request has already been completed within the last 24 hours.<br> Please contact us for any question."
 msgstr "Cette demande a déjà été complétée au cours des 24 dernières heures.<br> Veuillez nous contacter si vous avez des questions."
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:201
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:81
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:115
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:290
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:436
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:495
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:227 payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:81 payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:115 payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:298 payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:546 payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:551
 msgid "This type of event is not handled"
 msgstr "Ce type d'événement n'est pas géré"
 
@@ -1100,6 +1544,21 @@ msgstr "Ce type d'événement n'est pas géré"
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
 msgid "Till Number"
 msgstr "Numéro de caisse"
+
+#. Label of the token (Password) field in DocType 'Paymob Settings'
+#: payments/payment_gateways/doctype/paymob_settings/paymob_settings.json
+msgid "Token"
+msgstr "Jeton"
+
+#. Label of a number card in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "Total Integration Requests"
+msgstr "Total des demandes d'intégration"
+
+#. Label of a number card in the Payment Analytics Workspace
+#: payments/payments/workspace/payment_analytics/payment_analytics.json
+msgid "Total Payment Requests"
+msgstr "Total des demandes de paiement"
 
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:119
 msgid "Transaction Error"
@@ -1122,18 +1581,14 @@ msgstr "Mettre à jour le statut du paiement"
 #. Label of the use_sandbox (Check) field in DocType 'GoCardless Settings'
 #. Label of the use_sandbox (Check) field in DocType 'HelloAsso Settings'
 #. Label of the paypal_sandbox (Check) field in DocType 'PayPal Settings'
-#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+#: payments/payment_gateways/doctype/braintree_settings/braintree_settings.json payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "Use Sandbox"
 msgstr "Utiliser la sandbox"
 
 #. Label of the webhook_secret_key (Password) field in DocType 'Stancer
 #. Settings'
 #. Label of the webhook_secret_key (Password) field in DocType 'Stripe
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
 msgid "Webhook Secret Key"
 msgstr "Clé secrète de webhook"
 
@@ -1142,11 +1597,7 @@ msgstr "Clé secrète de webhook"
 msgid "Webhook URL"
 msgstr "URL du webhook"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:43
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:80
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:116
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:40
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:77
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:44 payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:81 payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:117 payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:41 payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:78
 msgid "Webhooks"
 msgstr "Webhooks"
 
@@ -1155,27 +1606,23 @@ msgstr "Webhooks"
 msgid "Webhooks Secret"
 msgstr "Secret de webhook"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:33
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:30
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:34 payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:31
 msgid "Webhooks creation failed. Please check the error logs"
 msgstr "La création des webhooks a échoué. Veuillez vérifier le journal des erreurs."
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:27
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:24
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:28 payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:25
 msgid "Webhooks creation in progress"
 msgstr "Création des webhooks en cours"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:70
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:67
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:71 payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:68
 msgid "Webhooks deletion failed. Please check the error logs"
 msgstr "La suppression des webhooks a échoué. Veuillez vérifier le journal des erreurs."
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:64
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:61
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:65 payments/payment_gateways/doctype/stripe_settings/stripe_settings.js:62
 msgid "Webhooks deletion in progress"
 msgstr "Suppression des webhooks en cours"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:108
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:109
 msgid "Webhooks fetching failed. Please check the error logs"
 msgstr "La récupération des webhooks a échoué. Veuillez vérifier les journaux d'erreur"
 
@@ -1224,6 +1671,6 @@ msgstr "[Portail] Erreur de récupération des méthodes de paiement Stripe pour
 msgid "[Portal] Stripe payment source deletion error"
 msgstr "[Portail] Erreur de suppression d'une source de paiement Stripe"
 
-#: payments/utils/utils.py:69 payments/utils/utils.py:74
+#: payments/utils/utils.py:120 payments/utils/utils.py:125
 msgid "{0} Settings not found"
 msgstr "Paramètres {0} introuvables"
