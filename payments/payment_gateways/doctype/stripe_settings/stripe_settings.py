@@ -209,7 +209,9 @@ class StripeSettings(PaymentGatewayController):
 				"customer_id",
 			)
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
+	def immediate_payment_processing(
+		self, reference, customer, amount, currency, description, metadata, transaction_date=None
+	):
 		try:
 			stripe_customer_id = self.get_stripe_customer_id(customer)
 			payment_intent_id = self.create_payment_intent(
@@ -440,148 +442,8 @@ class StripeSettings(PaymentGatewayController):
 
 		return payment_intent_doc
 
-	def on_payment_success(self, payment_request_doctype: str, payment_request: str):  # TODO: Commonify
-		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
-		if payment_request_doc.get("status") == "Paid":
-			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
-			raise frappe.Redirect
-
-		payment_intent = self.get_payment_intent_from_reference(
-			payment_request_doc.get("transaction_reference") or payment_request_doc.get("reference_no")
-		)
-
-		status = "Failed"
-		reference_no = None
-		if payment_intent:
-			status = self.get_payment_intent_status(payment_intent)
-			reference_no = payment_intent.get("id")
-			if (
-				payment_intent.get("customer")
-				and payment_intent.get("payment_method", {}).get("id")
-				and payment_intent.get("payment_method", {}).get("type")
-			):
-				self.register_customer(
-					payment_intent.get("customer"),
-					payment_intent.get("payment_method", {}).get("type"),
-					payment_intent.get("payment_method", {}).get("id"),
-					payment_request_doc.customer,
-				)
-				frappe.db.commit()  # To fix: Can currently be called from a GET method
-
-		if not reference_no and payment_request_doc.get("transaction_reference"):
-			reference_no = payment_request_doc.transaction_reference
-
-		elif not reference_no and payment_request_doc.get("reference_no"):
-			reference_no = payment_request_doc.reference_no
-
-		# payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
-
-		if status == "Paid":
-			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
-		elif status == "Pending":
-			self.on_payment_success(payment_request_doctype, payment_request)
-		else:
-			frappe.local.flags.redirect_location = self.failure_redirect_url or "payment-failed"
-
-		raise frappe.Redirect
-
-	def get_payment_intent_from_reference(self, reference=None):
-		return self.get_processed_payment_intent(reference) if reference else {}
-
-	def get_payment_intent_status(self, payment_intent):
-		status = "Pending"
-		if payment_intent.get("status") in PAYMENT_STATUSES["success"]:
-			status = "Paid"
-		elif payment_intent.get("status") in PAYMENT_STATUSES["failure"]:
-			status = "Failed"
-
-		return status
-
-	def register_customer(self, stripe_customer, payment_method, payment_method_id, customer):
-		payment_gateway = frappe.db.get_value(
-			"Payment Gateway",
-			dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0),
-		)
-
-		for row in frappe.get_all(
-			"Payment Gateways References",
-			filters={
-				"parenttype": "Customer",
-				"parent": customer,
-				"payment_gateway": payment_gateway,
-			},
-			fields=["customer_id", "payment_method", "payment_method_id", "name"],
-		):
-			if not (
-				row.customer_id == stripe_customer
-				and row.payment_method == payment_method
-				and row.payment_method_id == payment_method_id
-			):
-				frappe.db.set_value("Payment Gateways References", row.name, "customer_id", stripe_customer)
-				frappe.db.set_value("Payment Gateways References", row.name, "payment_method", payment_method)
-				frappe.db.set_value(
-					"Payment Gateways References", row.name, "payment_method_id", payment_method_id
-				)
-		else:
-			new_reference = frappe.new_doc("Payment Gateways References")
-			new_reference.parenttype = "Customer"
-			new_reference.parent = customer
-			new_reference.update(
-				{
-					"payment_gateway": payment_gateway,
-					"customer_id": stripe_customer,
-					"payment_method": payment_method,
-					"payment_method_id": payment_method_id,
-				}
-			)
-			new_reference.insert(ignore_permissions=True)
-
-		if not frappe.db.get_value("Customer", customer, "mode_of_payment"):
-			frappe.db.set_value("Customer", customer, "mode_of_payment", payment_method)
-
-
-def handle_webhooks(**kwargs):
-	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
-
-	if integration_request.service_document in ["charge", "payment_intent", "invoice", "checkout"]:
-		StripeWebhooksController(**kwargs)
-	elif integration_request.service_document in ["setup_intent"]:
-		StripeSetupWebhooksController(**kwargs)
-	else:
-		integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
-
-
-@frappe.whitelist()
-def create_delete_webhooks(settings, action="create"):
-	stripe_settings = frappe.get_doc("Stripe Settings", settings)
-	url = f"{frappe.utils.get_url(WEBHOOK_ENDPOINT)}{stripe_settings.name}"
-
-	if action == "create":
-		return create_webhooks(stripe_settings, url)
-	elif action == "delete":
-		return delete_webhooks(stripe_settings, url)
-
-
-def create_webhooks(stripe_settings, url):
-	webhook_controllers: list = [
-		StripeWebhooksController,
-		StripeSetupWebhooksController,
-	]
-	enabled_events: set[str] = set()
-	for controller_cls in webhook_controllers:
-		# TODO: Maybe throw if duplicate events are added
-		enabled_events.update(controller_cls.get_handled_events())
-	enabled_events = list(sorted(enabled_events))
-
-	try:
-		result = StripeWebhookEndpoint(stripe_settings).create(url, enabled_events)
-		if result:
-			frappe.db.set_value(
-				"Stripe Settings", stripe_settings.name, "webhook_secret_key", result.get("secret")
-			)
-		return result
-	except Exception:
-		frappe.log_error(_("Stripe webhook creation error"))
+		if redirect_to:
+			redirect_url += ("&" if "?" in redirect_url else "?") + urlencode({"redirect_to": redirect_to})
 
 
 def delete_webhooks(stripe_settings, url):
