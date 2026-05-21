@@ -60,6 +60,7 @@
 		"cur_list": true,
 		"cur_tree": true,
 		"cur_pos": true,
+		"payments": true,
 		"msg_dialog": true,
 		"is_null": true,
 		"in_list": true,
