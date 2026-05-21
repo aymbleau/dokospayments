@@ -9,9 +9,14 @@ frappe.provide("payments");
 payments.render_gateway_setup_section = function (frm) {
 	if (frm.doc.__islocal) return;
 
+	let args = { doctype: frm.doctype, name: frm.doc.name }
+	if (frappe.model.is_single(frm.doctype)) {
+		args = { doctype: frm.doctype }
+	}
+
 	frappe.call({
 		method: "payments.utils.gateway_setup.get_gateway_setup_data",
-		args: { doctype: frm.doctype, name: frm.doc.name },
+		args: args,
 		callback(r) {
 			if (!r || !r.message) return;
 			const html = payments._build_gateway_setup_html(r.message);
@@ -362,7 +367,7 @@ payments._open_add_account_overlay = function (frm, data) {
 
 payments._open_configure_mop_overlay = function (frm, data) {
 	if (!payments._mop_overlay) {
-		const parent = $(".layout-main-section");
+		const parent = $(frm.page.wrapper).find(".page-overlay");
 		payments._mop_overlay = new frappe.views.dodock_drawer({
 			title: __("Modes of Payment"),
 			parent: parent,
@@ -409,7 +414,10 @@ payments._open_configure_mop_overlay = function (frm, data) {
 	const footer = document.createElement("div");
 	footer.classList.add("gws-overlay-footer");
 	footer.innerHTML = `<button class="btn btn-default btn-sm" data-action="close">${__("Close")}</button>`;
-	footer.querySelector("[data-action='close']").addEventListener("click", () => overlay.close());
+	footer.querySelector("[data-action='close']").addEventListener("click", () => {
+		overlay.close();
+		payments.render_gateway_setup_section(frm);
+	});
 	overlay.bottomSection.appendChild(footer);
 
 	overlay.open();
