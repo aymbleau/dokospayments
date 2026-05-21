@@ -34,9 +34,6 @@ app_include_js = "payments.bundle.js"
 # webform_include_js = {"doctype": "public/js/doctype.js"}
 # webform_include_css = {"doctype": "public/css/doctype.css"}
 
-# include js in page
-# page_js = {"page" : "public/js/file.js"}
-
 # include js in doctype views
 doctype_js = {
 	"Payment Request": "public/js/payment_request.js",
