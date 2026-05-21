@@ -222,7 +222,7 @@ def update_payment_request_status(payment_request):
 
 
 def update_payment_requests_statuses():
-	gateways_with_on_payment_success_method = ["Stancer Settings", "HelloAsso Settings"]
+	gateways_with_on_payment_success_method = ["Stancer Settings", "HelloAsso Settings", "Sumup Settings"]
 	payment_gateways = frappe.get_all(
 		"Payment Gateway",
 		filters={"disabled": 0, "gateway_settings": ("in", gateways_with_on_payment_success_method)},
