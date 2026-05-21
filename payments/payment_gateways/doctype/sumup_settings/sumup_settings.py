@@ -45,6 +45,8 @@ class SumupSettings(Document):
 				status = "Failed"
 
 			reference_no = payment.get("id")
+		elif frappe.form_dict and frappe.form_dict.get("smp-status") != "success":
+			status = "Failed"
 
 		try:
 			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
@@ -85,7 +87,9 @@ class SumupSettings(Document):
 		api = self.get_transactions_api()
 
 		try:
-			return api.get(transaction_code=transaction_code)
+			response = api.get(transaction_code=transaction_code)
+			items = response.get("items", [])
+			return items[0] if items else {}
 		except HTTPError:
 			self.log_error()
 			return {}
@@ -114,6 +118,10 @@ def get_sumup_app_link(
 		)
 
 	settings = frappe.get_single("Sumup Settings")
+	payment_gateway = frappe.db.get_value("Payment Gateway", dict(gateway_settings=settings.name, disabled=0))
+	if not payment_gateway:
+		frappe.throw(_("No active SumUp payment gateway found. Please configure the SumUp payment gateway."))
+
 	transaction_id = reference_name
 	if reference_doctype in ["Sales Invoice", "POS Invoice"]:
 		payment_request = create_payment_request(
@@ -121,9 +129,7 @@ def get_sumup_app_link(
 			reference_name=reference_name,
 			grand_total=flt(total),
 			currency=currency,
-			payment_gateway=frappe.db.get_value(
-				"Payment Gateway", dict(gateway_settings=settings.name, disabled=0)
-			),
+			payment_gateway=payment_gateway,
 		)
 		transaction_id = payment_request
 
@@ -135,7 +141,7 @@ def get_sumup_app_link(
 		"total": total,
 		"currency": currency,
 		"title": title,
-		"skip-screen-success": bool(settings.skip_success_screen),
+		"skip-screen-success": "true" if settings.skip_success_screen else "false",
 		"foreign-tx-id": transaction_id,
 		"callback": callback_url,
 	}
@@ -164,9 +170,8 @@ def create_payment_request(
 			make_payment_request,
 		)
 
-	existing_payment_request_amount = flt(
-		get_existing_payment_request_amount(reference_doctype, reference_name)
-	)
+	ref_doc = frappe.get_doc(reference_doctype, reference_name)
+	existing_payment_request_amount = flt(get_existing_payment_request_amount(ref_doc))
 
 	if (grand_total - existing_payment_request_amount) <= 0:
 		return frappe.db.get_value(
