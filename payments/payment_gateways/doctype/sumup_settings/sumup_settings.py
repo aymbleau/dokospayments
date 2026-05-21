@@ -87,7 +87,9 @@ class SumupSettings(Document):
 		api = self.get_transactions_api()
 
 		try:
-			return api.get(transaction_code=transaction_code)
+			response = api.get(transaction_code=transaction_code)
+			items = response.get("items", [])
+			return items[0] if items else {}
 		except HTTPError:
 			self.log_error()
 			return {}
