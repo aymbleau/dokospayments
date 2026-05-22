@@ -3,11 +3,14 @@ from frappe import _
 
 
 @frappe.whitelist()
-def get_gateway_setup_data(doctype, name):
+def get_gateway_setup_data(doctype, name=None):
 	"""Return Payment Gateway Account and Mode of Payment data for a gateway settings form."""
+	filters = {"gateway_settings": doctype}
+	if name:
+		filters["gateway_controller"] = name
 	payment_gateway = frappe.db.get_value(
 		"Payment Gateway",
-		{"gateway_settings": doctype, "gateway_controller": name},
+		filters,
 		"name",
 	)
 

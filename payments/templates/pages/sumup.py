@@ -53,7 +53,7 @@ def get_context(context):
 					"Payment Gateway Account",
 					dict(payment_gateway=payment_gateway, currency=transaction_currency),
 					["name", "payment_gateway", "payment_channel"],
-					as_dict=1,
+					as_dict=True,
 				)
 			):
 				frappe.db.set_value("Payment Request", context.payment_request, "payment_gateway_account", payment_gateway_account.name)
