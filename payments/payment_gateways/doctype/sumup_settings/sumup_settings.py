@@ -102,6 +102,24 @@ class SumupSettings(Document):
 
 
 @frappe.whitelist()
+def get_sumup_payment_modes(company=None):
+	"""Return Mode of Payment names linked to SumUp for the given company."""
+	sumup_gateway = frappe.db.get_value(
+		"Payment Gateway",
+		{"gateway_settings": "Sumup Settings", "disabled": 0},
+		"name",
+	)
+	if not sumup_gateway:
+		return []
+
+	filters = {"payment_gateway": sumup_gateway}
+	if company:
+		filters["company"] = company
+
+	return frappe.get_all("Mode of Payment Account", filters=filters, pluck="parent")
+
+
+@frappe.whitelist()
 def get_sumup_app_link(
 	total,
 	currency,
@@ -212,22 +230,15 @@ def create_custom_pos_fields():
 	if not frappe.get_meta("POS Invoice").has_field("request_for_payment"):
 		create_custom_fields(pos_field)
 
-	record_dict = [
-		{
-			"doctype": "POS Field",
-			"fieldname": "request_for_payment",
-			"label": "Pay with SumUp",
-			"fieldtype": "Button",
-			"parenttype": "POS Settings",
-			"parent": "POS Settings",
-			"parentfield": "invoice_fields",
-		},
-	]
-	create_pos_settings(record_dict)
-
-
-def create_pos_settings(record_dict):
-	for record in record_dict:
-		if frappe.db.exists("POS Field", {"fieldname": record.get("fieldname")}):
-			continue
-		frappe.get_doc(record).insert(ignore_permissions=True)
+	if not frappe.db.exists("POS Field", {"fieldname": "request_for_payment", "parent": "POS Settings"}):
+		frappe.get_doc(
+			{
+				"doctype": "POS Field",
+				"fieldname": "request_for_payment",
+				"label": "Pay with SumUp",
+				"fieldtype": "Button",
+				"parenttype": "POS Settings",
+				"parent": "POS Settings",
+				"parentfield": "invoice_fields",
+			}
+		).insert(ignore_permissions=True)
