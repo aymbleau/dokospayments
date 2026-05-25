@@ -115,7 +115,8 @@ class TestMpesaSettings(PaymentsTestSuite):
 			do_not_submit=1,
 		)
 		pos_invoice.append(
-			"payments", {"mode_of_payment": "Mpesa-Payment", "account": mpesa_account, "amount": 500}
+			"payments",
+			{"mode_of_payment": "Mpesa-Payment", "account": mpesa_account, "amount": 500, "type": "Phone"},
 		)
 		pos_invoice.contact_mobile = "093456543894"
 		pos_invoice.currency = "KES"
@@ -180,7 +181,8 @@ class TestMpesaSettings(PaymentsTestSuite):
 			do_not_submit=1,
 		)
 		pos_invoice.append(
-			"payments", {"mode_of_payment": "Mpesa-Payment", "account": mpesa_account, "amount": 1000}
+			"payments",
+			{"mode_of_payment": "Mpesa-Payment", "account": mpesa_account, "amount": 1000, "type": "Phone"},
 		)
 		pos_invoice.contact_mobile = "093456543894"
 		pos_invoice.currency = "KES"
@@ -257,7 +259,8 @@ class TestMpesaSettings(PaymentsTestSuite):
 			do_not_submit=1,
 		)
 		pos_invoice.append(
-			"payments", {"mode_of_payment": "Mpesa-Payment", "account": mpesa_account, "amount": 1000}
+			"payments",
+			{"mode_of_payment": "Mpesa-Payment", "account": mpesa_account, "amount": 1000, "type": "Phone"},
 		)
 		pos_invoice.contact_mobile = "093456543894"
 		pos_invoice.currency = "KES"
