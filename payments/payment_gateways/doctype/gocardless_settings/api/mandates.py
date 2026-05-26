@@ -26,6 +26,8 @@ class GoCardlessMandates:
 		return self.client.mandates.list(params=kwargs)
 
 	def register(self, id, customer):
+		if not frappe.db.has_table("Sepa Mandate"):
+			return  # Payments must remain compatible with upstream ERPNext
 		if not frappe.db.exists("Sepa Mandate", id):
 			frappe.get_doc(
 				{
