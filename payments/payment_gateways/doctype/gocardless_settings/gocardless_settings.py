@@ -85,6 +85,8 @@ class GoCardlessSettings(PaymentGatewayController):
 			else:
 				frappe.throw(_("This customer has no valid mandate"))
 
+		except frappe.ValidationError:
+			raise
 		except Exception:
 			self.log_error(
 				_(f"GoCardless direct processing failed for {reference}"),
@@ -138,14 +140,18 @@ class GoCardlessSettings(PaymentGatewayController):
 	def handle_redirect_flow(self, redirect_flow, reference_document):
 		customer = reference_document.get("customer") or reference_document.get_customer()
 		if not customer:
-			return
+			frappe.throw(_("No customer found on reference document {0}").format(reference_document.name))
 
 		GoCardlessMandates(self).register(redirect_flow.links.mandate, customer)
 
 		GoCardlessCustomers(self).register(redirect_flow.links.customer, customer)
 
+		amount = flt(reference_document.get("grand_total") or reference_document.get("amount"))
+		if not amount:
+			frappe.throw(_("Cannot determine payment amount from {0}").format(reference_document.name))
+
 		payment = GoCardlessPayments(self, reference_document.name).create(
-			amount=round((reference_document.get("grand_total") or reference_document.get("amount")) * 100),
+			amount=round(amount * 100),
 			currency=reference_document.get("currency"),
 			description=reference_document.get("subject") or reference_document.get("description"),
 			reference=reference_document.name,
@@ -156,7 +162,7 @@ class GoCardlessSettings(PaymentGatewayController):
 			},
 		)
 
-		return getattr(payment, "id")
+		return getattr(payment, "id", None)
 
 	def get_transaction_fees(self, payments):
 		gc_payments = GoCardlessPayments(self).get(payments)

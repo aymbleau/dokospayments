@@ -34,7 +34,6 @@ def get_context(context):
 
 		reference_document = frappe.get_doc(context.reference_doctype, context.reference_docname)
 	else:
-		print(set(expected_keys) - set(list(frappe.form_dict)))
 		redirect_to_invalid_link()
 
 	success_url = get_url(
@@ -61,7 +60,7 @@ def get_context(context):
 		frappe.local.flags.redirect_location = redirect_flow.redirect_url
 	except Exception:
 		frappe.log_error(_("GoCardless Payment Error"))
-		frappe.local.flags.redirect_location = "payment-failed"
+		frappe.local.flags.redirect_location = "/payment-failed"
 		raise frappe.Redirect
 
 	raise frappe.Redirect
