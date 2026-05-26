@@ -38,6 +38,8 @@ def webhooks():
 
 def get_events(request):
 	account, secret = get_api_key(request)
+	if not secret:
+		return None, []
 	received_signature = frappe.get_request_header("Webhook-Signature")
 	payload = request.get_data()
 	try:
@@ -48,6 +50,8 @@ def get_events(request):
 		frappe.log_error(_("GoCardless webhook error"))
 	except Exception:
 		frappe.log_error(_("GoCardless webhook error"))
+
+	return None, []
 
 
 def get_api_key(request):
@@ -61,17 +65,19 @@ def get_api_key(request):
 
 	if account:
 		return account, frappe.db.get_value("GoCardless Settings", account, "webhooks_secret")
-	else:
-		gocardless_accounts = frappe.get_all("GoCardless Settings")
-		if len(gocardless_accounts) > 1:
-			frappe.log_error(
-				message=_("Please define your GoCardless account in the webhook URL's query string"),
-				title=_("GoCardless webhook error"),
-			)
-		else:
-			return gocardless_accounts[0].get("name"), frappe.db.get_value(
-				"GoCardless Settings", gocardless_accounts[0].get("name"), "webhooks_secret"
-			)
+
+	gocardless_accounts = frappe.get_all("GoCardless Settings")
+	if len(gocardless_accounts) > 1:
+		frappe.log_error(
+			message=_("Please define your GoCardless account in the webhook URL's query string"),
+			title=_("GoCardless webhook error"),
+		)
+	elif gocardless_accounts:
+		return gocardless_accounts[0].get("name"), frappe.db.get_value(
+			"GoCardless Settings", gocardless_accounts[0].get("name"), "webhooks_secret"
+		)
+
+	return None, None
 
 
 def create_new_integration_log(event, account):
