@@ -96,6 +96,8 @@ class GoCardlessSettings(PaymentGatewayController):
 			self.next_possible_charge_date = next_possible_charge_date
 
 	def check_mandate_validity(self, customer=None) -> _MandateValidity | None:
+		if not frappe.db.has_table("Sepa Mandate"):
+			return  # Payments must remain compatible with upstream ERPNext
 		if customer and frappe.db.exists(
 			"Sepa Mandate", dict(customer=customer, status=["not in", ["Cancelled", "Expired", "Failed"]])
 		):
