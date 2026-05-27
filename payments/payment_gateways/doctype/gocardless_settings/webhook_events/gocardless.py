@@ -22,6 +22,9 @@ MANDATES_STATUS = {
 	"reinstated": "Active",
 	"replaced": "Cancelled",
 	"created": "Pending Submission",
+	"suspended_by_payer": "Pending Customer Approval",
+	"blocked": "Failed",
+	"consumed": "Cancelled",
 }
 
 PAYMENTS_STATUS = {
@@ -31,6 +34,8 @@ PAYMENTS_STATUS = {
 	"cancelled": "Failed",
 	"failed": "Failed",
 	"paid_out": "Paid",
+	"customer_approval_denied": "Failed",
+	"charged_back": "Failed",
 }
 
 
@@ -129,6 +134,9 @@ class GoCardlessWebhookHandler:
 		if not frappe.db.exists("Sepa Mandate", mandate):
 			self.create_mandate(mandate)
 
+		if not frappe.db.exists("Sepa Mandate", mandate):
+			return _("No matching customer found for mandate {0}").format(mandate)
+
 		sepa_mandate = self.set_mandate_status(mandate, MANDATES_STATUS.get(self.data.get("action")))
 
 		self.integration_request.db_set("reference_doctype", "Sepa Mandate")
@@ -137,7 +145,9 @@ class GoCardlessWebhookHandler:
 		return _("Mandate updated successfully")
 
 	def create_mandate(self, mandate):
-		gc_mandate = GoCardlessMandates(self.gocardless_settings).get(mandate) or {}
+		gc_mandate = GoCardlessMandates(self.gocardless_settings).get(mandate)
+		if not gc_mandate:
+			return
 		gocardless_customer = gc_mandate.links.customer
 		payment_gateway = frappe.db.get_value(
 			"Payment Gateway",
