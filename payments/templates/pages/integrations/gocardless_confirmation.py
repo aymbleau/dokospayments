@@ -36,7 +36,7 @@ def get_context(context):
 			frappe.local.flags.redirect_location = "/payment-success"
 		except Exception:
 			frappe.log_error(_("GoCardless Payment Error"))
-			frappe.local.flags.redirect_location = "payment-failed"
+			frappe.local.flags.redirect_location = "/payment-failed"
 			raise frappe.Redirect
 
 		raise frappe.Redirect
