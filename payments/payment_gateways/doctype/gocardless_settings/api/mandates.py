@@ -29,13 +29,16 @@ class GoCardlessMandates:
 		if not frappe.db.has_table("Sepa Mandate"):
 			return  # Payments must remain compatible with upstream ERPNext
 		if not frappe.db.exists("Sepa Mandate", id):
-			frappe.get_doc(
-				{
-					"doctype": "Sepa Mandate",
-					"mandate": id,
-					"customer": customer,
-					"registered_on_gocardless": 1,
-					"creation_date": nowdate(),
-				}
-			).insert(ignore_permissions=True)
-			frappe.db.commit()
+			try:
+				frappe.get_doc(
+					{
+						"doctype": "Sepa Mandate",
+						"mandate": id,
+						"customer": customer,
+						"registered_on_gocardless": 1,
+						"creation_date": nowdate(),
+					}
+				).insert(ignore_permissions=True)
+				frappe.db.commit()
+			except ImportError:
+				return  # DocType table exists but module is missing or misregistered
