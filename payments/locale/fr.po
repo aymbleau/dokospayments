@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-05-22 01:37+0000\n"
+"POT-Creation-Date: 2026-05-27 01:42+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -235,6 +235,11 @@ msgstr "Annuler"
 #: payments/payments/doctype/payment_session/payment_session.json
 msgid "Cancelled"
 msgstr "Annulé"
+
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:153
+#, python-brace-format
+msgid "Cannot determine payment amount from {0}"
+msgstr "Impossible de déterminer le montant du paiement depuis {0}"
 
 #. Label of the card (Check) field in DocType 'Stripe Settings'
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
@@ -581,7 +586,7 @@ msgstr "Obtenir le solde du compte"
 msgid "Getting Access Token ..."
 msgstr "Obtention du jeton d'accès..."
 
-#: payments/templates/pages/integrations/gocardless_checkout.py:63
+#: payments/templates/pages/integrations/gocardless_checkout.py:62
 #: payments/templates/pages/integrations/gocardless_confirmation.py:38
 msgid "GoCardless Payment Error"
 msgstr "Erreur de paiement GoCardless"
@@ -593,9 +598,9 @@ msgstr "Erreur de paiement GoCardless"
 msgid "GoCardless Settings"
 msgstr "Paramètres GoCardless"
 
-#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:48
 #: payments/payment_gateways/doctype/gocardless_settings/__init__.py:50
-#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:69
+#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:52
+#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:73
 msgid "GoCardless webhook error"
 msgstr "Erreur de webhook GoCardless"
 
@@ -699,7 +704,7 @@ msgstr "Devise invalide pour l'article de facturation: {0} - {1}"
 #: payments/payment_gateways/doctype/helloasso_settings/api.py:38
 #: payments/templates/pages/braintree_checkout.py:44
 #: payments/templates/pages/helloasso_checkout.py:36
-#: payments/templates/pages/integrations/gocardless_checkout.py:71
+#: payments/templates/pages/integrations/gocardless_checkout.py:70
 #: payments/templates/pages/integrations/gocardless_confirmation.py:45
 #: payments/templates/pages/stripe_checkout.py:123
 msgid "Invalid link"
@@ -748,7 +753,7 @@ msgstr "On dirait que quelque chose s'est mal déroulé lors de la transaction. 
 msgid "Manage your payment methods"
 msgstr "Gérez vos méthodes de paiement"
 
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:137
+#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:145
 msgid "Mandate updated successfully"
 msgstr "Mandat mis à jour avec succès"
 
@@ -853,9 +858,19 @@ msgstr "Aucune passerelle de paiement SumUp active trouvée. Veuillez configurer
 msgid "No amount could be found for this payment link."
 msgstr "Aucun montant n'a pu être trouvé pour ce lien de paiement."
 
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:145
+#, python-brace-format
+msgid "No customer found on reference document {0}"
+msgstr "Aucun client trouvé dans le document de référence {0}"
+
 #: payments/public/js/gateway_settings_section.js:152
 msgid "No fee account"
 msgstr "Aucun compte de frais"
+
+#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:138
+#, python-brace-format
+msgid "No matching customer found for mandate {0}"
+msgstr "Aucun client correspondant trouvé pour le mandat {0}"
 
 #: payments/public/js/gateway_settings_section.js:155
 msgid "No tax account"
@@ -900,7 +915,7 @@ msgstr "Payer"
 msgid "Pay with SumUp"
 msgstr "Payer avec SumUp"
 
-#: payments/templates/pages/integrations/gocardless_checkout.py:48
+#: payments/templates/pages/integrations/gocardless_checkout.py:47
 #, python-brace-format
 msgid "Pay {0}"
 msgstr "Payer {0}"
@@ -1161,7 +1176,7 @@ msgstr "Veuillez vérifier votre configuration et réessayer"
 msgid "Please contact us to get the payment instructions"
 msgstr "Veuillez nous contacter pour obtenir les instructions de paiement."
 
-#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:68
+#: payments/payment_gateways/doctype/gocardless_settings/__init__.py:72
 msgid "Please define your GoCardless account in the webhook URL's query string"
 msgstr "Veuillez indiquer votre compte GoCardless dans les paramètres d'URL du webhook"
 
@@ -1199,7 +1214,7 @@ msgstr "Veuillez sélectionner un champ {0}."
 msgid "Please select another payment method. Braintree does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Braintree ne prend pas en charge les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:131
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:135
 #, python-brace-format
 msgid "Please select another payment method. GoCardless does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. GoCardless ne supporte pas les transactions en devise '{0}'"
@@ -1620,7 +1635,7 @@ msgstr "Le paiement a échoué. Veuillez vérifier l'application SumUp."
 msgid "The payment gateway is not configured correctly. Please contact us."
 msgstr "La passerelle de paiement n'est pas configuré correctement. Veuillez nous contacter."
 
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:93
+#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:98
 #: payments/payment_gateways/doctype/stripe_settings/webhook_events/base.py:44
 msgid "The reference document does not exist"
 msgstr "Le document de référence n'existe pas"
@@ -1661,7 +1676,7 @@ msgstr "Ce document n'est pas disponible pour un remboursement."
 msgid "This event contains no metadata"
 msgstr "Cet événement ne contient aucune métadonnée"
 
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:86
+#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:91
 msgid "This event contains not metadata"
 msgstr "Cet événement ne contient pas de métadonnées"
 
@@ -1672,7 +1687,7 @@ msgstr "Ce lien n'est pas valide ou n'a pas encore été activé."
 #: payments/payment_gateways/doctype/helloasso_settings/api.py:38
 #: payments/templates/pages/braintree_checkout.py:44
 #: payments/templates/pages/helloasso_checkout.py:36
-#: payments/templates/pages/integrations/gocardless_checkout.py:71
+#: payments/templates/pages/integrations/gocardless_checkout.py:70
 #: payments/templates/pages/integrations/gocardless_confirmation.py:45
 #: payments/templates/pages/stripe_checkout.py:123
 msgid "This link is not valid.<br>Please contact us."
@@ -1682,7 +1697,7 @@ msgstr "Ce lien n'est pas valide.<br>Veuillez nous contacter."
 msgid "This payment has already been completed successfully."
 msgstr "Ce paiement a déjà été effectué avec succès."
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:167
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:175
 msgid "This payment has not been paid out yet"
 msgstr "Ce paiement n'a pas encore été versé"
 
@@ -1694,9 +1709,9 @@ msgstr "Cette méthode de paiement sera utilisée pour les prochains paiements r
 msgid "This request has already been completed within the last 24 hours.<br> Please contact us for any question."
 msgstr "Cette demande a déjà été complétée au cours des 24 dernières heures.<br> Veuillez nous contacter si vous avez des questions."
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:227
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:81
-#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:115
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:235
+#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:86
+#: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:120
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:298
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:546
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:551

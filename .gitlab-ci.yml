@@ -18,7 +18,7 @@ unittests:
     # Skip if the commit message contains "[skip-tests]"
     - if: $CI_COMMIT_MESSAGE =~ /\[skip-tests\]/
       when: never
-    - if: $CI_COMMIT_REF_NAME =~ /(\.x\.x|master|develop)/
+    - if: $CI_COMMIT_REF_NAME =~ /^(v?[0-9]+\.x\.x(-.*)?|master|develop)$/
       variables:
         BASE_BRANCH: "${CI_COMMIT_REF_NAME}"
     - if: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "v3.x.x-hotfix"
