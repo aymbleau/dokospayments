@@ -150,7 +150,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pr.reload()
 		pr.cancel()
 		pr.delete()
-		pos_invoice.delete()
+		# pos_invoice.delete() @dokos: sealed documents cannot be deleted
 
 	@PaymentsTestSuite.change_settings(
 		"Accounts Settings", {"allow_multi_currency_invoices_against_single_party_account": 1}
