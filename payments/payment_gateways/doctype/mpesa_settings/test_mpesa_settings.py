@@ -47,7 +47,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 	def tearDown(self):
 		super().tearDown()
 		for x in frappe.db.get_all("POS Opening Entry"):
-			frappe.get_doc("POS Opening Entry", x.name).cancel().delete()
+			frappe.get_doc("POS Opening Entry", x.name).cancel()
 		frappe.db.sql("delete from `tabMpesa Settings`")
 		frappe.db.sql("delete from `tabIntegration Request` where integration_request_service = 'Mpesa'")
 		frappe.db.delete("POS Opening Entry")  # @dokos
