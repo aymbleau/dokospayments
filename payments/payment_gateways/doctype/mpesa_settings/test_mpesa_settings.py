@@ -316,7 +316,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pr.reload()
 		pr.cancel()
 		pr.delete()
-		pos_invoice.delete()
+		# pos_invoice.delete() @dokos
 
 
 def create_mpesa_settings(payment_gateway_name="Express"):
