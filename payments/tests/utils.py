@@ -1,4 +1,5 @@
-# Copyright (c) 2025, Frappe Technologies and Contributors
+
+# Copyright (c) 2026, Frappe Technologies, Dokos SAS and Contributors
 # For license information, please see license.txt
 
 import frappe
@@ -13,6 +14,8 @@ class BootStrapTestData:
 
 BootStrapTestData()
 
+
 class PaymentsTestSuite(ERPNextTestSuite):
-	"""Base class for Payments integration test suites"""
+	"""Class for creating Payments test records"""
+
 	pass

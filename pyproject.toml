@@ -3,8 +3,8 @@ name = "payments"
 authors = [
     { name = "Dokos SAS", email = "hello@dokos.io"}
 ]
-description = "Payment application for Dodock and Dokos"
-requires-python = ">=3.10"
+description = "Payments app for Dodock and Dokos"
+requires-python = ">=3.14"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
@@ -60,3 +60,6 @@ docstring-code-format = true
 [project.urls]
 Repository = "https://github.com/frappe/payments.git"
 "Bug Reports" = "https://github.com/frappe/payments/issues"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=17.0.0-dev,<18.0.0"
