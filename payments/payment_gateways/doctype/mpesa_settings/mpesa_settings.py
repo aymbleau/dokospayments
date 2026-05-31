@@ -180,11 +180,26 @@ def verify_transaction(**kwargs):
 				total_paid = amount + sum(completed_payments)
 				mpesa_receipts = ", ".join(mpesa_receipts + [mpesa_receipt])
 
+				pos_inv_name = pr.reference_name
 				if total_paid >= pr.grand_total:
-					pr.run_method("on_payment_authorized", "Completed")
+					if pr.reference_doctype == "POS Invoice":
+						# @dokos: For POS phone payments, GL entries are created on POS Invoice
+						# submission — no separate Payment Entry is needed. Set PR to Paid first
+						# so check_phone_payments passes on submission, then submit the invoice.
+						pr.db_set("status", "Paid", commit=True)
+						pos_inv = frappe.get_doc("POS Invoice", pr.reference_name)
+						if pos_inv.docstatus == 0:
+							pos_inv.flags.ignore_permissions = True
+							pos_inv.submit()
+							# @dokos: name_after_submit may rename the POS Invoice; keep PR in sync
+							pos_inv_name = pos_inv.name
+							if pos_inv_name != pr.reference_name:
+								pr.db_set("reference_name", pos_inv_name)
+					else:
+						pr.run_method("on_payment_authorized", "Completed")
 					success = True
 
-				frappe.db.set_value("POS Invoice", pr.reference_name, "mpesa_receipt_number", mpesa_receipts)
+				frappe.db.set_value("POS Invoice", pos_inv_name, "mpesa_receipt_number", mpesa_receipts)
 				integration_request.handle_success(transaction_response)
 			except Exception:
 				integration_request.handle_failure(transaction_response)

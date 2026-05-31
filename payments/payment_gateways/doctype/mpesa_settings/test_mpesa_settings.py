@@ -143,14 +143,16 @@ class TestMpesaSettings(PaymentsTestSuite):
 		# test integration request creation and successful update of the status on receiving callback response
 		self.assertEqual(integration_request.status, "Completed")
 
-		pos_invoice.reload()
+		# @dokos: name_after_submit renames the POS Invoice on submission; reload PR to get the new name
+		pr.reload()
+		pos_invoice = frappe.get_doc("POS Invoice", pr.reference_name)
 		self.assertEqual(pos_invoice.mpesa_receipt_number, "LGR7OWQX0R")
 
 		integration_request.delete()
-		pr.reload()
 		pr.cancel()
 		pr.delete()
-		# pos_invoice.delete() @dokos: sealed documents cannot be deleted
+		pos_invoice.cancel()
+		# pos_invoice.delete() @dokos: submitted documents cannot be deleted
 
 	@PaymentsTestSuite.change_settings(
 		"Accounts Settings", {"allow_multi_currency_invoices_against_single_party_account": 1}
@@ -220,15 +222,17 @@ class TestMpesaSettings(PaymentsTestSuite):
 			integration_requests.append(integration_request)
 
 		# check receipt number once all the integration requests are completed
-		pos_invoice.reload()
+		# @dokos: name_after_submit renames the POS Invoice on submission; reload PR to get the new name
+		pr.reload()
+		pos_invoice = frappe.get_doc("POS Invoice", pr.reference_name)
 		self.assertEqual(pos_invoice.mpesa_receipt_number, ", ".join(mpesa_receipt_numbers))
 
 		for row in integration_requests:
 			row.delete()
-		pr.reload()
 		pr.cancel()
 		pr.delete()
-		# pos_invoice.delete() @dokos
+		pos_invoice.cancel()
+		# pos_invoice.delete() @dokos: submitted documents cannot be deleted
 
 	@PaymentsTestSuite.change_settings(
 		"Accounts Settings", {"allow_multi_currency_invoices_against_single_party_account": 1}
