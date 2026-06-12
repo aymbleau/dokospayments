@@ -57,6 +57,10 @@ class TestStancerSettings(PaymentsTestSuite):
 		with (
 			patch.object(StancerCustomersAPI, "create", return_value={"id": "x115644654651dcsdcs"}),
 			patch.object(StancerPaymentIntentsAPI, "create", return_value=successful_payment_intent_object),
+			patch(
+				"payments.payment_gateways.doctype.stancer_settings.stancer_settings.get_url",
+				side_effect=mock_https_get_url,
+			),
 		):
 			url = settings.get_payment_url(**payment_data)
 			self.assertEqual(url, "https://dokos.io?lang=fr")
@@ -87,6 +91,10 @@ class TestStancerSettings(PaymentsTestSuite):
 			patch.object(
 				StancerPaymentIntentsAPI, "get_payments", return_value=successful_payment_intent_object
 			),
+			patch(
+				"payments.payment_gateways.doctype.stancer_settings.stancer_settings.get_url",
+				side_effect=mock_https_get_url,
+			),
 		):
 			# 1. Generate payment URL to create payment intent
 			settings.get_payment_url(**payment_data)
@@ -105,6 +113,14 @@ class TestStancerSettings(PaymentsTestSuite):
 			self.assertEqual(customer.payment_gateways_references[0].customer_id, mock_customer_id)
 			self.assertEqual(customer.payment_gateways_references[0].payment_method, "card")
 			self.assertEqual(customer.payment_gateways_references[0].payment_method_id, mock_card_id)
+
+
+def mock_https_get_url(*args, **kwargs):
+	"""Stancer requires HTTPS return URLs; production sites serve over HTTPS but
+	the test site is served over HTTP, so simulate a secure site here."""
+	from frappe.utils import get_url
+
+	return get_url(*args, **kwargs).replace("http://", "https://", 1)
 
 
 def make_payment_request(reference_doctype=None, reference_name=None):

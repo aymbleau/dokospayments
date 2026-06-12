@@ -33,6 +33,14 @@ if TYPE_CHECKING:
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
+# Stancer only accepts these currencies on the payment / payment intent endpoints
+STANCER_SUPPORTED_CURRENCIES = ("EUR", "USD", "GBP")
+
+# Stancer field length limits (see https://docs.stancer.com)
+STANCER_DESCRIPTION_MAX_LENGTH = 64
+STANCER_DESCRIPTION_MIN_LENGTH = 3
+STANCER_ORDER_ID_MAX_LENGTH = 36
+
 PAYMENT_STATUSES = {
 	"pending": ["authorized", "available", "requested", "attempted"],
 	"success": ["capture_sent", "to_capture", "captured", "success"],
@@ -56,7 +64,7 @@ class StancerSettings(PaymentGatewayController):
 		return self.public_key
 
 	def validate_transaction_currency(self, currency):
-		if currency not in ["EUR", "USD", "GBP", "CAD", "AUD", "CHF", "DKK", "NOK", "PLN", "SEK"]:
+		if currency not in STANCER_SUPPORTED_CURRENCIES:
 			frappe.throw(
 				_(
 					"Please select another payment method. Stancer does not support transactions in currency '{0}'"
@@ -237,21 +245,27 @@ class StancerSettings(PaymentGatewayController):
 		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		payment_intent_api = self.get_payment_intents_api()
 		payment_intent = StancerPaymentIntent(
-			description=data.get("description") or data.get("title"),
+			description=sanitize_stancer_description(data.get("description") or data.get("title")),
 			amount=round(flt(data.get("amount")) * 100),
-			currency=data.get("currency").lower(),
-			order_id=data.get("order_id"),
-			return_url=get_url(
-				f"payment-return?payment_key={data.get('payment_key')}"
-				if data.get("payment_key")
-				else default_return_url
+			currency=validate_stancer_currency(data.get("currency")),
+			order_id=sanitize_stancer_order_id(data.get("order_id")),
+			return_url=validate_stancer_return_url(
+				get_url(
+					f"payment-return?payment_key={data.get('payment_key')}"
+					if data.get("payment_key")
+					else default_return_url
+				)
 			),
 			methods_allowed=self.get_payment_methods(),
 			customer=customer_id,
 			card=data.get("card"),
 			sepa=data.get("sepa"),
 		)
-		stancer_payment_intent = payment_intent_api.create(data=dict(**payment_intent))
+		try:
+			stancer_payment_intent = payment_intent_api.create(data=dict(**payment_intent))
+		except Exception:
+			log_stancer_request_error("payment intent")
+			raise
 
 		if frappe.db.has_column(data.get("reference_doctype"), "transaction_reference"):
 			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "transaction_reference", stancer_payment_intent.get("id"))
@@ -277,14 +291,16 @@ class StancerSettings(PaymentGatewayController):
 		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		payment_api = self.get_payments_api()
 		payment = StancerPayment(
-			description=data.get("description") or data.get("title"),
+			description=sanitize_stancer_description(data.get("description") or data.get("title")),
 			amount=round(flt(data.get("amount")) * 100),
-			currency=data.get("currency").lower(),
-			order_id=data.get("order_id"),
-			return_url=get_url(
-				f"payment-return?payment_key={data.get('payment_key')}"
-				if data.get("payment_key")
-				else default_return_url
+			currency=validate_stancer_currency(data.get("currency")),
+			order_id=sanitize_stancer_order_id(data.get("order_id")),
+			return_url=validate_stancer_return_url(
+				get_url(
+					f"payment-return?payment_key={data.get('payment_key')}"
+					if data.get("payment_key")
+					else default_return_url
+				)
 			),
 			methods_allowed=self.get_payment_methods(),
 			customer=customer_id,
@@ -293,7 +309,11 @@ class StancerSettings(PaymentGatewayController):
 			unique_id=data.get("unique_id"),
 		)
 
-		stancer_payment = payment_api.create(data=dict(**payment))
+		try:
+			stancer_payment = payment_api.create(data=dict(**payment))
+		except Exception:
+			log_stancer_request_error("payment")
+			raise
 
 		return stancer_payment
 
@@ -544,6 +564,57 @@ def get_webhooks(settings):
 def handle_webhooks(**kwargs):
 	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
 	integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
+
+
+def sanitize_stancer_description(description: str | None) -> str:
+	"""Stancer requires a description between 3 and 64 characters."""
+	description = (description or "").strip()
+	if len(description) < STANCER_DESCRIPTION_MIN_LENGTH:
+		description = _("Payment")
+	return description[:STANCER_DESCRIPTION_MAX_LENGTH]
+
+
+def sanitize_stancer_order_id(order_id: str | None) -> str | None:
+	"""Stancer limits order_id to 36 characters."""
+	if not order_id:
+		return order_id
+	return str(order_id)[:STANCER_ORDER_ID_MAX_LENGTH]
+
+
+def validate_stancer_currency(currency: str | None) -> str:
+	"""Stancer only accepts EUR, USD or GBP (lower-cased in the request body)."""
+	if not currency or currency.upper() not in STANCER_SUPPORTED_CURRENCIES:
+		frappe.throw(
+			_("Stancer does not support transactions in currency '{0}'").format(currency)
+		)
+	return currency.lower()
+
+
+def validate_stancer_return_url(url: str) -> str:
+	"""Stancer requires the return URL to be served over HTTPS."""
+	if not url or not url.lower().startswith("https://"):
+		frappe.throw(
+			_(
+				"Stancer requires the site to be served over HTTPS. The return URL '{0}' is not secure."
+			).format(url)
+		)
+	return url
+
+
+def log_stancer_request_error(context: str) -> None:
+	"""Log the body of the last Stancer API response so 422s are self-diagnosing."""
+	response = frappe.flags.integration_request
+	details = ""
+	if response is not None:
+		try:
+			details = response.text
+		except Exception:
+			details = ""
+
+	frappe.log_error(
+		title=_("Stancer {0} creation error").format(context),
+		message=f"Stancer API response:\n{details}\n\n{frappe.get_traceback()}",
+	)
 
 
 def parse_phone_number(number: str, country_code: str):
