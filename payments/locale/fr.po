@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-05-27 01:42+0000\n"
+"POT-Creation-Date: 2026-06-12 10:52+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -474,7 +474,7 @@ msgid "Enabled Payment Methods"
 msgstr "Méthodes de paiement autorisées"
 
 #. Label of the error (Code) field in DocType 'Payment Session'
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:279
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:278
 #: payments/payments/doctype/payment_session/payment_session.json
 msgid "Error"
 msgstr "Erreur"
@@ -670,11 +670,11 @@ msgstr "Nom de l'initiateur"
 msgid "Integration Requests"
 msgstr "Demandes d'intégration"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:175
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:159
 msgid "Invalid Checkout Request ID"
 msgstr "ID de demande de Checkout invalide"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:289
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:288
 msgid "Invalid Conversation ID"
 msgstr "ID de conversation invalide"
 
@@ -723,7 +723,7 @@ msgstr "Type de paiement invalide: {0}"
 msgid "Invalid token URL"
 msgstr "URL de jeton invalide"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:158
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:142
 msgid "Issue detected with Mpesa configuration, check the error logs for more details"
 msgstr "Erreur détectée dans votre configuration Mpesa, vérifiez le journal des erreurs pour plus de détails."
 
@@ -819,7 +819,7 @@ msgstr "N° de mobile"
 msgid "Modes of Payment"
 msgstr "Modes de paiement"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:159
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:143
 msgid "Mpesa Express Error"
 msgstr "Erreur Mpesa Express"
 
@@ -927,6 +927,7 @@ msgstr "Payer {0}"
 msgid "PayPal Settings"
 msgstr "Paramètres PayPal"
 
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:573
 #: payments/www/payments/index.html:4
 #: payments/www/payments/index.html:6
 #: payments/www/payments/index.html:58
@@ -1168,7 +1169,7 @@ msgstr "Demandes de paiement en attente"
 msgid "Phone"
 msgstr "Téléphone"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:279
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:278
 msgid "Please check your configuration and try again"
 msgstr "Veuillez vérifier votre configuration et réessayer"
 
@@ -1244,7 +1245,7 @@ msgstr "Veuillez sélectionner une autre méthode de paiement. Paytm ne prend pa
 msgid "Please select another payment method. Razorpay does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Razorpay ne prend pas en charge les transactions en devise ‘{0}'"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:62
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:70
 #, python-brace-format
 msgid "Please select another payment method. Stancer does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Stancer ne prend pas en charge les transactions en devise ‘{0}'"
@@ -1259,7 +1260,7 @@ msgstr "Veuillez sélectionner une autre méthode de paiement. Stripe ne prend p
 msgid "Please select another payment method. SumUp does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner un autre moyen de paiement. SumUp ne prend pas en charge les transactions en devise « {0} »"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:50
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:58
 msgid "Please select at least one payment method"
 msgstr "Veuillez sélectionner au moins une méthode de paiement"
 
@@ -1512,26 +1513,41 @@ msgstr "Test"
 msgid "Stancer Settings"
 msgstr "Paramètres Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:436
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:456
 #, python-brace-format
 msgid "Stancer direct processing failed for {0}"
 msgstr "Le traitement direct par Stancer a échoué à cause {0}"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:588
+#, python-brace-format
+msgid "Stancer does not support transactions in currency '{0}'"
+msgstr "Stancer ne prend pas en charge les transactions en devise « {0} »"
 
 #: payments/overrides/payment_entry.py:103
 msgid "Stancer refund error"
 msgstr "Erreur de remboursement Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:519
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:598
+#, python-brace-format
+msgid "Stancer requires the site to be served over HTTPS. The return URL '{0}' is not secure."
+msgstr "Stancer nécessite que le site soit servi en HTTPS. L'URL de retour « {0} » n'est pas sécurisée."
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:539
 msgid "Stancer webhook creation error"
 msgstr "Erreur de création de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:532
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:552
 msgid "Stancer webhook deletion error"
 msgstr "Erreur de suppression de webhook Stancer"
 
 #: payments/payment_gateways/doctype/stancer_settings/__init__.py:67
 msgid "Stancer webhook error"
 msgstr "Erreur de webhook Stancer"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:615
+#, python-brace-format
+msgid "Stancer {0} creation error"
+msgstr "Erreur de création Stancer {0}"
 
 #. Label of the status (Select) field in DocType 'Payment Session'
 #: payments/payments/doctype/payment_session/payment_session.json
@@ -1645,7 +1661,7 @@ msgstr "Le document de référence n'existe pas"
 msgid "The reference document should be one of the following: {0}"
 msgstr "Le document de référence doit être parmi les suivants: {0}"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:100
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:108
 msgid "The refunded amount must be positive"
 msgstr "Le montant remboursé doit être positif"
 
@@ -1713,7 +1729,7 @@ msgstr "Cette demande a déjà été complétée au cours des 24 dernières heur
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:86
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:120
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:298
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:546
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:566
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:551
 msgid "This type of event is not handled"
 msgstr "Ce type d'événement n'est pas géré"
@@ -1742,7 +1758,7 @@ msgstr "Total des demandes d'intégration"
 msgid "Total Payment Requests"
 msgstr "Total des demandes de paiement"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:119
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:103
 msgid "Transaction Error"
 msgstr "Erreur de transaction"
 
