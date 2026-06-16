@@ -37,7 +37,10 @@ unittests:
   variables:
     BASE_BRANCH: v4
     DOKOS_BRANCH: v4
-    DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-develop"
+    # ci-develop tracks Dodock develop and is built on Python 3.14 (trixie).
+    # Dodock v4 requires Python >=3.10,<3.13, so use the ci-master image
+    # (Python 3.10, bullseye) for the v4 build.
+    DOCLI_IMAGE: "registry.gitlab.com/dokos/docli:ci-master"
     MYSQL_DATABASE: "test_dodock"
     MYSQL_ROOT_PASSWORD: "test_dodock"
 
