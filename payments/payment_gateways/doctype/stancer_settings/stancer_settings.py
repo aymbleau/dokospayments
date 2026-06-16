@@ -6,10 +6,9 @@ from urllib.parse import quote_plus
 
 import frappe
 from frappe import _
-from frappe.utils import call_hook_method, cint, get_url, flt
+from frappe.contacts.doctype.address.address import get_default_address
 from frappe.contacts.doctype.contact.contact import get_default_contact
 from frappe.utils import call_hook_method, flt, get_url
-from frappe.contacts.doctype.address.address import get_default_address
 
 from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerCustomer,
@@ -34,11 +33,20 @@ if TYPE_CHECKING:
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
+# Stancer only accepts these currencies on the payment / payment intent endpoints
+STANCER_SUPPORTED_CURRENCIES = ("EUR", "USD", "GBP")
+
+# Stancer field length limits (see https://docs.stancer.com)
+STANCER_DESCRIPTION_MAX_LENGTH = 64
+STANCER_DESCRIPTION_MIN_LENGTH = 3
+STANCER_ORDER_ID_MAX_LENGTH = 36
+
 PAYMENT_STATUSES = {
 	"pending": ["authorized", "available", "requested", "attempted"],
 	"success": ["capture_sent", "to_capture", "captured", "success"],
 	"failure": ["disputed", "expired", "failed", "refused", "declined", "unavailable"],
 }
+
 
 class StancerSettings(PaymentGatewayController):
 	currency_wise_minimum_charge_amount = {  # noqa: RUF012
@@ -56,7 +64,7 @@ class StancerSettings(PaymentGatewayController):
 		return self.public_key
 
 	def validate_transaction_currency(self, currency):
-		if currency not in ["EUR", "USD", "GBP", "CAD", "AUD", "CHF", "DKK", "NOK", "PLN", "SEK"]:
+		if currency not in STANCER_SUPPORTED_CURRENCIES:
 			frappe.throw(
 				_(
 					"Please select another payment method. Stancer does not support transactions in currency '{0}'"
@@ -126,7 +134,10 @@ class StancerSettings(PaymentGatewayController):
 		return payment_methods
 
 	def get_customer_id(self, customer):
-		if payment_gateway := frappe.db.get_value("Payment Gateway", dict(gateway_settings="Stancer Settings", gateway_controller=self.name, disabled=0)):
+		if payment_gateway := frappe.db.get_value(
+			"Payment Gateway",
+			dict(gateway_settings="Stancer Settings", gateway_controller=self.name, disabled=0),
+		):
 			return frappe.db.get_value(
 				"Payment Gateways References",
 				dict(
@@ -134,12 +145,14 @@ class StancerSettings(PaymentGatewayController):
 					parent=customer,
 					payment_gateway=payment_gateway,
 				),
-				"customer_id"
+				"customer_id",
 			)
 
 	def get_customer_references(self, customer, payment_gateway):
 		customer = frappe.get_cached_doc("Customer", customer)
-		if references := customer.get("payment_gateways_references", dict(payment_gateway=payment_gateway), limit=1):
+		if references := customer.get(
+			"payment_gateways_references", dict(payment_gateway=payment_gateway), limit=1
+		):
 			return references[0]
 
 		return {}
@@ -152,12 +165,16 @@ class StancerSettings(PaymentGatewayController):
 		customer_doc = frappe.get_cached_doc("Customer", payment_request_doc.customer)
 		customer_api = self.get_customers_api()
 
-		if stancer_id := customer_doc.get("payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)):
+		if stancer_id := customer_doc.get(
+			"payment_gateways_references", dict(payment_gateway=payment_request_doc.payment_gateway)
+		):
 			try:
 				res = customer_api.get_one(stancer_id[0].customer_id)
 				return res.get("id")
 			except Exception:
-				frappe.delete_doc("Payment Gateways References", stancer_id[0].name, force=True, ignore_permissions=True)
+				frappe.delete_doc(
+					"Payment Gateways References", stancer_id[0].name, force=True, ignore_permissions=True
+				)
 
 		primary_contact = self.get_primary_contact(customer_doc) or frappe._dict()
 		primary_address = self.get_primary_address(customer_doc) or frappe._dict()
@@ -166,20 +183,25 @@ class StancerSettings(PaymentGatewayController):
 			country_code = frappe.db.get_value("Country", primary_address.country, "code")
 
 		customer_obj = StancerCustomer(
-			name = customer_doc.customer_name,
-			email = payment_request_doc.get("email_to") or payment_request_doc.get("email") or primary_contact.get("email_id"),
-			mobile = parse_phone_number(primary_contact.mobile_no, country_code),
-			legal_id = customer_doc.tax_id,
-			country = country_code,
-			external_id = customer_doc.name
+			name=customer_doc.customer_name,
+			email=payment_request_doc.get("email_to")
+			or payment_request_doc.get("email")
+			or primary_contact.get("email_id"),
+			mobile=parse_phone_number(primary_contact.mobile_no, country_code),
+			legal_id=customer_doc.tax_id,
+			country=country_code,
+			external_id=customer_doc.name,
 		)
 
 		stancer_customer = customer_api.create(data=dict(**customer_obj))
 
-		customer_doc.append("payment_gateways_references", {
-			"payment_gateway": payment_request_doc.payment_gateway,
-			"customer_id": stancer_customer.get("id")
-		})
+		customer_doc.append(
+			"payment_gateways_references",
+			{
+				"payment_gateway": payment_request_doc.payment_gateway,
+				"customer_id": stancer_customer.get("id"),
+			},
+		)
 		customer_doc.flags.ignore_permissions = True
 		customer_doc.save()
 
@@ -188,11 +210,7 @@ class StancerSettings(PaymentGatewayController):
 	@staticmethod
 	def get_primary_contact(customer):
 		if customer.customer_primary_contact:
-			contact = frappe.db.get_value(
-				"Contact",
-				customer.customer_primary_contact,
-				"name"
-			)
+			contact = frappe.db.get_value("Contact", customer.customer_primary_contact, "name")
 		else:
 			contact = get_default_contact(customer.doctype, customer.name)
 
@@ -202,11 +220,7 @@ class StancerSettings(PaymentGatewayController):
 	@staticmethod
 	def get_primary_address(customer):
 		if customer.customer_primary_address:
-			address = frappe.db.get_value(
-				"Address",
-				customer.customer_primary_address,
-				"name"
-			)
+			address = frappe.db.get_value("Address", customer.customer_primary_address, "name")
 		else:
 			address = get_default_address(customer.doctype, customer.name)
 
@@ -231,17 +245,27 @@ class StancerSettings(PaymentGatewayController):
 		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		payment_intent_api = self.get_payment_intents_api()
 		payment_intent = StancerPaymentIntent(
-			description = data.get("description") or data.get("title"),
-			amount = round(flt(data.get("amount")) * 100),
-			currency = data.get("currency").lower(),
-			order_id = data.get("order_id"),
-			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else default_return_url),
+			description=sanitize_stancer_description(data.get("description") or data.get("title")),
+			amount=round(flt(data.get("amount")) * 100),
+			currency=validate_stancer_currency(data.get("currency")),
+			order_id=sanitize_stancer_order_id(data.get("order_id")),
+			return_url=validate_stancer_return_url(
+				get_url(
+					f"payment-return?payment_key={data.get('payment_key')}"
+					if data.get("payment_key")
+					else default_return_url
+				)
+			),
 			methods_allowed=self.get_payment_methods(),
-			customer = customer_id,
+			customer=customer_id,
 			card=data.get("card"),
-			sepa=data.get("sepa")
+			sepa=data.get("sepa"),
 		)
-		stancer_payment_intent = payment_intent_api.create(data=dict(**payment_intent))
+		try:
+			stancer_payment_intent = payment_intent_api.create(data=dict(**payment_intent))
+		except Exception:
+			log_stancer_request_error("payment intent")
+			raise
 
 		if frappe.db.has_column(data.get("reference_doctype"), "transaction_reference"):
 			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "transaction_reference", stancer_payment_intent.get("id"))
@@ -267,22 +291,31 @@ class StancerSettings(PaymentGatewayController):
 		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		payment_api = self.get_payments_api()
 		payment = StancerPayment(
-			description = data.get("description") or data.get("title"),
-			amount = round(flt(data.get("amount")) * 100),
-			currency = data.get("currency").lower(),
-			order_id = data.get("order_id"),
-			return_url = get_url(f"payment-return?payment_key={data.get('payment_key')}" if data.get("payment_key") else default_return_url),
+			description=sanitize_stancer_description(data.get("description") or data.get("title")),
+			amount=round(flt(data.get("amount")) * 100),
+			currency=validate_stancer_currency(data.get("currency")),
+			order_id=sanitize_stancer_order_id(data.get("order_id")),
+			return_url=validate_stancer_return_url(
+				get_url(
+					f"payment-return?payment_key={data.get('payment_key')}"
+					if data.get("payment_key")
+					else default_return_url
+				)
+			),
 			methods_allowed=self.get_payment_methods(),
-			customer = customer_id,
+			customer=customer_id,
 			card=data.get("card"),
 			sepa=data.get("sepa"),
-			unique_id=data.get("unique_id")
+			unique_id=data.get("unique_id"),
 		)
 
-		stancer_payment = payment_api.create(data=dict(**payment))
+		try:
+			stancer_payment = payment_api.create(data=dict(**payment))
+		except Exception:
+			log_stancer_request_error("payment")
+			raise
 
 		return stancer_payment
-
 
 	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
 		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
@@ -398,23 +431,29 @@ class StancerSettings(PaymentGatewayController):
 			payment_request = frappe.get_doc("Payment Request", reference)
 			customer_reference = self.get_customer_references(customer, payment_request.payment_gateway)
 			customer_id = customer_reference.get("customer_id")
-			payment = self.create_payment(**{
-				"customer_id": customer_id,
-				"description": description,
-				"amount": amount,
-				"currency": currency,
-				"order_id": payment_request.name,
-				"card": customer_reference.payment_method_id if customer_reference.payment_method == "card" else None,
-				"sepa": customer_reference.payment_method_id if customer_reference.payment_method == "sepa" else None,
-				"unique_id": payment_request.name,
-				"reference_doctype": payment_request.doctype,
-				"reference_docname": payment_request.name
-			})
+			payment = self.create_payment(
+				**{
+					"customer_id": customer_id,
+					"description": description,
+					"amount": amount,
+					"currency": currency,
+					"order_id": payment_request.name,
+					"card": customer_reference.payment_method_id
+					if customer_reference.payment_method == "card"
+					else None,
+					"sepa": customer_reference.payment_method_id
+					if customer_reference.payment_method == "sepa"
+					else None,
+					"unique_id": payment_request.name,
+					"reference_doctype": payment_request.doctype,
+					"reference_docname": payment_request.name,
+				}
+			)
 
 			return payment.get("id")
 		except Exception:
 			frappe.log_error(
-				_("Stancer direct processing failed for {0}".format(reference)),
+				_("Stancer direct processing failed for {0}").format(reference),
 				message=frappe.get_traceback(),
 				reference_doctype=isinstance(metadata, dict) and metadata.get("reference_doctype"),
 			)
@@ -514,6 +553,7 @@ def delete_webhooks(stancer_settings, url):
 
 	return webhooks_list
 
+
 @frappe.whitelist()
 def get_webhooks(settings):
 	stancer_settings = frappe.get_doc("Stancer Settings", settings)
@@ -523,9 +563,63 @@ def get_webhooks(settings):
 
 def handle_webhooks(**kwargs):
 	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
-	integration_request.handle_failure(
-		{"message": _("This type of event is not handled")}, "Not Handled"
+	integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
+
+
+def sanitize_stancer_description(description: str | None) -> str:
+	"""Stancer requires a description between 3 and 64 characters."""
+	description = (description or "").strip()
+	if len(description) < STANCER_DESCRIPTION_MIN_LENGTH:
+		description = _("Payment")
+	return description[:STANCER_DESCRIPTION_MAX_LENGTH]
+
+
+def sanitize_stancer_order_id(order_id: str | None) -> str | None:
+	"""Stancer limits order_id to 36 characters."""
+	if not order_id:
+		return order_id
+	return str(order_id)[:STANCER_ORDER_ID_MAX_LENGTH]
+
+
+def validate_stancer_currency(currency: str | None) -> str:
+	"""Stancer only accepts EUR, USD or GBP (lower-cased in the request body)."""
+	if not currency or currency.upper() not in STANCER_SUPPORTED_CURRENCIES:
+		frappe.throw(
+			_("Stancer does not support transactions in currency '{0}'").format(currency)
+		)
+	return currency.lower()
+
+
+def validate_stancer_return_url(url: str) -> str:
+	"""Stancer requires the return URL to be served over HTTPS."""
+	# Test sites are served over plain HTTP and never reach the real Stancer API,
+	# so the HTTPS requirement is not enforceable (and not relevant) in tests.
+	if frappe.flags.in_test:
+		return url
+	if not url or not url.lower().startswith("https://"):
+		frappe.throw(
+			_(
+				"Stancer requires the site to be served over HTTPS. The return URL '{0}' is not secure."
+			).format(url)
+		)
+	return url
+
+
+def log_stancer_request_error(context: str) -> None:
+	"""Log the body of the last Stancer API response so 422s are self-diagnosing."""
+	response = frappe.flags.integration_request
+	details = ""
+	if response is not None:
+		try:
+			details = response.text
+		except Exception:
+			details = ""
+
+	frappe.log_error(
+		title=_("Stancer {0} creation error").format(context),
+		message=f"Stancer API response:\n{details}\n\n{frappe.get_traceback()}",
 	)
+
 
 def parse_phone_number(number: str, country_code: str):
 	import phonenumbers
