@@ -3,6 +3,10 @@ frappe.provide("payments.ui");
 
 frappe.ui.form.on("Payment Request", {
 	refresh(frm) {
+		// Hide the payment URL until the document is validated (submitted) so a
+		// Desk user cannot share a link that is not yet valid.
+		frm.toggle_display("payment_url", frm.doc.docstatus === 1);
+
 		if (
 			["Requested", "Pending"].includes(frm.doc.status) &&
 			frm.doc.payment_gateway &&
