@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-05-27 01:42+0000\n"
+"POT-Creation-Date: 2026-06-27 06:39+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -333,7 +333,7 @@ msgstr "Secret client"
 msgid "Continue"
 msgstr "Continuer"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:573
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:575
 msgid "Controller method get_razorpay_order missing"
 msgstr "La méthode de contrôleur get_razorpay_order est manquante"
 
@@ -341,11 +341,11 @@ msgstr "La méthode de contrôleur get_razorpay_order est manquante"
 msgid "Could not create Paymob order"
 msgstr "Impossible de créer la commande Paymob"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:574
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:576
 msgid "Could not create Razorpay order. Please contact Administrator"
 msgstr "La commande Razorpay n'a pas pu être créé. Veuillez contacter votre administrateur."
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:365
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:367
 msgid "Could not create razorpay order"
 msgstr "La commande Razorpay n'a pas pu être créé"
 
@@ -687,7 +687,7 @@ msgstr "HMAC invalide"
 msgid "Invalid Stripe plan or currency: {0} - {1}"
 msgstr "Plan ou devise Stripe invalide: {0} - {1}"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:662
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:664
 msgid "Invalid Subscription"
 msgstr "Abonnement invalide"
 
@@ -927,6 +927,7 @@ msgstr "Payer {0}"
 msgid "PayPal Settings"
 msgstr "Paramètres PayPal"
 
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:573
 #: payments/www/payments/index.html:4
 #: payments/www/payments/index.html:6
 #: payments/www/payments/index.html:58
@@ -1244,7 +1245,7 @@ msgstr "Veuillez sélectionner une autre méthode de paiement. Paytm ne prend pa
 msgid "Please select another payment method. Razorpay does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Razorpay ne prend pas en charge les transactions en devise ‘{0}'"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:62
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:70
 #, python-brace-format
 msgid "Please select another payment method. Stancer does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Stancer ne prend pas en charge les transactions en devise ‘{0}'"
@@ -1259,7 +1260,7 @@ msgstr "Veuillez sélectionner une autre méthode de paiement. Stripe ne prend p
 msgid "Please select another payment method. SumUp does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner un autre moyen de paiement. SumUp ne prend pas en charge les transactions en devise « {0} »"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:50
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:58
 msgid "Please select at least one payment method"
 msgstr "Veuillez sélectionner au moins une méthode de paiement"
 
@@ -1313,7 +1314,7 @@ msgstr "Clé publiable"
 msgid "Razorpay Settings"
 msgstr "Paramètres Razorpay"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:496
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:498
 msgid "Razorpay Signature Verification Failed"
 msgstr "Echec de la vérification de la signature Razorpay"
 
@@ -1420,7 +1421,7 @@ msgstr "Identifiants de sécurité"
 msgid "Seems API Key or API Secret is wrong !!!"
 msgstr "Il semble que la Clé API ou le Secret API soient incorrects."
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:381
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:383
 msgid "Seems issue with server's razorpay config. Don't worry, in case of failure amount will get refunded to your account."
 msgstr "Il semble y avoir un problème avec la configuration razorpay du serveur. Ne vous inquiétez pas, en cas d'échec le montant sera remboursé sur votre compte."
 
@@ -1449,7 +1450,7 @@ msgid "Sepa Mandates"
 msgstr "Mandats Sepa"
 
 #: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:220
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:379
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:381
 msgid "Server Error"
 msgstr "Erreur du Serveur"
 
@@ -1512,26 +1513,41 @@ msgstr "Test"
 msgid "Stancer Settings"
 msgstr "Paramètres Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:436
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:456
 #, python-brace-format
 msgid "Stancer direct processing failed for {0}"
 msgstr "Le traitement direct par Stancer a échoué à cause {0}"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:588
+#, python-brace-format
+msgid "Stancer does not support transactions in currency '{0}'"
+msgstr "Stancer ne prend pas en charge les transactions en devise « {0} »"
 
 #: payments/overrides/payment_entry.py:103
 msgid "Stancer refund error"
 msgstr "Erreur de remboursement Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:519
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:598
+#, python-brace-format
+msgid "Stancer requires the site to be served over HTTPS. The return URL '{0}' is not secure."
+msgstr "Stancer exige que le site soit servi en HTTPS. L'URL de retour « {0} » n'est pas sécurisée."
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:539
 msgid "Stancer webhook creation error"
 msgstr "Erreur de création de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:532
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:552
 msgid "Stancer webhook deletion error"
 msgstr "Erreur de suppression de webhook Stancer"
 
 #: payments/payment_gateways/doctype/stancer_settings/__init__.py:67
 msgid "Stancer webhook error"
 msgstr "Erreur de webhook Stancer"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:615
+#, python-brace-format
+msgid "Stancer {0} creation error"
+msgstr "Erreur de création de Stancer {0}"
 
 #. Label of the status (Select) field in DocType 'Payment Session'
 #: payments/payments/doctype/payment_session/payment_session.json
@@ -1645,7 +1661,7 @@ msgstr "Le document de référence n'existe pas"
 msgid "The reference document should be one of the following: {0}"
 msgstr "Le document de référence doit être parmi les suivants: {0}"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:100
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:108
 msgid "The refunded amount must be positive"
 msgstr "Le montant remboursé doit être positif"
 
@@ -1713,7 +1729,7 @@ msgstr "Cette demande a déjà été complétée au cours des 24 dernières heur
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:86
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:120
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:298
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:546
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:566
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:551
 msgid "This type of event is not handled"
 msgstr "Ce type d'événement n'est pas géré"
@@ -1755,7 +1771,7 @@ msgstr "Limite de transaction"
 msgid "Uncleared Balance"
 msgstr "Solde non réconcilié"
 
-#: payments/public/js/payment_request.js:21
+#: payments/public/js/payment_request.js:25
 msgid "Update payment status"
 msgstr "Mettre à jour le statut du paiement"
 
