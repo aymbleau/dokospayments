@@ -10,7 +10,7 @@ app_license = "MIT"
 add_to_apps_screen = [
 	{
 		"name": app_name,
-		"logo": "/assets/erpnext/images/payments_logo.svg",
+		"logo": "/assets/payments/images/payments_logo.svg",
 		"title": app_title,
 		"route": "/app/payments",
 	}
