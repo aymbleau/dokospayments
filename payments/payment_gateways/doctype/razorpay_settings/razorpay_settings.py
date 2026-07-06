@@ -363,7 +363,7 @@ class RazorpaySettings(Document):
 				order["integration_request"] = integration_request.name
 				return order  # Order returned to be consumed by razorpay.js
 			except Exception:
-				frappe.log(frappe.get_traceback())
+				frappe.log_error("Could not create razorpay order")
 				frappe.throw(_("Could not create razorpay order"))
 
 	def create_request(self, data):
@@ -655,8 +655,8 @@ def razorpay_subscription_callback():
 
 	except frappe.InvalidStatusError:
 		pass
-	except Exception as e:
-		frappe.log(frappe.log_error(title=e))
+	except Exception:
+		frappe.log_error("Razorpay subscription notification error")
 
 
 def validate_payment_callback(data):
