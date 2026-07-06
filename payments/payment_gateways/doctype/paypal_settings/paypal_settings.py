@@ -482,8 +482,8 @@ def ipn_handler():
 
 	except frappe.InvalidStatusError:
 		pass
-	except Exception as e:
-		frappe.log(frappe.log_error(title=e))
+	except Exception:
+		frappe.log_error("PayPal subscription notification error")
 
 
 def validate_ipn_request(data):
