@@ -46,5 +46,5 @@ class GoCardlessCustomers:
 				)
 			customer.flags.ignore_permissions = True
 			customer.save()
-		except Exception as e:
-			frappe.log_error(e, "GoCardless Customer ID Registration Error")
+		except Exception:
+			frappe.log_error("GoCardless Customer ID Registration Error")
