@@ -11,7 +11,8 @@ import frappe
 from frappe import _
 
 
-@frappe.whitelist(allow_guest=True)
+# Stancer POSTs webhooks unauthenticated; the HMAC signature is verified below before any processing.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
 def webhooks():
 	r = frappe.request
 	# Keep the raw request body: the HMAC signature is computed over the exact bytes Stancer sent,

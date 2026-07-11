@@ -3,6 +3,7 @@
 
 import unittest
 from json import dumps
+from unittest.mock import patch
 
 import frappe
 from erpnext.accounts.doctype.payment_entry.test_payment_entry import create_customer
@@ -71,8 +72,10 @@ class TestMpesaSettings(PaymentsTestSuite):
 
 	def tearDown(self):
 		frappe.db.rollback()
-		for x in frappe.db.get_all("POS Opening Entry"):
-			frappe.get_doc("POS Opening Entry", x.name).cancel().delete()
+		# Only submitted entries can be cancelled; an already-cancelled one (left by a failed run)
+		# would otherwise raise "Cannot edit cancelled document" and mask the real test result.
+		for x in frappe.db.get_all("POS Opening Entry", filters={"docstatus": 1}):
+			frappe.get_doc("POS Opening Entry", x.name).cancel()
 		frappe.db.sql("delete from `tabMpesa Settings`")
 		frappe.db.sql("delete from `tabIntegration Request` where integration_request_service = 'Mpesa'")
 		frappe.db.delete("POS Opening Entry")  # @dokos
@@ -178,6 +181,8 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pos_invoice.cancel()
 		# pos_invoice.delete() @dokos: submitted documents cannot be deleted
 
+	@patch("payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.get_account_balance")
+	@patch("payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.generate_stk_push")
 	def test_forged_callback_rejected_when_query_unconfirmed(self, mock_stk_push, mock_get_account_balance):
 		"""A success callback that Safaricom's STK Push Query does not confirm must not mark the
 		invoice paid — this is the guard against forged/unauthenticated callbacks."""
@@ -186,6 +191,8 @@ class TestMpesaSettings(PaymentsTestSuite):
 		)
 
 		create_opening_entry(self.pos_profile, frappe.session.user)
+		# The POS-invoice tests around this one are skipped on v5, so nothing else sets this up.
+		frappe.db.set_single_value("POS Settings", "invoice_type", "POS Invoice")
 		mpesa_account = frappe.db.get_value(
 			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
 		)
@@ -236,7 +243,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pr.cancel()
 		pr.delete()
 
-	def test_confirm_stk_payment(self, mock_stk_push, mock_get_account_balance):
+	def test_confirm_stk_payment(self):
 		"""confirm_stk_payment returns True only for a ResultCode 0 from the STK Push Query, and
 		False for any other result, a query error, or a non-Mpesa gateway."""
 		with patch(
@@ -256,14 +263,6 @@ class TestMpesaSettings(PaymentsTestSuite):
 		# A missing / non-Mpesa gateway is never confirmed and makes no network call.
 		self.assertFalse(confirm_stk_payment(None, "ws_CO_x"))
 		self.assertFalse(confirm_stk_payment("Stripe-Stripe", "ws_CO_x"))
-
-	@PaymentsTestSuite.change_settings(
-		"Accounts Settings", {"allow_multi_currency_invoices_against_single_party_account": 1}
-	)
-	def test_processing_of_multiple_callback_payload(self, mock_stk_push, mock_get_account_balance):
-		mock_stk_push.side_effect = lambda **kwargs: get_payment_request_response_payload(
-			kwargs["request_amount"]
-		)
 
 	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
 	def test_processing_of_multiple_callback_payload(self):

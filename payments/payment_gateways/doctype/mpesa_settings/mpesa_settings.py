@@ -205,7 +205,9 @@ def confirm_stk_payment(payment_gateway, checkout_id):
 	return str(response.get("ResultCode")) == "0"
 
 
-@frappe.whitelist(allow_guest=True)
+# Safaricom POSTs the STK result unauthenticated; this handler no longer trusts the body — it
+# re-queries Safaricom for the authoritative result before acting on it (see confirm_stk_payment).
+@frappe.whitelist(allow_guest=True)  # nosemgrep
 def verify_transaction(**kwargs):
 	"""Verify the transaction result received via callback from stk."""
 	transaction_response = frappe._dict(kwargs["Body"]["stkCallback"])

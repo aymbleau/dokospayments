@@ -31,7 +31,8 @@ class TestHelloAssoSettings(PaymentsTestSuite):
 						"organization_slug": "test-org",
 					}
 				).insert(ignore_if_duplicate=True, ignore_mandatory=True)
-		frappe.db.commit()
+		# Test fixture must be visible to the webhook handler's own transaction.
+		frappe.db.commit()  # nosemgrep
 
 	def _make_payment_request(self):
 		so = make_sales_order(

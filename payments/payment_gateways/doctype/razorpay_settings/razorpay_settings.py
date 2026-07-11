@@ -576,8 +576,10 @@ def get_order(doctype, docname):
 		frappe.throw(_("Could not create Razorpay order. Please contact Administrator"))
 
 
-@frappe.whitelist(allow_guest=True)
-def order_payment_success(integration_request, params):
+# Called by razorpay.js in the payer's browser, so it must stay guest-accessible; the payload is
+# authenticated by verify_signature() below before anything is acted on.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def order_payment_success(integration_request: str, params: str):
 	"""Called by razorpay.js on order payment success, the params
 	contains razorpay_payment_id, razorpay_order_id, razorpay_signature
 	that is updated in the data field of integration request
