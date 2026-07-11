@@ -131,6 +131,23 @@ def get_gateway_controller(doctype, docname):
 	return gateway_controller
 
 
+def is_v2_gateway(payment_gateway) -> bool:
+	"""Return True if ``payment_gateway`` uses the v2 PaymentController flow.
+
+	Data-driven and reversible: a gateway is v2 only when its ``gateway_settings`` doctype has a
+	controller registered via the ``payment_v2_controllers`` hook. No gateway is registered yet, so
+	this returns False everywhere and the v1 flow stays in effect. Rollout is gateway-by-gateway by
+	adding a hook entry.
+	"""
+	if not payment_gateway:
+		return False
+	gateway_settings = frappe.get_cached_value("Payment Gateway", payment_gateway, "gateway_settings")
+	if not gateway_settings:
+		return False
+	mapping = frappe.get_hooks("payment_v2_controllers") or {}
+	return gateway_settings in mapping
+
+
 @frappe.whitelist(allow_guest=True, xss_safe=True)
 def get_checkout_url(**kwargs):
 	try:
@@ -381,6 +398,20 @@ def get_custom_fields():
 				"fieldtype": "Text",
 				"label": "Button Help",
 				"insert_after": "payment_button_label",
+			},
+		],
+		# v2 flow: link a Payment Request to the authoritative Payment Session Log of its latest
+		# attempt. ERPNext sets this in _process_v2_gateway (guarded by hasattr).
+		"Payment Request": [
+			{
+				"fieldname": "payment_session_log",
+				"fieldtype": "Link",
+				"label": "Payment Session Log",
+				"options": "Payment Session Log",
+				"insert_after": "payment_gateway",
+				"read_only": 1,
+				"no_copy": 1,
+				"print_hide": 1,
 			},
 		],
 	}

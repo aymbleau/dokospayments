@@ -1,0 +1,121 @@
+# Copyright (c) 2025, Dokos SAS and contributors
+# For license information, please see license.txt
+
+from unittest.mock import patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from payments.controllers import PaymentController
+from payments.types import RemoteServerInitiationPayload, SessionStates
+
+TEST_GATEWAY = "_Test V2 Gateway"
+
+
+class _FakeController(PaymentController):
+	"""Minimal in-memory gateway adapter for exercising the base orchestration."""
+
+	def _initiate(self, psl, tx_data):
+		return RemoteServerInitiationPayload(gateway_reference="gw_ref_123", raw={"ok": True})
+
+	def _start(self, psl):
+		return "https://example.test/checkout"
+
+	def _map_remote_state(self, decoded):
+		return SessionStates((decoded or {}).get("state", "Processing"))
+
+	def _render_failure_message(self, psl):
+		return "declined"
+
+
+def _fake_for_gateway(gateway):
+	return _FakeController(gateway, settings=None)
+
+
+class TestPaymentControllerAndV2Detection(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("Payment Gateway", TEST_GATEWAY):
+			frappe.get_doc(
+				{"doctype": "Payment Gateway", "gateway": TEST_GATEWAY, "gateway_settings": "Stripe Settings"}
+			).insert(ignore_permissions=True)
+
+	def setUp(self):
+		frappe.db.delete("Payment Session Log Line")
+		frappe.db.delete("Payment Session Log")
+
+	# ---- is_v2_gateway --------------------------------------------------
+	def test_is_v2_gateway_false_for_empty(self):
+		from payments.utils import is_v2_gateway
+
+		self.assertFalse(is_v2_gateway(None))
+		self.assertFalse(is_v2_gateway(""))
+
+	def test_is_v2_gateway_false_without_registered_controller(self):
+		from payments.utils import is_v2_gateway
+
+		# No payment_v2_controllers hook entry exists yet, so every real gateway is still v1.
+		self.assertFalse(is_v2_gateway(TEST_GATEWAY))
+
+	def test_is_v2_gateway_true_when_controller_registered(self):
+		from payments.utils import is_v2_gateway
+
+		with patch("frappe.get_hooks", return_value={"Stripe Settings": ["some.dotted.Controller"]}):
+			self.assertTrue(is_v2_gateway(TEST_GATEWAY))
+
+	# ---- initiate / get_payment_url ------------------------------------
+	def test_initiate_creates_session_log(self):
+		tx_data = frappe._dict(
+			{
+				"amount": 100.0,
+				"currency": "EUR",
+				"reference_doctype": "User",
+				"reference_docname": "Administrator",
+				"payer_contact": {},
+				"payer_address": {},
+				"loyalty_points": None,
+				"discount_amount": None,
+			}
+		)
+		with patch.object(PaymentController, "for_gateway", staticmethod(_fake_for_gateway)):
+			controller, psl_name = PaymentController.initiate(tx_data, TEST_GATEWAY)
+
+		psl = frappe.get_doc("Payment Session Log", psl_name)
+		self.assertEqual(psl.status, "Initiated")
+		self.assertEqual(psl.gateway_reference, "gw_ref_123")
+		self.assertEqual(psl.amount, 100.0)
+		self.assertEqual(psl.currency, "EUR")
+		self.assertTrue(psl.correlation_id)
+
+		with patch.object(PaymentController, "for_gateway", staticmethod(_fake_for_gateway)):
+			url = PaymentController.get_payment_url(psl_name)
+		self.assertEqual(url, "https://example.test/checkout")
+		psl.reload()
+		self.assertEqual(psl.status, "Started")
+
+	# ---- single Payment Entry guard ------------------------------------
+	def test_on_paid_creates_payment_entry_only_once(self):
+		psl = frappe.new_doc("Payment Session Log")
+		psl.reference_doctype = "User"
+		psl.reference_docname = "Administrator"
+		psl.insert(ignore_permissions=True)
+		psl.transition("Paid")
+
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+
+		calls = {"n": 0}
+
+		class _Ref:
+			def on_payment_paid(self, _psl):
+				calls["n"] += 1
+				return "PE-TEST-0001"
+
+		with patch.object(controller, "_reference_document", return_value=_Ref()):
+			controller.on_paid(psl)
+			psl.reload()
+			self.assertEqual(psl.payment_entry, "PE-TEST-0001")
+			# Second delivery (e.g. webhook after redirect) must not create another PE.
+			controller.on_paid(psl)
+
+		self.assertEqual(calls["n"], 1)
