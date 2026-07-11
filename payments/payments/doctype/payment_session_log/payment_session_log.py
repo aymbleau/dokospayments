@@ -195,3 +195,43 @@ class PaymentSessionLog(Document):
 	@staticmethod
 	def state_rank(state) -> int:
 		return STATE_RANK.get(_state_value(state), -1)
+
+	# ------------------------------------------------------------------
+	# Log clearing
+	# ------------------------------------------------------------------
+	@staticmethod
+	def clear_old_logs(days: int = 180) -> None:
+		"""Purge old sessions — but never by age alone.
+
+		A Payment Session Log is the authoritative record of an attempt, not chatter, so clearing it
+		can destroy exactly the evidence the design exists to preserve. Three classes of row are kept
+		regardless of age:
+
+		- **non-terminal** — an attempt whose outcome is still unknown is the one thing objective 2
+		  says must never be lost;
+		- **escalated** — it has an open Payment Reconciliation Issue against it;
+		- **money-bearing terminals** (``Paid`` and the refund states) — a chargeback or dispute can
+		  land 120+ days after payment, and the refund path needs the session it refunds.
+
+		What that leaves is the genuinely disposable tail: abandoned, failed and errored attempts that
+		reached a terminal state and carry no Payment Entry.
+		"""
+		from frappe.query_builder import Interval
+		from frappe.query_builder.functions import Now
+
+		table = frappe.qb.DocType("Payment Session Log")
+		disposable = (
+			SessionStates.ABANDONED.value,
+			SessionStates.FAILED.value,
+			SessionStates.ERROR.value,
+		)
+		frappe.db.delete(
+			table,
+			filters=(
+				(table.modified < (Now() - Interval(days=days)))
+				& (table.terminal == 1)
+				& (table.escalated == 0)
+				& (table.payment_entry.isnull())
+				& (table.status.isin(disposable))
+			),
+		)

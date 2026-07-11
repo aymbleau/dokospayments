@@ -207,5 +207,11 @@ override_doctype_dashboards = {"Customer": "payments.overrides.customer_dashboar
 
 # log doctype cleanups to automatically add in log settings
 default_log_clearing_doctypes = {
+	# Both implement `clear_old_logs`, which is what keeps this from purging by age alone: a session
+	# whose outcome is still unknown, one that has been escalated, and one that carries money (Paid /
+	# refunded — a dispute can land 120+ days later) are never cleared. See PaymentSessionLog.
+	"Payment Session Log": 180,
+	"Payment Webhook Log": 90,
+	# Deprecated: superseded by Payment Session Log. Kept only for gateways still on the v1 flow.
 	"Payment Session": 180,
 }
