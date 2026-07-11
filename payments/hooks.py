@@ -143,8 +143,10 @@ scheduler_events = {
 }
 
 # v2 payment controllers: maps a "<Gateway> Settings" doctype to its PaymentController subclass. A
-# gateway becomes v2 (is_v2_gateway → True) by adding an entry here. Empty until Phase 2 (Stripe).
-payment_v2_controllers = {}
+# gateway becomes v2 (is_v2_gateway → True) by adding an entry here.
+payment_v2_controllers = {
+	"Stripe Settings": "payments.payment_gateways.doctype.stripe_settings.stripe_controller.StripeController",
+}
 
 # Testing
 # -------

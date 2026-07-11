@@ -57,7 +57,8 @@ def get_context(context):
 			reference_name=reference_document.name,
 			mode_of_payment=context.enabled_mode_of_payments[0].name,
 		):
-			frappe.db.commit()  # Explicitely commit since the request is GET
+			# Single-mode auto-redirect on a GET portal request.
+			frappe.db.commit()  # nosemgrep
 			frappe.local.flags.redirect_location = payment_url
 			raise frappe.Redirect
 
@@ -93,8 +94,9 @@ def get_modes_of_payment(company=None, gateway=None):
 	return enabled_modes_of_payment
 
 
-@frappe.whitelist(allow_guest=True)
-def get_payment_url(reference_doctype, reference_name, mode_of_payment):
+# Public portal endpoint: a guest paying via a payment link picks a mode of payment here.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def get_payment_url(reference_doctype: str, reference_name: str, mode_of_payment: str):
 	reference_document = frappe.get_doc(reference_doctype, reference_name)
 	payment_gateway = None
 	modes_of_payment = get_modes_of_payment(reference_document.get("company"))
@@ -130,6 +132,21 @@ def get_payment_url(reference_doctype, reference_name, mode_of_payment):
 				fullpage=True,
 			),
 		)
+
+	# v2 gateways: bind the chosen mode/gateway to a Payment Session Log (the attempt), not to the
+	# reference document, so several methods can be offered side by side and each pick is its own
+	# attempt. Falls back to the v1 flow for gateways that are not yet migrated.
+	from payments.utils import is_v2_gateway
+
+	if is_v2_gateway(payment_gateway) and hasattr(reference_document, "get_tx_data"):
+		from payments.controllers import PaymentController
+
+		tx_data = reference_document.get_tx_data()
+		tx_data.mode_of_payment = mode_of_payment
+		_controller, psl_name = PaymentController.initiate(tx_data, payment_gateway)
+		if frappe.get_meta(reference_doctype).has_field("payment_session_log"):
+			reference_document.db_set("payment_session_log", psl_name)
+		return PaymentController.get_payment_url(psl_name)
 
 	if hasattr(reference_document, "get_payment_url"):
 		return reference_document.get_payment_url(payment_gateway)
