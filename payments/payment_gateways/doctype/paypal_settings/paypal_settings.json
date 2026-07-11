@@ -33,10 +33,10 @@
    "read_only": 0,
    "remember_last_selected_value": 0,
    "report_hide": 0,
-   "reqd": 1,
    "search_index": 0,
    "set_only_once": 0,
-   "unique": 0
+   "unique": 0,
+   "description": "Legacy NVP / Express Checkout credential (deprecated). Only needed while this gateway is still on the v1 flow."
   },
   {
    "allow_on_submit": 0,
@@ -61,10 +61,10 @@
    "read_only": 0,
    "remember_last_selected_value": 0,
    "report_hide": 0,
-   "reqd": 1,
    "search_index": 0,
    "set_only_once": 0,
-   "unique": 0
+   "unique": 0,
+   "description": "Legacy NVP / Express Checkout credential (deprecated). Only needed while this gateway is still on the v1 flow."
   },
   {
    "allow_on_submit": 0,
@@ -89,10 +89,10 @@
    "read_only": 0,
    "remember_last_selected_value": 0,
    "report_hide": 0,
-   "reqd": 1,
    "search_index": 0,
    "set_only_once": 0,
-   "unique": 0
+   "unique": 0,
+   "description": "Legacy NVP / Express Checkout credential (deprecated). Only needed while this gateway is still on the v1 flow."
   },
   {
    "allow_on_submit": 0,
@@ -151,6 +151,39 @@
    "search_index": 0,
    "set_only_once": 0,
    "unique": 0
+  },
+  {
+   "fieldname": "rest_api_section",
+   "fieldtype": "Section Break",
+   "idx": 1,
+   "label": "REST API (Orders v2)"
+  },
+  {
+   "fieldname": "client_id",
+   "fieldtype": "Data",
+   "idx": 2,
+   "label": "Client ID",
+   "description": "OAuth2 client ID for the PayPal REST API. Required for the v2 flow."
+  },
+  {
+   "fieldname": "client_secret",
+   "fieldtype": "Password",
+   "idx": 3,
+   "label": "Client Secret"
+  },
+  {
+   "fieldname": "webhook_id",
+   "fieldtype": "Data",
+   "idx": 4,
+   "label": "Webhook ID",
+   "description": "The PayPal webhook id, used to authenticate incoming events via verify-webhook-signature."
+  },
+  {
+   "fieldname": "plan_id",
+   "fieldtype": "Data",
+   "idx": 5,
+   "label": "Subscription Plan ID",
+   "description": "Billing plan used when a zero-amount transaction authorises a payment method (Subscriptions v2)."
   }
  ],
  "hide_heading": 0,
