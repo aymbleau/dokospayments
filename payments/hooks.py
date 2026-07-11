@@ -78,6 +78,11 @@ after_install = "payments.utils.utils.make_custom_fields"
 
 after_migrate = "payments.utils.utils.after_migrate"
 
+# Fired when ANY app is installed on a site that already has payments. ERPNext is optional and may
+# be installed after payments (this is exactly what CI does), in which case payments' ERPNext-facing
+# custom fields were skipped at install time and must be created now.
+after_app_install = "payments.utils.utils.after_app_install"
+
 # Uninstallation
 # ------------
 
