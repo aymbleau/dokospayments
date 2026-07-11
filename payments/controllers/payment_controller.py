@@ -183,11 +183,37 @@ class PaymentController:
 		return self._proceeded(psl)
 
 	def reconcile(self, psl) -> Processed:
-		"""Poll the gateway for the authoritative state (driven by the scheduled reconciler)."""
+		"""Poll the gateway for the authoritative state (driven by the scheduled reconciler).
+
+		Unlike process_response, the poller trusts the mapped state returned by _fetch_remote_state
+		directly rather than re-deriving it from an event payload.
+		"""
 		state, payload = self._fetch_remote_state(psl)
-		return self.process_response(
-			psl, payload if isinstance(payload, dict) else {"_state": state}, "poller"
-		)
+		if payload is not None:
+			psl.db_set("latest_gateway_payload", frappe.as_json(payload))
+
+		state = state if isinstance(state, SessionStates) else SessionStates(state)
+		changed = psl.transition(state, source="poller")
+
+		if psl.status == SessionStates.PAID.value:
+			self.on_paid(psl)
+		elif psl.status in (SessionStates.FAILED.value, SessionStates.ERROR.value):
+			self.on_failed(psl)
+
+		return Processed(psl_name=psl.name, new_state=SessionStates(psl.status), changed=changed)
+
+	def find_session_log(self, decoded: dict):
+		"""Resolve the Payment Session Log a webhook event belongs to.
+
+		Default: match the event object's id against ``gateway_reference``. Gateways whose events do
+		not carry a stable reference (e.g. Stripe Checkout, where a session becomes a PaymentIntent)
+		override this to match on a correlation id carried in the event metadata.
+		"""
+		obj = ((decoded or {}).get("data") or {}).get("object") or {}
+		ref = obj.get("id")
+		if ref:
+			return frappe.db.get_value("Payment Session Log", {"gateway_reference": ref})
+		return None
 
 	# ------------------------------------------------------------------
 	# Small helpers

@@ -1,0 +1,121 @@
+# Copyright (c) 2025, Dokos SAS and contributors
+# For license information, please see license.txt
+
+from unittest.mock import MagicMock, patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from payments.payment_gateways.doctype.stripe_settings.stripe_controller import StripeController
+from payments.types import SessionStates, TxData
+
+GATEWAY = "_Test Stripe V2"
+
+
+class TestStripeController(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("Payment Gateway", GATEWAY):
+			frappe.get_doc(
+				{"doctype": "Payment Gateway", "gateway": GATEWAY, "gateway_settings": "Stripe Settings"}
+			).insert(ignore_permissions=True)
+
+	def setUp(self):
+		frappe.db.delete("Payment Session Log Line")
+		frappe.db.delete("Payment Session Log")
+
+	def _psl(self, **kwargs):
+		psl = frappe.new_doc("Payment Session Log")
+		psl.payment_gateway = GATEWAY
+		for k, v in kwargs.items():
+			setattr(psl, k, v)
+		psl.insert(ignore_permissions=True)
+		return psl
+
+	def test_stripe_is_v2_gateway(self):
+		from payments.utils import is_v2_gateway
+
+		self.assertTrue(is_v2_gateway(GATEWAY))
+
+	def test_map_remote_state(self):
+		c = StripeController(GATEWAY, settings=None)
+		self.assertEqual(c._map_remote_state({"type": "payment_intent.succeeded"}), SessionStates.PAID)
+		self.assertEqual(c._map_remote_state({"type": "payment_intent.payment_failed"}), SessionStates.FAILED)
+		self.assertEqual(c._map_remote_state({"type": "payment_intent.canceled"}), SessionStates.FAILED)
+		self.assertEqual(c._map_remote_state({"type": "payment_intent.processing"}), SessionStates.PROCESSING)
+		self.assertEqual(c._map_remote_state({"type": "charge.refunded"}), SessionStates.REFUNDED)
+		self.assertEqual(
+			c._map_remote_state(
+				{"type": "checkout.session.completed", "data": {"object": {"payment_status": "paid"}}}
+			),
+			SessionStates.PAID,
+		)
+		self.assertEqual(
+			c._map_remote_state(
+				{"type": "checkout.session.completed", "data": {"object": {"payment_status": "unpaid"}}}
+			),
+			SessionStates.PROCESSING,
+		)
+
+	def test_initiate_creates_checkout_session_with_correlation_metadata(self):
+		settings = MagicMock()
+		settings.stripe.checkout.Session.create.return_value = {
+			"id": "cs_test_1",
+			"url": "https://checkout.stripe.test/x",
+		}
+		settings.get.return_value = None  # failure_redirect_url
+		controller = StripeController(GATEWAY, settings=settings)
+
+		psl = self._psl()
+		tx = TxData(amount=50.0, currency="EUR", reference_doctype="User", reference_docname="Administrator")
+		payload = controller._initiate(psl, tx)
+
+		self.assertEqual(payload.gateway_reference, "cs_test_1")
+		self.assertEqual(payload.redirect_url, "https://checkout.stripe.test/x")
+		kwargs = settings.stripe.checkout.Session.create.call_args.kwargs
+		self.assertEqual(kwargs["metadata"]["psl"], psl.correlation_id)
+		self.assertEqual(kwargs["payment_intent_data"]["metadata"]["psl"], psl.correlation_id)
+		self.assertEqual(kwargs["line_items"][0]["price_data"]["unit_amount"], 5000)
+
+	def test_verify_webhook_signature(self):
+		settings = MagicMock()
+		settings.get_password.return_value = "whsec_x"
+		controller = StripeController(GATEWAY, settings=settings)
+
+		req = MagicMock()
+		req.headers = {"Stripe-Signature": "sig"}
+		req.get_data.return_value = b"{}"
+
+		with patch("stripe.Webhook.construct_event", return_value={"ok": 1}):
+			self.assertTrue(controller._verify_webhook_signature(req))
+		with patch("stripe.Webhook.construct_event", side_effect=Exception("bad sig")):
+			self.assertFalse(controller._verify_webhook_signature(req))
+
+		settings.get_password.return_value = None
+		self.assertFalse(controller._verify_webhook_signature(req))
+
+	def test_find_session_log_by_correlation(self):
+		psl = self._psl()
+		controller = StripeController(GATEWAY, settings=None)
+		event = {"data": {"object": {"metadata": {"psl": psl.correlation_id}}}}
+		self.assertEqual(controller.find_session_log(event), psl.name)
+		self.assertIsNone(
+			controller.find_session_log({"data": {"object": {"metadata": {"psl": "nonexistent"}}}})
+		)
+
+	def test_process_response_drives_session_to_paid(self):
+		psl = self._psl(gateway_reference="cs_test_1")
+		controller = StripeController(GATEWAY, settings=None)
+		event = {
+			"id": "evt_1",
+			"type": "payment_intent.succeeded",
+			"data": {"object": {"id": "pi_1", "metadata": {"psl": psl.correlation_id}}},
+		}
+		with patch.object(controller, "_reference_document", return_value=None):
+			result = controller.process_response(psl, event, "webhook")
+
+		psl.reload()
+		self.assertEqual(psl.status, "Paid")
+		self.assertTrue(psl.terminal)
+		self.assertTrue(result.changed)

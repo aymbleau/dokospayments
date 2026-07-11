@@ -86,7 +86,12 @@ def process(log: str):
 	webhook_log = frappe.get_doc("Payment Webhook Log", log)
 	webhook_log.db_set("attempts", cint(webhook_log.attempts) + 1)
 
-	psl_name = _find_psl(webhook_log)
+	# The gateway is known from the ingress URL, so the controller can be resolved without first
+	# finding the session log (the controller is what knows how to map an event to a session).
+	controller = PaymentController.for_gateway(webhook_log.gateway)
+	decoded = frappe.parse_json(webhook_log.raw_body or "{}")
+
+	psl_name = controller.find_session_log(decoded)
 	if not psl_name:
 		webhook_log.db_set(
 			{"status": "Failed", "error": frappe.as_json({"message": "No matching Payment Session Log"})}
@@ -94,10 +99,8 @@ def process(log: str):
 		return
 
 	psl = frappe.get_doc("Payment Session Log", psl_name)
-	controller = PaymentController.for_gateway(psl.payment_gateway)
 	controller.psl = psl
 	try:
-		decoded = frappe.parse_json(webhook_log.raw_body or "{}")
 		controller.process_response(psl, decoded, source="webhook")
 		webhook_log.db_set({"status": "Processed", "payment_session_log": psl_name})
 	except Exception:
@@ -105,11 +108,3 @@ def process(log: str):
 			{"status": "Failed", "error": frappe.as_json({"traceback": frappe.get_traceback()})}
 		)
 		raise
-
-
-def _find_psl(webhook_log):
-	if webhook_log.gateway_reference:
-		return frappe.db.get_value(
-			"Payment Session Log", {"gateway_reference": webhook_log.gateway_reference}
-		)
-	return None

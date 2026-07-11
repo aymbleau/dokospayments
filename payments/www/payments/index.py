@@ -131,6 +131,21 @@ def get_payment_url(reference_doctype, reference_name, mode_of_payment):
 			),
 		)
 
+	# v2 gateways: bind the chosen mode/gateway to a Payment Session Log (the attempt), not to the
+	# reference document, so several methods can be offered side by side and each pick is its own
+	# attempt. Falls back to the v1 flow for gateways that are not yet migrated.
+	from payments.utils import is_v2_gateway
+
+	if is_v2_gateway(payment_gateway) and hasattr(reference_document, "get_tx_data"):
+		from payments.controllers import PaymentController
+
+		tx_data = reference_document.get_tx_data()
+		tx_data.mode_of_payment = mode_of_payment
+		_controller, psl_name = PaymentController.initiate(tx_data, payment_gateway)
+		if frappe.get_meta(reference_doctype).has_field("payment_session_log"):
+			reference_document.db_set("payment_session_log", psl_name)
+		return PaymentController.get_payment_url(psl_name)
+
 	if hasattr(reference_document, "get_payment_url"):
 		return reference_document.get_payment_url(payment_gateway)
 	else:
