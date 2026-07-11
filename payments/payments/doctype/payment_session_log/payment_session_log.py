@@ -82,6 +82,11 @@ class PaymentSessionLog(Document):
 		if not self.status:
 			self.status = SessionStates.CREATED.value
 
+		# Historical rows imported by the Payment Session migration are inserted as-is (they may
+		# legitimately include several attempts per reference, including already-paid ones).
+		if self.flags.get("skip_attempt_guards"):
+			return
+
 		self._block_if_already_paid()
 		self._close_prior_open_attempts()
 
