@@ -5,13 +5,13 @@ from unittest.mock import patch
 
 import frappe
 from erpnext.selling.doctype.sales_order.test_sales_order import make_sales_order
-from payments.tests.utils import PaymentsTestSuite
 from frappe.utils.make_random import get_random
 
 from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerCustomersAPI,
 	StancerPaymentIntentsAPI,
 )
+from payments.tests.utils import PaymentsTestSuite
 
 
 class TestStancerSettings(PaymentsTestSuite):
@@ -30,12 +30,14 @@ class TestStancerSettings(PaymentsTestSuite):
 		)
 		doc.insert(ignore_if_duplicate=True)
 		if not frappe.db.exists("Payment Gateway", "Stancer-Stancer"):
-			frappe.get_doc({
-				"doctype": "Payment Gateway",
-				"gateway": "Stancer",
-				"gateway_controller": "Stancer Settings",
-				"gateway_settings": "Stancer"
-			}).insert(ignore_if_duplicate=True)
+			frappe.get_doc(
+				{
+					"doctype": "Payment Gateway",
+					"gateway": "Stancer",
+					"gateway_controller": "Stancer Settings",
+					"gateway_settings": "Stancer",
+				}
+			).insert(ignore_if_duplicate=True)
 		frappe.db.commit()
 
 	def test_create_payment_intent(self):
@@ -113,6 +115,107 @@ class TestStancerSettings(PaymentsTestSuite):
 			self.assertEqual(customer.payment_gateways_references[0].customer_id, mock_customer_id)
 			self.assertEqual(customer.payment_gateways_references[0].payment_method, "card")
 			self.assertEqual(customer.payment_gateways_references[0].payment_method_id, mock_card_id)
+
+	def test_webhook_signature_verification(self):
+		"""HMAC verification must accept a correctly-signed payload and reject tampered/expired ones.
+
+		Regression test: compute() returns a single hex digest, but verify() did
+		`_, computed = compute(...)`, which raised ValueError ("too many values to unpack") on every
+		call — so signature verification always failed and the webhook endpoint 500'd.
+		"""
+		from datetime import datetime, timedelta, timezone
+
+		from payments.payment_gateways.doctype.stancer_settings import compute, verify
+
+		secret = "a3f1" * 16  # 64 hex chars, as Stancer secrets are
+		raw = b'{"id":"evt_1","type":"payment.succeeded","data":{"object":{"id":"paym_1"}}}'
+		now = datetime.now(tz=timezone.utc)
+		signature = f"t={int(now.timestamp())},v1={compute(secret, raw, now)}"
+
+		# A valid signature verifies without raising.
+		verify(secret=secret, payload=raw, signature=signature, now=now)
+
+		# A tampered body is rejected.
+		with self.assertRaises(Exception):
+			verify(secret=secret, payload=raw + b" ", signature=signature, now=now)
+
+		# A signature older than the 1-minute tolerance is rejected.
+		with self.assertRaises(Exception):
+			verify(secret=secret, payload=raw, signature=signature, now=now + timedelta(minutes=2))
+
+	def test_find_payment_request_for_reference(self):
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import (
+			find_payment_request_for_reference,
+		)
+
+		payment_request = self._make_test_payment_request()
+		frappe.db.set_value(
+			"Payment Request", payment_request.name, "transaction_reference", "pi_lookup_test"
+		)
+
+		# Matches on the reference stored on the Payment Request.
+		self.assertEqual(find_payment_request_for_reference("pi_lookup_test"), payment_request.name)
+		# Falls back to the payment's order_id (Stancer sets it to the Payment Request name).
+		self.assertEqual(
+			find_payment_request_for_reference("paym_unknown", {"order_id": payment_request.name}),
+			payment_request.name,
+		)
+		# No match returns None.
+		self.assertIsNone(find_payment_request_for_reference("paym_nope", {"order_id": "PR-does-not-exist"}))
+
+	def test_handle_webhooks_dispatches_to_payment_request(self):
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import (
+			StancerSettings,
+			handle_webhooks,
+		)
+
+		payment_request = self._make_test_payment_request()
+		frappe.db.set_value("Payment Request", payment_request.name, "transaction_reference", "pi_wh_test")
+
+		event = {
+			"id": "evt_wh_1",
+			"type": "payment.succeeded",
+			"data": {"object": {"id": "paym_wh_1", "order_id": payment_request.name}},
+		}
+		integration_request = frappe.get_doc(
+			{
+				"doctype": "Integration Request",
+				"request_description": "Webhook",
+				"integration_request_service": "Stancer",
+				"service_document": "payment",
+				"service_status": "succeeded",
+				"service_id": "pi_wh_test",
+				"data": frappe.as_json(event),
+				"payment_gateway_controller": "Stancer",
+			}
+		).insert(ignore_permissions=True)
+
+		calls = []
+
+		def fake_process_payment(self, doctype, docname):
+			calls.append((doctype, docname))
+			return "Paid"
+
+		with patch.object(StancerSettings, "process_payment", fake_process_payment):
+			handle_webhooks(doctype="Integration Request", docname=integration_request.name)
+
+		# The webhook resolved the Payment Request from the stored reference and dispatched to it.
+		self.assertEqual(calls, [("Payment Request", payment_request.name)])
+		integration_request.reload()
+		self.assertEqual(integration_request.status, "Completed")
+
+	def _make_test_payment_request(self):
+		so = make_sales_order(
+			company="_Test Company",
+			warehouse="Stores - _TC",
+			customer="_Test Customer",
+			selling_price_list="_Test Price List",
+			item_code=get_random("Item", filters={"disabled": 0, "has_variants": 0}),
+			rate=5000,
+			qty=1,
+			do_not_submit=False,
+		)
+		return make_payment_request(so.doctype, so.name)
 
 
 def mock_https_get_url(*args, **kwargs):

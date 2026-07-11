@@ -24,7 +24,7 @@ from payments.utils import create_payment_gateway
 
 
 class PaytmSettings(Document):
-	supported_currencies = ["INR"]
+	supported_currencies = ["INR"]  # noqa: RUF012
 
 	def validate(self):
 		create_payment_gateway("Paytm")
@@ -150,6 +150,10 @@ def finalize_request(order_id, transaction_response):
 	redirect_message = transaction_data.get("redirect_message") or None
 
 	if transaction_response["STATUS"] == "TXN_SUCCESS":
+		# Bind redirect_url unconditionally on success: the payment was captured at Paytm, so even
+		# when there is no reference document to authorize the user must land on the success page
+		# rather than hitting an UnboundLocalError.
+		redirect_url = "payment-success"
 		if transaction_data.reference_doctype and transaction_data.reference_docname:
 			custom_redirect_to = None
 			try:
@@ -163,8 +167,6 @@ def finalize_request(order_id, transaction_response):
 
 			if custom_redirect_to:
 				redirect_to = custom_redirect_to
-
-			redirect_url = "payment-success"
 	else:
 		request.db_set("status", "Failed")
 		redirect_url = "payment-failed"
