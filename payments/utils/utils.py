@@ -421,6 +421,26 @@ def get_custom_fields():
 				"print_hide": 1,
 			},
 		],
+		# v2 fees-at-payout config. Payments OWNS these fields (not erpnext) so it stays self-contained;
+		# they are added only when Mode of Payment Account exists (erpnext installed). The payout
+		# Journal Entry books gross into clearing_account and splits the gross fee by fee_tax_rate.
+		"Mode of Payment Account": [
+			{
+				"fieldname": "clearing_account",
+				"fieldtype": "Link",
+				"label": "Clearing Account",
+				"options": "Account",
+				"insert_after": "default_account",
+				"description": "v2 payouts: Payment Entries book gross here; the payout Journal Entry clears it to Bank + Fees + VAT.",
+			},
+			{
+				"fieldname": "fee_tax_rate",
+				"fieldtype": "Percent",
+				"label": "Fee Tax Rate (%)",
+				"insert_after": "tax_account",
+				"description": "VAT rate applied to gateway fees; splits the gross fee into fee + tax at payout.",
+			},
+		],
 	}
 
 

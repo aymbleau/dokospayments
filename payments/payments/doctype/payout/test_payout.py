@@ -14,6 +14,12 @@ class TestPayout(FrappeTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		# Payments owns clearing_account / fee_tax_rate as custom fields on Mode of Payment Account;
+		# ensure they exist before we build a Mode of Payment Account below (independent of whether the
+		# erpnext side has merged).
+		from payments.utils.utils import make_custom_fields
+
+		make_custom_fields()
 		cls.clearing = create_account(
 			account_name="PSP Clearing", parent_account="Current Assets - _TC", company=COMPANY
 		)
