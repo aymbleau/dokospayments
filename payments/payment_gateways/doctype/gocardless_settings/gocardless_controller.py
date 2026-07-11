@@ -128,8 +128,9 @@ class GoCardlessController(PaymentController):
 		}
 
 
-@frappe.whitelist(allow_guest=True)
-def gocardless_return(psl, redirect_flow_id=None):
+# Public return URL GoCardless redirects the payer back to after mandate authorisation.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def gocardless_return(psl: str, redirect_flow_id: str | None = None):
 	"""GoCardless success_redirect_url target: complete the mandate flow and charge the payment."""
 	from payments.controllers import PaymentController
 
