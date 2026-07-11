@@ -1,0 +1,308 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2025-07-11 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "identity_section",
+  "correlation_id",
+  "status",
+  "flow_type",
+  "column_break_identity",
+  "terminal",
+  "escalated",
+  "gateway_section",
+  "payment_gateway",
+  "mode_of_payment",
+  "gateway_reference",
+  "gateway_customer_id",
+  "gateway_mandate_id",
+  "idempotency_key",
+  "column_break_gateway",
+  "amount",
+  "currency",
+  "reference_section",
+  "reference_doctype",
+  "reference_docname",
+  "column_break_reference",
+  "subject_doctype",
+  "subject_docname",
+  "results_section",
+  "payment_entry",
+  "sales_invoice",
+  "column_break_results",
+  "next_poll_at",
+  "poll_attempts",
+  "audit_section",
+  "tx_data",
+  "initiation_payload",
+  "latest_gateway_payload",
+  "error",
+  "loglines_section",
+  "loglines"
+ ],
+ "fields": [
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Identity"
+  },
+  {
+   "fieldname": "correlation_id",
+   "fieldtype": "Data",
+   "label": "Correlation ID",
+   "unique": 1,
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "default": "Created",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Created\nInitiated\nStarted\nQueued\nProcessing\nPaid\nFailed\nError\nAbandoned\nRefunded\nPartially Refunded",
+   "read_only": 1
+  },
+  {
+   "fieldname": "flow_type",
+   "fieldtype": "Select",
+   "label": "Flow Type",
+   "options": "Checkout\nMandate Setup\nMandated Charge\nRefund",
+   "default": "Checkout",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "terminal",
+   "fieldtype": "Check",
+   "label": "Terminal",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "escalated",
+   "fieldtype": "Check",
+   "label": "Escalated",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "gateway_section",
+   "fieldtype": "Section Break",
+   "label": "Gateway"
+  },
+  {
+   "fieldname": "payment_gateway",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Payment Gateway",
+   "options": "Payment Gateway",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Mode of Payment",
+   "options": "Mode of Payment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gateway_reference",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Gateway Reference",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gateway_customer_id",
+   "fieldtype": "Data",
+   "label": "Gateway Customer ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gateway_mandate_id",
+   "fieldtype": "Data",
+   "label": "Gateway Mandate ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "idempotency_key",
+   "fieldtype": "Data",
+   "label": "Idempotency Key",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_gateway",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "read_only": 1,
+   "options": "currency"
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reference_section",
+   "fieldtype": "Section Break",
+   "label": "Reference"
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Reference Document Type",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reference_docname",
+   "fieldtype": "Dynamic Link",
+   "in_standard_filter": 1,
+   "label": "Reference Name",
+   "options": "reference_doctype",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_reference",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "subject_doctype",
+   "fieldtype": "Link",
+   "label": "Subject Document Type",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "subject_docname",
+   "fieldtype": "Dynamic Link",
+   "label": "Subject Name",
+   "options": "subject_doctype",
+   "read_only": 1
+  },
+  {
+   "fieldname": "results_section",
+   "fieldtype": "Section Break",
+   "label": "Results"
+  },
+  {
+   "fieldname": "payment_entry",
+   "fieldtype": "Link",
+   "label": "Payment Entry",
+   "options": "Payment Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Link",
+   "label": "Sales Invoice",
+   "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_results",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "next_poll_at",
+   "fieldtype": "Datetime",
+   "label": "Next Poll At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "poll_attempts",
+   "fieldtype": "Int",
+   "label": "Poll Attempts",
+   "read_only": 1
+  },
+  {
+   "fieldname": "audit_section",
+   "fieldtype": "Section Break",
+   "label": "Audit",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "tx_data",
+   "fieldtype": "Code",
+   "label": "Transaction Data",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "initiation_payload",
+   "fieldtype": "Code",
+   "label": "Initiation Payload",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "latest_gateway_payload",
+   "fieldtype": "Code",
+   "label": "Latest Gateway Payload",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Code",
+   "label": "Error",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "loglines_section",
+   "fieldtype": "Section Break",
+   "label": "State Transitions"
+  },
+  {
+   "fieldname": "loglines",
+   "fieldtype": "Table",
+   "label": "Log Lines",
+   "options": "Payment Session Log Line",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2025-07-11 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Payments",
+ "name": "Payment Session Log",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

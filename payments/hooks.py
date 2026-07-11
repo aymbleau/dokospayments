@@ -133,8 +133,18 @@ scheduler_events = {
 	"all": [
 		"payments.payment_gateways.doctype.razorpay_settings.razorpay_settings.capture_payment",
 	],
+	"cron": {
+		# v2 reconciler: re-query non-terminal Payment Session Logs that are due (no-op until a
+		# gateway is migrated to the v2 controller flow).
+		"*/5 * * * *": ["payments.reconcile.poll_pending_sessions"],
+	},
+	"hourly": ["payments.reconcile.sweep_stale_sessions"],
 	"daily": ["payments.utils.utils.update_payment_requests_statuses"],
 }
+
+# v2 payment controllers: maps a "<Gateway> Settings" doctype to its PaymentController subclass. A
+# gateway becomes v2 (is_v2_gateway → True) by adding an entry here. Empty until Phase 2 (Stripe).
+payment_v2_controllers = {}
 
 # Testing
 # -------

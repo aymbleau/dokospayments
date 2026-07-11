@@ -131,7 +131,25 @@ def get_gateway_controller(doctype, docname):
 	return gateway_controller
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True)
+def is_v2_gateway(payment_gateway) -> bool:
+	"""Return True if ``payment_gateway`` uses the v2 PaymentController flow.
+
+	Data-driven and reversible: a gateway is v2 only when its ``gateway_settings`` doctype has a
+	controller registered via the ``payment_v2_controllers`` hook. No gateway is registered yet, so
+	this returns False everywhere and the v1 flow stays in effect. Rollout is gateway-by-gateway by
+	adding a hook entry.
+	"""
+	if not payment_gateway:
+		return False
+	gateway_settings = frappe.get_cached_value("Payment Gateway", payment_gateway, "gateway_settings")
+	if not gateway_settings:
+		return False
+	mapping = frappe.get_hooks("payment_v2_controllers") or {}
+	return gateway_settings in mapping
+
+
+# Guest checkout entry point — public by design.
+@frappe.whitelist(allow_guest=True, xss_safe=True)  # nosemgrep
 def get_checkout_url(**kwargs):
 	try:
 		if kwargs.get("payment_gateway"):
@@ -210,7 +228,7 @@ def get_customer_from_integration_id(payment_gateway, customer_id):
 
 
 @frappe.whitelist()
-def update_payment_request_status(payment_request):
+def update_payment_request_status(payment_request: str):
 	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
 	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
 	try:
@@ -246,8 +264,14 @@ def after_migrate():
 
 
 def make_custom_fields():
-	click.secho("* Updating Payment Custom Fields in Web Form")
-	create_custom_fields(get_custom_fields())
+	# Web Form is a Frappe framework doctype (always present); the other targets (Payment Request,
+	# Mode of Payment Account, …) belong to ERPNext, which is an OPTIONAL dependency. Apply an entry
+	# only when its target doctype exists, so `install-app payments` succeeds on bare Frappe/Dodock
+	# and the ERPNext fields auto-wire on the migrate that follows `install-app erpnext`
+	# (after_migrate re-runs make_custom_fields; create_custom_fields is idempotent).
+	click.secho("* Updating Payment custom fields")
+	fields = {dt: df for dt, df in get_custom_fields().items() if frappe.db.exists("DocType", dt)}
+	create_custom_fields(fields)
 	frappe.clear_cache(doctype="Web Form")
 
 
@@ -381,6 +405,20 @@ def get_custom_fields():
 				"fieldtype": "Text",
 				"label": "Button Help",
 				"insert_after": "payment_button_label",
+			},
+		],
+		# v2 flow: link a Payment Request to the authoritative Payment Session Log of its latest
+		# attempt. ERPNext sets this in _process_v2_gateway (guarded by hasattr).
+		"Payment Request": [
+			{
+				"fieldname": "payment_session_log",
+				"fieldtype": "Link",
+				"label": "Payment Session Log",
+				"options": "Payment Session Log",
+				"insert_after": "payment_gateway",
+				"read_only": 1,
+				"no_copy": 1,
+				"print_hide": 1,
 			},
 		],
 	}
