@@ -10,6 +10,8 @@ object ids differ). Signatures are verified with ``stripe.Webhook.construct_even
 verification, unlike the v1 endpoint which only reconstructed the event object.
 """
 
+from datetime import UTC, datetime
+
 import stripe
 from frappe import _
 from frappe.utils import get_url
@@ -26,6 +28,16 @@ _EVENT_STATE = {
 	"payment_intent.canceled": SessionStates.FAILED,
 	"charge.refunded": SessionStates.REFUNDED,
 }
+
+
+def _arrival_date(payout):
+	"""Stripe dates are unix timestamps; the payout books on the day it lands in the bank."""
+	from frappe.utils import getdate
+
+	arrival = payout.get("arrival_date")
+	if not arrival:
+		return None
+	return getdate(datetime.fromtimestamp(arrival, tz=UTC))
 
 
 class StripeController(PaymentController):
@@ -112,6 +124,31 @@ class StripeController(PaymentController):
 			return frappe.db.get_value("Payment Session Log", {"correlation_id": correlation})
 		return super().find_session_log(decoded)
 
+	def _capture_gateway_ids(self, psl, payload) -> None:
+		"""Record the charge id, which is what Stripe's payout data keys on.
+
+		``gateway_reference`` stays the Checkout Session id (``cs_…``) — the reconciler's
+		``get_processed_payment_intent`` resolves the payment through it — but a payout's balance
+		transactions point at the *charge* (``ch_…``). Without this, no payout item could ever be
+		matched back to its session and the clearing account would never net to zero.
+		"""
+		if psl.get("gateway_charge_id"):
+			return
+
+		etype = (payload or {}).get("type", "")
+		obj = ((payload or {}).get("data") or {}).get("object") or {}
+
+		charge = None
+		if etype.startswith("payment_intent."):
+			charge = obj.get("latest_charge")
+		elif etype.startswith("charge."):
+			charge = obj.get("id")
+
+		if isinstance(charge, dict):
+			charge = charge.get("id")
+		if charge:
+			psl.db_set("gateway_charge_id", charge)
+
 	# ---- payouts (objective 4) -----------------------------------------
 	def _fetch_payout(self, gateway_payout_id) -> dict:
 		"""Normalise a Stripe payout into the gateway-agnostic dict create_payout_from_data expects.
@@ -151,13 +188,43 @@ class StripeController(PaymentController):
 		return {
 			"gateway_payout_id": gateway_payout_id,
 			"currency": (payout.get("currency") or "").upper(),
-			"payout_date": None,
+			"payout_date": _arrival_date(payout),
 			"gross_amount": gross,
 			"total_fees": fees,
 			"net_amount": net,
 			"items": items,
 			"raw": dict(payout),
 		}
+
+	def sync_payouts(self):
+		"""Ingest Stripe payouts that have actually landed, and book each one exactly once.
+
+		Driven by the scheduled ``ingest_payouts``. Only ``status=paid`` payouts are taken: an
+		in-transit payout has no settled bank movement to reconcile against yet. Booking is skipped
+		for a payout already booked, so re-running is safe.
+		"""
+		import frappe
+
+		from payments.payouts import book_payout_journal_entry, create_payout_from_data
+
+		self.settings.run_method("configure_stripe")
+		payouts = self.settings.stripe.Payout.list(status="paid", limit=100)
+
+		for remote in payouts.get("data", []):
+			gateway_payout_id = remote.get("id")
+			if not gateway_payout_id:
+				continue
+			if frappe.db.exists("Payout", {"gateway_payout_id": gateway_payout_id, "docstatus": 1}):
+				continue
+
+			data = self._fetch_payout(gateway_payout_id)
+			payout_name = create_payout_from_data(self.gateway, data)
+			payout = frappe.get_doc("Payout", payout_name)
+			if payout.docstatus != 0:
+				continue
+
+			book_payout_journal_entry(payout)
+			payout.submit()
 
 	# ---- reconciler poll ------------------------------------------------
 	def _fetch_remote_state(self, psl):

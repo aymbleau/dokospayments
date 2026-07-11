@@ -149,9 +149,17 @@ def _gateway_bank_account(gateway):
 
 
 def _match_psl(gateway_reference):
+	"""Find the session a payout item belongs to.
+
+	A payout item is keyed on whatever id the gateway settles against, which is not always the id it
+	handed out at checkout — Stripe reports payouts against the charge (``ch_…``) while the session
+	holds the Checkout Session (``cs_…``). So match on either.
+	"""
 	if not gateway_reference:
 		return None
-	return frappe.db.get_value("Payment Session Log", {"gateway_reference": gateway_reference})
+	return frappe.db.get_value(
+		"Payment Session Log", {"gateway_reference": gateway_reference}
+	) or frappe.db.get_value("Payment Session Log", {"gateway_charge_id": gateway_reference})
 
 
 def _mode_defaults(item, company):

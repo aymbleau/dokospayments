@@ -140,3 +140,85 @@ class TestStripeController(FrappeTestCase):
 		self.assertEqual(psl.status, "Paid")
 		self.assertTrue(psl.terminal)
 		self.assertTrue(result.changed)
+
+	# ---- payout ingestion -----------------------------------------------
+
+	def test_charge_id_is_captured_from_payment_intent_succeeded(self):
+		"""Stripe pays out against the charge (ch_…), not the Checkout Session (cs_…) the session
+		holds — so the charge id has to be recorded when the payment settles."""
+		psl = self._psl(gateway_reference="cs_test_1")
+		controller = StripeController(GATEWAY, settings=None)
+		event = {
+			"id": "evt_1",
+			"type": "payment_intent.succeeded",
+			"data": {
+				"object": {
+					"id": "pi_1",
+					"latest_charge": "ch_1",
+					"metadata": {"psl": psl.correlation_id},
+				}
+			},
+		}
+		with patch.object(controller, "_reference_document", return_value=None):
+			controller.process_response(psl, event, "webhook")
+
+		psl.reload()
+		# gateway_reference stays the Checkout Session: the reconciler resolves the intent through it.
+		self.assertEqual(psl.gateway_reference, "cs_test_1")
+		self.assertEqual(psl.gateway_charge_id, "ch_1")
+
+	def test_payout_item_matches_session_by_charge_id(self):
+		"""The regression this whole change exists for: a payout item keyed on ch_… must find the
+		session, whose gateway_reference is cs_…. Without it the clearing account never nets to zero."""
+		from payments.payouts import _match_psl
+
+		psl = self._psl(gateway_reference="cs_test_1", gateway_charge_id="ch_1")
+
+		self.assertEqual(_match_psl("ch_1"), psl.name)
+		self.assertEqual(_match_psl("cs_test_1"), psl.name)
+		self.assertIsNone(_match_psl("ch_unknown"))
+
+	def test_sync_payouts_books_paid_payouts_once(self):
+		settings = MagicMock()
+		settings.stripe.Payout.list.return_value = {"data": [{"id": "po_1"}, {"id": "po_2"}]}
+		controller = StripeController(GATEWAY, settings=settings)
+
+		booked = []
+		with (
+			patch.object(controller, "_fetch_payout", side_effect=lambda pid: {"gateway_payout_id": pid}),
+			patch(
+				"payments.payouts.create_payout_from_data",
+				side_effect=lambda gw, data: data["gateway_payout_id"],
+			),
+			patch("payments.payouts.book_payout_journal_entry", side_effect=lambda p: booked.append(p.name)),
+			patch("frappe.get_doc") as get_doc,
+			patch("frappe.db.exists", return_value=False),
+		):
+			get_doc.side_effect = lambda dt, name: frappe._dict(
+				{"name": name, "docstatus": 0, "submit": lambda: None}
+			)
+			controller.sync_payouts()
+
+		self.assertEqual(booked, ["po_1", "po_2"])
+
+	def test_sync_payouts_skips_already_booked(self):
+		settings = MagicMock()
+		settings.stripe.Payout.list.return_value = {"data": [{"id": "po_1"}]}
+		controller = StripeController(GATEWAY, settings=settings)
+
+		with (
+			patch.object(controller, "_fetch_payout") as fetch,
+			patch("frappe.db.exists", return_value=True),  # already submitted
+		):
+			controller.sync_payouts()
+
+		fetch.assert_not_called()
+
+	def test_fetch_payout_sets_payout_date_from_arrival(self):
+		settings = MagicMock()
+		settings.stripe.Payout.retrieve.return_value = {"currency": "eur", "arrival_date": 1700000000}
+		settings.stripe.BalanceTransaction.list.return_value = {"data": []}
+		controller = StripeController(GATEWAY, settings=settings)
+
+		data = controller._fetch_payout("po_test")
+		self.assertIsNotNone(data["payout_date"])
