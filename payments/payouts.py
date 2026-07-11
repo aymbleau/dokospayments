@@ -1,0 +1,206 @@
+# Copyright (c) 2025, Dokos SAS and contributors
+# For license information, please see license.txt
+
+"""Fees at payout (objective 4).
+
+Payment Entries are booked at *gross* into a per-Mode-of-Payment-Account clearing account. When the
+gateway later settles a batch of payments to the bank, a Payout is ingested and a single Journal
+Entry clears the clearing account to Bank + Fees + VAT (+ FX):
+
+    Dr Bank                 net
+    Dr Gateway Fees         fee (ex-VAT)
+    Dr Input VAT            tax
+        Cr Clearing Account gross
+
+The clearing account nets to zero; any residual is a visible signal of drift. Submitted Payment
+Entries are never mutated, so fees are always correct (real payout numbers, not a callback estimate)
+and there is no destructive cancel-and-rebook.
+"""
+
+import frappe
+from frappe import _
+from frappe.utils import flt, nowdate
+
+
+def book_payout_journal_entry(payout):
+	"""Create and submit the Journal Entry that clears a payout's clearing account to Bank/Fees/VAT.
+
+	Returns the submitted Journal Entry, or None when there is nothing bookable.
+	"""
+	company = payout.company
+	entries = {}  # (account, cost_center) -> {"debit": x, "credit": y}
+
+	def add(account, cost_center, debit=0.0, credit=0.0):
+		if not account:
+			return
+		key = (account, cost_center or None)
+		row = entries.setdefault(key, {"debit": 0.0, "credit": 0.0})
+		row["debit"] += flt(debit)
+		row["credit"] += flt(credit)
+
+	for item in payout.items:
+		defaults = _mode_defaults(item, company)
+		rate = flt(defaults.get("fee_tax_rate")) / 100.0
+
+		gross = flt(item.gross_amount)
+		fee = flt(item.fee_amount)  # gross fee, VAT-inclusive
+		tax = (fee - fee / (1 + rate)) if rate else 0.0
+		fee_ex_tax = fee - tax
+
+		add(defaults.get("clearing_account"), defaults.get("cost_center"), credit=gross)
+		add(defaults.get("fee_account"), defaults.get("cost_center"), debit=fee_ex_tax)
+		add(defaults.get("tax_account"), defaults.get("cost_center"), debit=tax)
+
+	# Debit the bank with the net amount that actually landed.
+	add(_bank_gl_account(payout), None, debit=flt(payout.net_amount))
+
+	# Balancing FX line (settlement vs. transaction currency), if any.
+	if flt(payout.fx_adjustment):
+		add(
+			_fx_account(company),
+			None,
+			debit=max(0.0, -flt(payout.fx_adjustment)),
+			credit=max(0.0, flt(payout.fx_adjustment)),
+		)
+
+	if not entries:
+		return None
+
+	journal_entry = frappe.new_doc("Journal Entry")
+	journal_entry.voucher_type = "Journal Entry"
+	journal_entry.company = company
+	journal_entry.posting_date = payout.payout_date or nowdate()
+	journal_entry.cheque_no = payout.gateway_payout_id
+	journal_entry.cheque_date = payout.payout_date or nowdate()
+	journal_entry.user_remark = _("Gateway payout {0}").format(payout.gateway_payout_id)
+
+	for (account, cost_center), amounts in entries.items():
+		row = {
+			"account": account,
+			"debit_in_account_currency": flt(amounts["debit"]),
+			"credit_in_account_currency": flt(amounts["credit"]),
+		}
+		if cost_center:
+			row["cost_center"] = cost_center
+		journal_entry.append("accounts", row)
+
+	journal_entry.insert(ignore_permissions=True)
+	journal_entry.submit()
+	return journal_entry
+
+
+def create_payout_from_data(gateway, data):
+	"""Build a draft Payout from a gateway-agnostic payout dict (see StripeController._fetch_payout).
+
+	Idempotent on ``gateway_payout_id``. Matches each item back to its Payment Session Log by the
+	gateway reference so the booking can resolve per-mode accounts.
+	"""
+	existing = frappe.db.get_value("Payout", {"gateway_payout_id": data["gateway_payout_id"]})
+	if existing:
+		return existing
+
+	company = _gateway_company(gateway)
+	payout = frappe.new_doc("Payout")
+	payout.payment_gateway = gateway
+	payout.gateway_payout_id = data["gateway_payout_id"]
+	payout.payout_date = data.get("payout_date") or nowdate()
+	payout.currency = data.get("currency")
+	payout.company = company
+	payout.bank_account = _gateway_bank_account(gateway)
+	payout.fx_adjustment = flt(data.get("fx_adjustment"))
+	payout.raw_payload = frappe.as_json(data.get("raw") or {})
+
+	for item in data.get("items", []):
+		psl = _match_psl(item.get("gateway_reference"))
+		payout.append(
+			"items",
+			{
+				"payment_session_log": psl,
+				"payment_entry": frappe.db.get_value("Payment Session Log", psl, "payment_entry")
+				if psl
+				else None,
+				"mode_of_payment": frappe.db.get_value("Payment Session Log", psl, "mode_of_payment")
+				if psl
+				else None,
+				"gateway_reference": item.get("gateway_reference"),
+				"gross_amount": item.get("gross_amount"),
+				"fee_amount": item.get("fee_amount"),
+				"tax_amount": item.get("tax_amount"),
+				"net_amount": item.get("net_amount"),
+			},
+		)
+
+	payout.insert(ignore_permissions=True)
+	return payout.name
+
+
+def _gateway_company(gateway):
+	account = frappe.db.get_value("Payment Gateway Account", {"payment_gateway": gateway}, "company")
+	return account or frappe.defaults.get_global_default("company")
+
+
+def _gateway_bank_account(gateway):
+	default_account = frappe.db.get_value(
+		"Mode of Payment Account", {"payment_gateway": gateway}, "default_account"
+	)
+	if default_account:
+		return frappe.db.get_value("Bank Account", {"account": default_account})
+	return None
+
+
+def _match_psl(gateway_reference):
+	if not gateway_reference:
+		return None
+	return frappe.db.get_value("Payment Session Log", {"gateway_reference": gateway_reference})
+
+
+def _mode_defaults(item, company):
+	mode = item.mode_of_payment
+	if not mode and item.payment_session_log:
+		mode = frappe.db.get_value("Payment Session Log", item.payment_session_log, "mode_of_payment")
+	if not mode:
+		return {}
+	return (
+		frappe.db.get_value(
+			"Mode of Payment Account",
+			{"parent": mode, "company": company},
+			["clearing_account", "fee_account", "tax_account", "fee_tax_rate", "cost_center"],
+			as_dict=True,
+		)
+		or {}
+	)
+
+
+def _bank_gl_account(payout):
+	if payout.bank_account:
+		return frappe.db.get_value("Bank Account", payout.bank_account, "account")
+	return None
+
+
+def _fx_account(company):
+	return frappe.get_cached_value("Company", company, "exchange_gain_loss_account")
+
+
+def ingest_payouts():
+	"""Scheduled: pull new payouts from each v2 gateway that supports payout ingestion.
+
+	Gateway-agnostic entry point; the concrete payout listing is gateway-specific (a controller that
+	implements ``sync_payouts``). No-op for gateways that do not.
+	"""
+	from payments.controllers import PaymentController
+
+	mapping = frappe.get_hooks("payment_v2_controllers") or {}
+	gateways = frappe.get_all(
+		"Payment Gateway",
+		filters={"disabled": 0, "gateway_settings": ("in", list(mapping.keys()))},
+		pluck="name",
+	)
+	for gateway in gateways:
+		try:
+			controller = PaymentController.for_gateway(gateway)
+			if hasattr(controller, "sync_payouts"):
+				controller.sync_payouts()
+		except Exception:
+			frappe.log_error(
+				"Payout ingestion error", reference_doctype="Payment Gateway", reference_name=gateway
+			)

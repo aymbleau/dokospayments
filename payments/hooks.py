@@ -139,7 +139,10 @@ scheduler_events = {
 		"*/5 * * * *": ["payments.reconcile.poll_pending_sessions"],
 	},
 	"hourly": ["payments.reconcile.sweep_stale_sessions"],
-	"daily": ["payments.utils.utils.update_payment_requests_statuses"],
+	"daily": [
+		"payments.utils.utils.update_payment_requests_statuses",
+		"payments.payouts.ingest_payouts",
+	],
 }
 
 # v2 payment controllers: maps a "<Gateway> Settings" doctype to its PaymentController subclass. A
