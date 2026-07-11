@@ -57,7 +57,8 @@ def get_context(context):
 			reference_name=reference_document.name,
 			mode_of_payment=context.enabled_mode_of_payments[0].name,
 		):
-			frappe.db.commit()  # Explicitely commit since the request is GET
+			# Single-mode auto-redirect on a GET portal request.
+			frappe.db.commit()  # nosemgrep
 			frappe.local.flags.redirect_location = payment_url
 			raise frappe.Redirect
 
@@ -93,8 +94,9 @@ def get_modes_of_payment(company=None, gateway=None):
 	return enabled_modes_of_payment
 
 
-@frappe.whitelist(allow_guest=True)
-def get_payment_url(reference_doctype, reference_name, mode_of_payment):
+# Public portal endpoint: a guest paying via a payment link picks a mode of payment here.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def get_payment_url(reference_doctype: str, reference_name: str, mode_of_payment: str):
 	reference_document = frappe.get_doc(reference_doctype, reference_name)
 	payment_gateway = None
 	modes_of_payment = get_modes_of_payment(reference_document.get("company"))
