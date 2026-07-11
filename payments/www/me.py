@@ -3,7 +3,6 @@
 
 import frappe
 import frappe.www.list
-from erpnext.controllers.website_list_for_contact import get_customers_suppliers
 from frappe import _
 from frappe.www.me import get_context as get_frappe_context
 
@@ -12,9 +11,20 @@ from payments.payment_gateways.doctype.stripe_settings.api import StripePaymentM
 from payments.templates.pages.stripe_checkout import get_api_key
 
 
+def get_customers_suppliers(*args, **kwargs):
+	# ERPNext is an optional dependency; import lazily so this module loads on Frappe-only sites.
+	# The /me portal features that need customers/suppliers simply won't be reached without ERPNext.
+	from erpnext.controllers.website_list_for_contact import (
+		get_customers_suppliers as _erpnext_get_customers_suppliers,
+	)
+
+	return _erpnext_get_customers_suppliers(*args, **kwargs)
+
+
 def _get_balance(*args, **kwargs):
 	try:
 		from bookings.bookings.doctype.booking_credit.booking_credit import get_balance
+
 		return get_balance(*args, **kwargs)
 	except Exception:
 		return {}
@@ -88,7 +98,7 @@ def get_stripe_customer_payment_methods(controller, customer, stripe_customer_id
 
 
 @frappe.whitelist()
-def remove_stripe_payment_card(id):
+def remove_stripe_payment_card(id: str):
 	try:
 		customers, suppliers = get_customers_suppliers("Customer", frappe.session.user)
 		if customers:
@@ -112,7 +122,7 @@ def remove_stripe_payment_card(id):
 
 
 @frappe.whitelist()
-def remove_stancer_payment_card(id):
+def remove_stancer_payment_card(id: str):
 	try:
 		customers, suppliers = get_customers_suppliers("Customer", frappe.session.user)
 		if customers:
@@ -140,7 +150,7 @@ def remove_stancer_payment_card(id):
 
 
 @frappe.whitelist()
-def add_new_payment_card(payment_method):
+def add_new_payment_card(payment_method: str):
 	try:
 		customers, suppliers = get_customers_suppliers("Customer", frappe.session.user)
 		if customers:
@@ -161,7 +171,12 @@ def add_new_payment_card(payment_method):
 					payment_method, stripe_references[0].customer_id
 				)
 				if stripe_payment_method:
-					stripe_settings.register_customer(stripe_references[0].customer_id, stripe_payment_method.get("type"), stripe_payment_method.get("id"), customer.name)
+					stripe_settings.register_customer(
+						stripe_references[0].customer_id,
+						stripe_payment_method.get("type"),
+						stripe_payment_method.get("id"),
+						customer.name,
+					)
 
 				return stripe_payment_method
 

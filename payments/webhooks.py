@@ -16,7 +16,8 @@ from frappe.utils import cint
 from payments.controllers import PaymentController
 
 
-@frappe.whitelist(allow_guest=True)
+# Gateways POST webhooks unauthenticated; the signature is verified inside before any processing.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
 def handle(gateway: str):
 	request = frappe.request
 	log = _persist_raw(gateway, request)
@@ -59,7 +60,8 @@ def _persist_raw(gateway, request):
 		}
 	)
 	log.insert(ignore_permissions=True)
-	frappe.db.commit()  # persist the raw event before we do anything that might fail
+	# Persist the raw event before any processing that might fail (webhook durability).
+	frappe.db.commit()  # nosemgrep
 	return log
 
 

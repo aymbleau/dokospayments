@@ -148,7 +148,8 @@ def is_v2_gateway(payment_gateway) -> bool:
 	return gateway_settings in mapping
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True)
+# Guest checkout entry point — public by design.
+@frappe.whitelist(allow_guest=True, xss_safe=True)  # nosemgrep
 def get_checkout_url(**kwargs):
 	try:
 		if kwargs.get("payment_gateway"):
@@ -227,7 +228,7 @@ def get_customer_from_integration_id(payment_gateway, customer_id):
 
 
 @frappe.whitelist()
-def update_payment_request_status(payment_request):
+def update_payment_request_status(payment_request: str):
 	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
 	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
 	try:
@@ -263,8 +264,14 @@ def after_migrate():
 
 
 def make_custom_fields():
-	click.secho("* Updating Payment Custom Fields in Web Form")
-	create_custom_fields(get_custom_fields())
+	# Web Form is a Frappe framework doctype (always present); the other targets (Payment Request,
+	# Mode of Payment Account, …) belong to ERPNext, which is an OPTIONAL dependency. Apply an entry
+	# only when its target doctype exists, so `install-app payments` succeeds on bare Frappe/Dodock
+	# and the ERPNext fields auto-wire on the migrate that follows `install-app erpnext`
+	# (after_migrate re-runs make_custom_fields; create_custom_fields is idempotent).
+	click.secho("* Updating Payment custom fields")
+	fields = {dt: df for dt, df in get_custom_fields().items() if frappe.db.exists("DocType", dt)}
+	create_custom_fields(fields)
 	frappe.clear_cache(doctype="Web Form")
 
 
