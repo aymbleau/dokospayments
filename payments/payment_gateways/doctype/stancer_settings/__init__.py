@@ -14,25 +14,36 @@ from frappe import _
 @frappe.whitelist(allow_guest=True)
 def webhooks():
 	r = frappe.request
-	payload = json.loads(r.get_data()) or []
+	# Keep the raw request body: the HMAC signature is computed over the exact bytes Stancer sent,
+	# so we must not re-serialise the parsed JSON before verifying.
+	raw_payload = r.get_data()
+	payload = json.loads(raw_payload) if raw_payload else None
 	if not payload:
 		frappe.response.message = "Missing payload"
 		frappe.response.http_status_code = 400
+		return
 
-	account, webhook_secret = get_account_and_secret(r)
+	resolved = get_account_and_secret(r)
+	if not resolved or not resolved[1]:
+		frappe.response.message = "Unable to resolve Stancer account or webhook secret"
+		frappe.response.http_status_code = 400
+		return
+	account, webhook_secret = resolved
 
-	event = None
 	try:
 		verify(
-			secret=webhook_secret, payload=payload, signature=frappe.get_request_header("Stancer-Signature")
+			secret=webhook_secret,
+			payload=raw_payload,
+			signature=frappe.get_request_header("Stancer-Signature"),
 		)
-		event = payload
 	except Exception:
-		frappe.response.message = "Webhook event construction failed"
+		# Do not process an unverified event: bail out instead of falling through with event=None.
+		frappe.response.message = "Webhook signature verification failed"
 		frappe.response.http_status_code = 400
+		return
 
 	# Handle the event
-	doc = create_new_integration_log(event, account)
+	doc = create_new_integration_log(payload, account)
 
 	frappe.enqueue(
 		method="payments.payment_gateways.doctype.stancer_settings.stancer_settings.handle_webhooks",
@@ -101,27 +112,34 @@ def verify(
 	date = datetime.fromtimestamp(timestamp, tz=timezone.utc)
 	if now - date > delta:
 		raise Exception("Expired signature")
-	_, computed = compute(secret, payload, date)
+	# compute() returns a single hex-digest string; unpacking it into two names raised
+	# "too many values to unpack" on every call, so verification always failed.
+	computed = compute(secret, payload, date)
 	ok = hmac.compare_digest(expected, computed)
 	if not ok:
 		raise Exception("Invalid signature")
 
 
 def create_new_integration_log(event, account):
+	# event is the parsed webhook body (a dict), e.g. {"id", "type": "payment.succeeded",
+	# "data": {"object": {"id": "paym_...", ...}}}. Use safe dict access, not attribute access.
+	event_type = event.get("type") or ""
+	event_object = (event.get("data") or {}).get("object") or {}
+
 	integration_request = frappe.get_doc(
 		{
 			"doctype": "Integration Request",
 			"request_description": "Webhook",
 			"integration_request_service": "Stancer",
-			"service_document": event.type.split(".")[0],
-			"service_status": event.type.split(".")[-1],
-			"service_id": event.data.object.get("id"),
+			"service_document": event_type.split(".")[0],
+			"service_status": event_type.split(".")[-1],
+			"service_id": event_object.get("id"),
 			"data": json.dumps(event, indent=4),
 			"payment_gateway_controller": account,
 		}
 	)
 
-	integration_request.flags._name = event.id
+	integration_request.flags._name = event.get("id")
 
 	integration_request.insert(ignore_permissions=True, ignore_if_duplicate=True)
 	frappe.db.commit()
