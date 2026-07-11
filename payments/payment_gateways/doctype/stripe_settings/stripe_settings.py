@@ -209,7 +209,9 @@ class StripeSettings(PaymentGatewayController):
 				"customer_id",
 			)
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
+	def immediate_payment_processing(
+		self, reference, customer, amount, currency, description, metadata, transaction_date=None
+	):
 		try:
 			stripe_customer_id = self.get_stripe_customer_id(customer)
 			payment_intent_id = self.create_payment_intent(
@@ -479,7 +481,11 @@ class StripeSettings(PaymentGatewayController):
 		if status == "Paid":
 			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
 		elif status == "Pending":
-			self.on_payment_success(payment_request_doctype, payment_request)
+			# The payment is still processing (e.g. an asynchronous method such as a SEPA debit,
+			# or a PaymentIntent left in `processing`). This is not a failure: the outcome will be
+			# finalised by the Stripe webhook / reconciliation poller. Redirect without recursing —
+			# the previous self-call never terminated while the intent stayed pending.
+			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
 		else:
 			frappe.local.flags.redirect_location = self.failure_redirect_url or "payment-failed"
 
@@ -503,7 +509,7 @@ class StripeSettings(PaymentGatewayController):
 			dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0),
 		)
 
-		for row in frappe.get_all(
+		existing_references = frappe.get_all(
 			"Payment Gateways References",
 			filters={
 				"parenttype": "Customer",
@@ -511,7 +517,9 @@ class StripeSettings(PaymentGatewayController):
 				"payment_gateway": payment_gateway,
 			},
 			fields=["customer_id", "payment_method", "payment_method_id", "name"],
-		):
+		)
+
+		for row in existing_references:
 			if not (
 				row.customer_id == stripe_customer
 				and row.payment_method == payment_method
@@ -522,7 +530,8 @@ class StripeSettings(PaymentGatewayController):
 				frappe.db.set_value(
 					"Payment Gateways References", row.name, "payment_method_id", payment_method_id
 				)
-		else:
+
+		if not existing_references:
 			new_reference = frappe.new_doc("Payment Gateways References")
 			new_reference.parenttype = "Customer"
 			new_reference.parent = customer

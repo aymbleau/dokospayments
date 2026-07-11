@@ -18,18 +18,18 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerPaymentIntent,
 	StancerPaymentIntentsAPI,
 	StancerPaymentsAPI,
+	StancerPayoutsAPI,
 	StancerRefunds,
 	StancerRefundsAPI,
 	StancerWebhook,
 	StancerWebhooksAPI,
-	StancerPayoutsAPI,
 )
 from payments.utils import create_payment_gateway
 from payments.utils.utils import PaymentGatewayController
 
 if TYPE_CHECKING:
-	from erpnext.accounts.doctype.payment_entry.payment_entry import PaymentEntry
 	from erpnext.accounts.doctype.mode_of_payment_account.mode_of_payment_account import ModeofPaymentAccount
+	from erpnext.accounts.doctype.payment_entry.payment_entry import PaymentEntry
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
@@ -107,10 +107,7 @@ class StancerSettings(PaymentGatewayController):
 		if flt(amount) <= 0:
 			frappe.throw(_("The refunded amount must be positive"))
 
-		refund = StancerRefunds(
-			payment=payment_id,
-			amount=round(flt(amount) * 100)
-		)
+		refund = StancerRefunds(payment=payment_id, amount=round(flt(amount) * 100))
 
 		refunds_api = self.get_refunds_api()
 		return refunds_api.create(data=dict(**refund))
@@ -268,16 +265,26 @@ class StancerSettings(PaymentGatewayController):
 			raise
 
 		if frappe.db.has_column(data.get("reference_doctype"), "transaction_reference"):
-			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "transaction_reference", stancer_payment_intent.get("id"))
+			frappe.db.set_value(
+				data["reference_doctype"],
+				data["reference_docname"],
+				"transaction_reference",
+				stancer_payment_intent.get("id"),
+			)
 
 		# For compatibility with web forms
 		if frappe.db.has_column(data.get("reference_doctype"), "reference_no"):
-			frappe.db.set_value(data["reference_doctype"], data["reference_docname"], "reference_no", stancer_payment_intent.get("id"))
+			frappe.db.set_value(
+				data["reference_doctype"],
+				data["reference_docname"],
+				"reference_no",
+				stancer_payment_intent.get("id"),
+			)
 
 		self.payment_session = self.get_or_create_payment_session(
 			reference_doctype=data.get("reference_doctype"),
 			reference_docname=data.get("reference_docname"),
-			reference=stancer_payment_intent.get("id")
+			reference=stancer_payment_intent.get("id"),
 		)
 		self.payment_session.db_set("data", str(stancer_payment_intent))
 
@@ -286,7 +293,9 @@ class StancerSettings(PaymentGatewayController):
 	def create_payment(self, **kwargs):
 		data = kwargs
 
-		customer_id = data.get("customer_id") or self.get_or_create_customer(data.get("order_id"))
+		customer_id = data.get("customer_id") or self.get_or_create_customer(
+			data.get("reference_doctype"), data.get("reference_docname")
+		)
 
 		default_return_url = f"payment-return?reference_doctype={quote_plus(data.get('reference_doctype'))}&reference_docname={quote_plus(data.get('reference_docname'))}"
 		payment_api = self.get_payments_api()
@@ -318,6 +327,17 @@ class StancerSettings(PaymentGatewayController):
 		return stancer_payment
 
 	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
+		status = self.process_payment(payment_request_doctype, payment_request)
+		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
+		raise frappe.Redirect
+
+	def process_payment(self, payment_request_doctype: str, payment_request: str) -> str:
+		"""Resolve the gateway payment status for a Payment Request and drive on_payment_authorized.
+
+		Shared by the browser return page (``on_payment_success``, which then redirects) and the
+		webhook handler (which runs in the background and must not redirect). Returns the resolved
+		status: "Paid", "Failed" or "Pending".
+		"""
 		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		payment = {}
 		if payment_request_doc.get("transaction_reference"):
@@ -352,14 +372,13 @@ class StancerSettings(PaymentGatewayController):
 		try:
 			self.update_payment_session(payment_request_doc, status, reference_no, payment)
 			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
-			frappe.db.commit() # To fix: Can currently be called from a GET method
+			frappe.db.commit()  # To fix: Can currently be called from a GET method
 
 		except Exception:
 			frappe.log_error("Stancer payment entry creation error")
 			frappe.db.commit()
 
-		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
-		raise frappe.Redirect
+		return status
 
 	def get_processed_payment(self, ref: str):
 		if not isinstance(ref, str):
@@ -389,26 +408,43 @@ class StancerSettings(PaymentGatewayController):
 			)
 
 			payment_methods = ["sepa", "card"]
+			payment_method = payment_method_id = None
 			for pm_name in payment_methods:
 				if pm_info := payment.get(pm_name):
 					payment_method = pm_name
 					payment_method_id = pm_info.get("id")
 					break
 
-			for row in frappe.get_all("Payment Gateways References", filters={
-				"parenttype": "Customer",
-				"parent": customer,
-				"payment_gateway": payment_gateway,
-			}, fields=["customer_id", "payment_method", "payment_method_id", "name"]):
+			existing_references = frappe.get_all(
+				"Payment Gateways References",
+				filters={
+					"parenttype": "Customer",
+					"parent": customer,
+					"payment_gateway": payment_gateway,
+				},
+				fields=["customer_id", "payment_method", "payment_method_id", "name"],
+			)
+
+			for row in existing_references:
 				if not (
 					row.customer_id == payment.get("customer", {}).get("id")
 					and row.payment_method == payment_method
 					and row.payment_method_id == payment_method_id
 				):
-					frappe.db.set_value("Payment Gateways References", row.name, "customer_id", payment.get("customer", {}).get("id"))
-					frappe.db.set_value("Payment Gateways References", row.name, "payment_method", payment_method)
-					frappe.db.set_value("Payment Gateways References", row.name, "payment_method_id", payment_method_id)
-			else:
+					frappe.db.set_value(
+						"Payment Gateways References",
+						row.name,
+						"customer_id",
+						payment.get("customer", {}).get("id"),
+					)
+					frappe.db.set_value(
+						"Payment Gateways References", row.name, "payment_method", payment_method
+					)
+					frappe.db.set_value(
+						"Payment Gateways References", row.name, "payment_method_id", payment_method_id
+					)
+
+			if not existing_references:
 				new_reference = frappe.new_doc("Payment Gateways References")
 				new_reference.parenttype = "Customer"
 				new_reference.parent = customer
@@ -426,7 +462,9 @@ class StancerSettings(PaymentGatewayController):
 				mode_of_payment = get_mode_of_payment_for_company(payment_request.company, payment_gateway)
 				frappe.db.set_value("Customer", customer, "mode_of_payment", mode_of_payment)
 
-	def immediate_payment_processing(self, reference, customer, amount, currency, description, metadata, transaction_date=None):
+	def immediate_payment_processing(
+		self, reference, customer, amount, currency, description, metadata, transaction_date=None
+	):
 		try:
 			payment_request = frappe.get_doc("Payment Request", reference)
 			customer_reference = self.get_customer_references(customer, payment_request.payment_gateway)
@@ -462,7 +500,9 @@ class StancerSettings(PaymentGatewayController):
 		payments_api = self.get_payments_api()
 		stancer_payment = payments_api.get_one(payment)
 		fee_amount = flt(stancer_payment.get("fee")) / 100.0
-		vat_amount = fee_amount * 0.2 # TODO: Hardcoded VAT on fees until we can change it after receiving the payout
+		vat_amount = (
+			fee_amount * 0.2
+		)  # TODO: Hardcoded VAT on fees until we can change it after receiving the payout
 		return frappe._dict(
 			base_amount=(flt(stancer_payment.get("amount")) / 100.0),
 			fee_amount=fee_amount,
@@ -485,7 +525,12 @@ class StancerSettings(PaymentGatewayController):
 			and transaction_fees.fee_amount
 			and doc.payment_request
 		):
-			mode_of_payment_defaults: ModeofPaymentAccount = frappe.db.get_value("Mode of Payment Account", dict(parent=doc.mode_of_payment, company=doc.company), ["default_account", "fee_account", "tax_account", "cost_center"], as_dict=True)  # type: ignore
+			mode_of_payment_defaults: ModeofPaymentAccount = frappe.db.get_value(
+				"Mode of Payment Account",
+				dict(parent=doc.mode_of_payment, company=doc.company),
+				["default_account", "fee_account", "tax_account", "cost_center"],
+				as_dict=True,
+			)  # type: ignore
 			amended_payment: PaymentEntry = frappe.copy_doc(doc, ignore_no_copy=False)  # type: ignore
 			amended_payment.amended_from = doc.name
 			amended_payment.paid_amount = transaction_fees.base_amount
@@ -563,7 +608,63 @@ def get_webhooks(settings):
 
 def handle_webhooks(**kwargs):
 	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
-	integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
+
+	service_document = integration_request.get("service_document")
+	service_id = integration_request.get("service_id")
+
+	# Only payment / payment_intent events drive a Payment Request status update. Anything else
+	# (customer, dispute, refund, ...) is acknowledged but not acted upon here.
+	if service_document not in ("payment", "payment_intent") or not service_id:
+		integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
+		return
+
+	event = frappe.parse_json(integration_request.get("data") or "{}")
+	event_object = (event.get("data") or {}).get("object") or {}
+	payment_request = find_payment_request_for_reference(service_id, event_object)
+
+	if not payment_request:
+		integration_request.handle_failure(
+			{"message": _("No Payment Request found for reference {0}").format(service_id)}, "Not Handled"
+		)
+		return
+
+	controller_name = integration_request.get("payment_gateway_controller")
+	if controller_name:
+		controller = frappe.get_doc("Stancer Settings", controller_name)
+	else:
+		from payments.utils import get_payment_gateway_controller
+
+		gateway = frappe.db.get_value("Payment Request", payment_request, "payment_gateway")
+		controller = get_payment_gateway_controller(gateway)
+
+	try:
+		controller.process_payment("Payment Request", payment_request)
+		integration_request.handle_success({"message": "OK"})
+	except Exception:
+		integration_request.handle_failure({"message": frappe.get_traceback()}, "Failed")
+		raise
+
+
+def find_payment_request_for_reference(service_id, event_object=None):
+	"""Resolve the Payment Request a Stancer payment/intent belongs to.
+
+	Matches first on the reference stored on the Payment Request (``transaction_reference`` /
+	``reference_no``), then falls back to the payment's ``order_id``, which Stancer sets to the
+	Payment Request name.
+	"""
+	pr = frappe.db.get_value("Payment Request", {"transaction_reference": service_id})
+	# reference_no is only present on Payment Request when a site adds it as a custom field
+	# (web-form compatibility); guard the lookup so we don't query a missing column.
+	if not pr and frappe.db.has_column("Payment Request", "reference_no"):
+		pr = frappe.db.get_value("Payment Request", {"reference_no": service_id})
+	if pr:
+		return pr
+
+	order_id = (event_object or {}).get("order_id")
+	if order_id and frappe.db.exists("Payment Request", order_id):
+		return order_id
+
+	return None
 
 
 def sanitize_stancer_description(description: str | None) -> str:
@@ -584,9 +685,7 @@ def sanitize_stancer_order_id(order_id: str | None) -> str | None:
 def validate_stancer_currency(currency: str | None) -> str:
 	"""Stancer only accepts EUR, USD or GBP (lower-cased in the request body)."""
 	if not currency or currency.upper() not in STANCER_SUPPORTED_CURRENCIES:
-		frappe.throw(
-			_("Stancer does not support transactions in currency '{0}'").format(currency)
-		)
+		frappe.throw(_("Stancer does not support transactions in currency '{0}'").format(currency))
 	return currency.lower()
 
 

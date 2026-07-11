@@ -11,6 +11,7 @@ from erpnext.accounts.doctype.pos_opening_entry.test_pos_opening_entry import cr
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 
 from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
+	confirm_stk_payment,
 	create_mode_of_payment,
 	process_balance_info,
 	verify_transaction,
@@ -24,6 +25,16 @@ class TestMpesaSettings(PaymentsTestSuite):
 	def setUp(self):
 		self.enterContext(self.change_settings("Global Defaults", {"default_company": "Wind Power LLC"}))
 		self.enterContext(self.change_settings("POS Settings", {"invoice_type": "POS Invoice"}))
+
+		# verify_transaction now re-queries Safaricom to confirm the (unauthenticated) STK callback.
+		# Default that confirmation to success so the callback tests below exercise the happy path;
+		# the forged-callback test overrides it to False.
+		self.enterContext(
+			patch(
+				"payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.confirm_stk_payment",
+				return_value=True,
+			)
+		)
 
 		# create payment gateway in setup
 		create_mpesa_settings(payment_gateway_name="_Test")
@@ -153,6 +164,85 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pr.delete()
 		pos_invoice.cancel()
 		# pos_invoice.delete() @dokos: submitted documents cannot be deleted
+
+	def test_forged_callback_rejected_when_query_unconfirmed(self, mock_stk_push, mock_get_account_balance):
+		"""A success callback that Safaricom's STK Push Query does not confirm must not mark the
+		invoice paid — this is the guard against forged/unauthenticated callbacks."""
+		mock_stk_push.side_effect = lambda **kwargs: get_payment_request_response_payload(
+			kwargs["request_amount"]
+		)
+
+		create_opening_entry(self.pos_profile, frappe.session.user)
+		mpesa_account = frappe.db.get_value(
+			"Payment Gateway Account", {"payment_gateway": "Mpesa-Payment"}, "payment_account"
+		)
+		frappe.db.set_value("Account", mpesa_account, "account_currency", "KES")
+		pos_invoice = create_pos_invoice(
+			item="_Test Item",
+			customer="_Test Customer KES",
+			debit_to="Debtors - WP",
+			warehouse="Stores - WP",
+			cost_center="Main - WP",
+			company="Wind Power LLC",
+			income_account="Sales - WP",
+			pos_profile=self.pos_profile.name,
+			account_for_change_amount="Cash - WP",
+			expense_account="Cost of Goods Sold - WP",
+			do_not_submit=1,
+		)
+		pos_invoice.append(
+			"payments",
+			{"mode_of_payment": "Mpesa-Payment", "account": mpesa_account, "amount": 500, "type": "Phone"},
+		)
+		pos_invoice.contact_mobile = "093456543894"
+		pos_invoice.currency = "KES"
+		pos_invoice.save()
+
+		pr = pos_invoice.create_payment_request()
+		integration_req_id = frappe.db.get_value(
+			"Integration Request", {"reference_doctype": pr.doctype, "reference_docname": pr.name}, "name"
+		)
+
+		callback_response = get_payment_callback_payload(Amount=500, CheckoutRequestID=integration_req_id)
+		# Override the setUp default: Safaricom does NOT confirm this transaction.
+		with patch(
+			"payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.confirm_stk_payment",
+			return_value=False,
+		):
+			verify_transaction(**callback_response)
+
+		integration_request = frappe.get_doc("Integration Request", integration_req_id)
+		# The unconfirmed callback must be marked failed and must not have submitted the invoice.
+		self.assertEqual(integration_request.status, "Failed")
+		pr.reload()
+		self.assertNotEqual(pr.status, "Paid")
+		self.assertEqual(frappe.db.get_value("POS Invoice", pr.reference_name, "docstatus"), 0)
+
+		frappe.db.get_value("Integration Request", integration_req_id)  # keep name referenced
+		integration_request.delete()
+		pr.cancel()
+		pr.delete()
+
+	def test_confirm_stk_payment(self, mock_stk_push, mock_get_account_balance):
+		"""confirm_stk_payment returns True only for a ResultCode 0 from the STK Push Query, and
+		False for any other result, a query error, or a non-Mpesa gateway."""
+		with patch(
+			"payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.MpesaConnector"
+		) as MockConnector:
+			query = MockConnector.return_value.stk_push_query
+
+			query.return_value = {"ResultCode": 0}
+			self.assertTrue(confirm_stk_payment("Mpesa-Payment", "ws_CO_confirmed"))
+
+			query.return_value = {"ResultCode": 1032}
+			self.assertFalse(confirm_stk_payment("Mpesa-Payment", "ws_CO_cancelled"))
+
+			query.side_effect = Exception("Safaricom unavailable")
+			self.assertFalse(confirm_stk_payment("Mpesa-Payment", "ws_CO_error"))
+
+		# A missing / non-Mpesa gateway is never confirmed and makes no network call.
+		self.assertFalse(confirm_stk_payment(None, "ws_CO_x"))
+		self.assertFalse(confirm_stk_payment("Stripe-Stripe", "ws_CO_x"))
 
 	@PaymentsTestSuite.change_settings(
 		"Accounts Settings", {"allow_multi_currency_invoices_against_single_party_account": 1}

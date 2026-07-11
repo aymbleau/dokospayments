@@ -25,7 +25,8 @@ def handle_idempotency(func):
 					"This request has already been completed within the last 24 hours.<br> Please contact us for any question."
 				)
 			)
-		except Exception:
-			frappe.log_error(_("Payment Gateway Error"))
+		# Any other exception (card error, network failure, bug) must propagate to Frappe's normal
+		# error handling — swallowing it here and returning None made the caller treat a failed Stripe
+		# call as a success, producing silent, hard-to-diagnose failures.
 
 	return wrapper
