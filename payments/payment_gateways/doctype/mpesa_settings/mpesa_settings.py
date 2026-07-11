@@ -165,6 +165,46 @@ def sanitize_mobile_number(number):
 	return "254" + str(number).lstrip("0")
 
 
+class MpesaPaymentNotConfirmed(Exception):
+	"""Raised internally when Safaricom's STK Push Query does not confirm a callback."""
+
+
+def confirm_stk_payment(payment_gateway, checkout_id):
+	"""Independently confirm an STK payment with Safaricom's STK Push Query API.
+
+	The STK callback endpoint is unauthenticated, so the callback body cannot be trusted on its own.
+	This re-queries Safaricom for the authoritative result. Returns True only when Safaricom reports
+	the transaction as successful (ResultCode 0); any error, non-zero result, or missing configuration
+	is treated as unconfirmed (False) so a forged callback can never mark a payment as received.
+	"""
+	if not payment_gateway or not str(payment_gateway).startswith("Mpesa-"):
+		return False
+
+	try:
+		mpesa_settings = frappe.get_doc("Mpesa Settings", payment_gateway[len("Mpesa-") :])
+		env = "production" if not mpesa_settings.sandbox else "sandbox"
+		# for sandbox, business shortcode is same as till number
+		business_shortcode = (
+			mpesa_settings.business_shortcode if env == "production" else mpesa_settings.till_number
+		)
+		connector = MpesaConnector(
+			env=env,
+			app_key=mpesa_settings.consumer_key,
+			app_secret=mpesa_settings.get_password("consumer_secret"),
+		)
+		response = connector.stk_push_query(
+			business_shortcode=business_shortcode,
+			passcode=mpesa_settings.get_password("online_passkey"),
+			checkout_request_id=checkout_id,
+		)
+	except Exception:
+		frappe.log_error("Mpesa: STK Push Query request failed")
+		return False
+
+	# ResultCode may be returned as an int or a string depending on the API; 0 means success.
+	return str(response.get("ResultCode")) == "0"
+
+
 @frappe.whitelist(allow_guest=True)
 def verify_transaction(**kwargs):
 	"""Verify the transaction result received via callback from stk."""
@@ -182,12 +222,22 @@ def verify_transaction(**kwargs):
 	if transaction_response["ResultCode"] == 0:
 		if integration_request.reference_doctype and integration_request.reference_docname:
 			try:
-				item_response = transaction_response["CallbackMetadata"]["Item"]
-				amount = fetch_param_value(item_response, "Amount", "Name")
-				mpesa_receipt = fetch_param_value(item_response, "MpesaReceiptNumber", "Name")
 				pr = frappe.get_doc(
 					integration_request.reference_doctype, integration_request.reference_docname
 				)
+
+				# The STK callback endpoint is unauthenticated, so the callback body alone must never be
+				# trusted to mark an invoice paid. Independently confirm the payment with Safaricom's STK
+				# Push Query API before acting on it — a forged POST, even with a valid CheckoutRequestID,
+				# cannot pass this gate.
+				if not confirm_stk_payment(pr.get("payment_gateway"), checkout_id):
+					integration_request.handle_failure(transaction_response)
+					frappe.log_error("Mpesa: STK Push Query did not confirm the payment")
+					raise MpesaPaymentNotConfirmed
+
+				item_response = transaction_response["CallbackMetadata"]["Item"]
+				amount = fetch_param_value(item_response, "Amount", "Name")
+				mpesa_receipt = fetch_param_value(item_response, "MpesaReceiptNumber", "Name")
 
 				mpesa_receipts, completed_payments = get_completed_integration_requests_info(
 					integration_request.reference_doctype, integration_request.reference_docname, checkout_id
@@ -202,6 +252,9 @@ def verify_transaction(**kwargs):
 
 				frappe.db.set_value("POS Invoice", pr.reference_name, "mpesa_receipt_number", mpesa_receipts)
 				integration_request.handle_success(transaction_response)
+			except MpesaPaymentNotConfirmed:
+				# Failure was already recorded above; skip the success work and report success=False.
+				pass
 			except Exception:
 				integration_request.handle_failure(transaction_response)
 				frappe.log_error("Mpesa: Failed to verify transaction")
