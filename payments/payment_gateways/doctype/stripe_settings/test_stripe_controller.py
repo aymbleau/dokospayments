@@ -104,6 +104,27 @@ class TestStripeController(FrappeTestCase):
 			controller.find_session_log({"data": {"object": {"metadata": {"psl": "nonexistent"}}}})
 		)
 
+	def test_fetch_payout_normalizes_balance_transactions(self):
+		settings = MagicMock()
+		settings.stripe.Payout.retrieve.return_value = {"currency": "eur"}
+		settings.stripe.BalanceTransaction.list.return_value = {
+			"data": [
+				{"type": "charge", "amount": 10000, "fee": 300, "net": 9700, "source": {"id": "ch_1"}},
+				{"type": "payout", "amount": -9700, "fee": 0, "net": -9700, "source": "po_1"},
+			]
+		}
+		controller = StripeController(GATEWAY, settings=settings)
+		data = controller._fetch_payout("po_test")
+
+		self.assertEqual(data["gateway_payout_id"], "po_test")
+		self.assertEqual(data["currency"], "EUR")
+		# The payout balance transaction itself is excluded; only the charge maps to an item.
+		self.assertEqual(len(data["items"]), 1)
+		self.assertEqual(data["items"][0]["gateway_reference"], "ch_1")
+		self.assertAlmostEqual(data["gross_amount"], 100.0)
+		self.assertAlmostEqual(data["total_fees"], 3.0)
+		self.assertAlmostEqual(data["net_amount"], 97.0)
+
 	def test_process_response_drives_session_to_paid(self):
 		psl = self._psl(gateway_reference="cs_test_1")
 		controller = StripeController(GATEWAY, settings=None)

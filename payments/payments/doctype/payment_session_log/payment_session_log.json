@@ -32,6 +32,7 @@
   "results_section",
   "payment_entry",
   "sales_invoice",
+  "payout",
   "column_break_results",
   "next_poll_at",
   "poll_attempts",
@@ -213,6 +214,13 @@
    "fieldtype": "Link",
    "label": "Sales Invoice",
    "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payout",
+   "fieldtype": "Link",
+   "label": "Payout",
+   "options": "Payout",
    "read_only": 1
   },
   {

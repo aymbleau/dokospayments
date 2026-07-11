@@ -112,6 +112,53 @@ class StripeController(PaymentController):
 			return frappe.db.get_value("Payment Session Log", {"correlation_id": correlation})
 		return super().find_session_log(decoded)
 
+	# ---- payouts (objective 4) -----------------------------------------
+	def _fetch_payout(self, gateway_payout_id) -> dict:
+		"""Normalise a Stripe payout into the gateway-agnostic dict create_payout_from_data expects.
+
+		Each balance transaction in the payout carries the real fee and net (payout-level numbers, not
+		the callback-time estimate), and its ``source`` is the charge that maps back to a payment.
+		"""
+		from frappe.utils import flt
+
+		self.settings.run_method("configure_stripe")
+		payout = self.settings.stripe.Payout.retrieve(gateway_payout_id)
+		txns = self.settings.stripe.BalanceTransaction.list(
+			payout=gateway_payout_id, expand=["data.source"], limit=100
+		)
+
+		items, gross, fees, net = [], 0.0, 0.0, 0.0
+		for bt in txns.get("data", []):
+			if bt.get("type") not in ("charge", "payment"):
+				continue
+			source = bt.get("source")
+			charge_id = source.get("id") if isinstance(source, dict) else source
+			amount, fee, bt_net = (
+				flt(bt.get("amount")) / 100,
+				flt(bt.get("fee")) / 100,
+				flt(bt.get("net")) / 100,
+			)
+			items.append(
+				{
+					"gateway_reference": charge_id,
+					"gross_amount": amount,
+					"fee_amount": fee,
+					"net_amount": bt_net,
+				}
+			)
+			gross, fees, net = gross + amount, fees + fee, net + bt_net
+
+		return {
+			"gateway_payout_id": gateway_payout_id,
+			"currency": (payout.get("currency") or "").upper(),
+			"payout_date": None,
+			"gross_amount": gross,
+			"total_fees": fees,
+			"net_amount": net,
+			"items": items,
+			"raw": dict(payout),
+		}
+
 	# ---- reconciler poll ------------------------------------------------
 	def _fetch_remote_state(self, psl):
 		self.settings.run_method("configure_stripe")
