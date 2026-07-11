@@ -149,6 +149,7 @@ scheduler_events = {
 # gateway becomes v2 (is_v2_gateway → True) by adding an entry here.
 payment_v2_controllers = {
 	"Stripe Settings": "payments.payment_gateways.doctype.stripe_settings.stripe_controller.StripeController",
+	"Stancer Settings": "payments.payment_gateways.doctype.stancer_settings.stancer_controller.StancerController",
 }
 
 # Testing
