@@ -37,13 +37,13 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		if not frappe.db.exists("Payment Gateway", TEST_GATEWAY):
-			# Use a settings doctype with NO registered v2 controller (Braintree stays v1) so this
+			# Use a settings doctype with NO registered v2 controller (Razorpay stays v1) so this
 			# gateway is v1 by default; Stripe Settings is now registered and would read as v2.
 			frappe.get_doc(
 				{
 					"doctype": "Payment Gateway",
 					"gateway": TEST_GATEWAY,
-					"gateway_settings": "Braintree Settings",
+					"gateway_settings": "Razorpay Settings",
 				}
 			).insert(ignore_permissions=True)
 
@@ -67,7 +67,7 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 	def test_is_v2_gateway_true_when_controller_registered(self):
 		from payments.utils import is_v2_gateway
 
-		with patch("frappe.get_hooks", return_value={"Braintree Settings": ["some.dotted.Controller"]}):
+		with patch("frappe.get_hooks", return_value={"Razorpay Settings": ["some.dotted.Controller"]}):
 			self.assertTrue(is_v2_gateway(TEST_GATEWAY))
 
 	# ---- initiate / get_payment_url ------------------------------------
