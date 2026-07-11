@@ -143,3 +143,35 @@ class MpesaConnector:
 		saf_url = "{}{}".format(self.base_url, "/mpesa/stkpush/v1/processrequest")
 		r = requests.post(saf_url, headers=headers, json=payload)
 		return r.json()
+
+	def stk_push_query(self, business_shortcode=None, passcode=None, checkout_request_id=None):
+		"""Query the status of an STK push using Mpesa's STK Push Query API.
+
+		Used to independently confirm a payment reported by the (unauthenticated) STK callback before
+		acting on it.
+
+		Args:
+		        business_shortcode (int): The short code of the organization.
+		        passcode (str): The online passkey from the developer portal.
+		        checkout_request_id (str): The CheckoutRequestID returned when the STK push was initiated.
+
+		Returns:
+		        dict: The parsed JSON response. ResultCode is "0" for a successfully completed payment;
+		        any other value (or an error response) means the payment is not confirmed.
+		"""
+		time = str(datetime.datetime.now()).split(".")[0].replace("-", "").replace(" ", "").replace(":", "")
+		password = f"{business_shortcode!s}{passcode!s}{time}"
+		encoded = base64.b64encode(bytes(password, encoding="utf8"))
+		payload = {
+			"BusinessShortCode": business_shortcode,
+			"Password": encoded.decode("utf-8"),
+			"Timestamp": time,
+			"CheckoutRequestID": checkout_request_id,
+		}
+		headers = {
+			"Authorization": f"Bearer {self.authentication_token}",
+			"Content-Type": "application/json",
+		}
+		saf_url = "{}{}".format(self.base_url, "/mpesa/stkpushquery/v1/query")
+		r = requests.post(saf_url, headers=headers, json=payload)
+		return r.json()
