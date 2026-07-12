@@ -55,6 +55,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 		create_mpesa_settings(payment_gateway_name="Payment")
 
 		self.customer = create_customer("_Test Customer", "USD")
+		create_customer("_Test Customer KES", "KES")
 		self.item = make_item(properties={"is_stock_item": 1}).name
 		pos_profile = make_pos_profile(
 			company="Wind Power LLC",
