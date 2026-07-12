@@ -157,6 +157,7 @@ payment_v2_controllers = {
 	"Stancer Settings": "payments.payment_gateways.doctype.stancer_settings.stancer_controller.StancerController",
 	"Braintree Settings": "payments.payment_gateways.doctype.braintree_settings.braintree_controller.BraintreeController",
 	"GoCardless Settings": "payments.payment_gateways.doctype.gocardless_settings.gocardless_controller.GoCardlessController",
+	"PayPal Settings": "payments.payment_gateways.doctype.paypal_settings.paypal_controller.PayPalController",
 }
 
 # Testing
