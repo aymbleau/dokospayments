@@ -122,12 +122,18 @@ def stancer_event(event_type: str, *, payment_id: str, correlation_id: str, even
 
 
 def gocardless_event(action: str, *, payment_id: str, event_id: str) -> dict:
-	"""A GoCardless event. `find_session_log` matches `links.payment` to `gateway_reference`."""
+	"""A GoCardless delivery. It is an **envelope** — `{"events": [...]}`, never a bare event — and
+	the SDK's own parser will not accept anything else. `find_session_log` then matches the event's
+	`links.payment` to the session's `gateway_reference`."""
 	return {
-		"id": event_id,
-		"resource_type": "payments",
-		"action": action,
-		"links": {"payment": payment_id},
+		"events": [
+			{
+				"id": event_id,
+				"resource_type": "payments",
+				"action": action,
+				"links": {"payment": payment_id},
+			}
+		]
 	}
 
 

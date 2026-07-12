@@ -171,6 +171,9 @@ class GoCardlessSettings(PaymentGatewayController):
 		return getattr(payment, "id", None)
 
 	def get_transaction_fees(self, payments):
+		if self.books_fees_at_payout():
+			return self.no_transaction_fees()
+
 		gc_payments = GoCardlessPayments(self).get(payments)
 		gc_payment_links = getattr(gc_payments, "links", {})
 		gc_payout = getattr(gc_payment_links, "payout")

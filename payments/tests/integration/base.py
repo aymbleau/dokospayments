@@ -52,6 +52,13 @@ HELLOASSO_WEBHOOK_SECRET = "ha_whsec_test"
 
 HELLOASSO_SLUG = "mock-org"
 
+# A second HelloAsso gateway with **no** webhook signing key — the case the trust model exists for.
+# HelloAsso only issues signing keys to *partner* accounts, so an ordinary association account has
+# nothing to verify a signature against. Events from this gateway take the `unverified` path: the body
+# identifies the session and nothing more, and the state is re-fetched from the API.
+HELLOASSO_KEYLESS_GATEWAY = "HelloAsso-mock_keyless"
+HELLOASSO_KEYLESS_MOP = "_Test MoP HelloAssoKeyless"
+
 
 # Per-gateway fixtures. `gateway` is the Payment Gateway name each settings doc creates on save; the
 # `*_ref` ids are what the mock specs dispatch on (see payments/tests/mocks/*-mock.yaml). The
@@ -180,6 +187,7 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 
 		make_custom_fields()
 		cls._purge()
+		cls._purge_mock_payment_entries()
 		cls._seed_accounts()
 		cls._seed_gateways()
 		cls._seed_modes_of_payment()
@@ -219,7 +227,7 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 			before = self._preexisting.get(doctype, set())
 			for name in frappe.get_all(doctype, pluck="name"):
 				if name not in before:
-					self._cancel_and_delete(doctype, name)
+					self._retire(doctype, name)
 
 		# The payments-owned logs are ours alone, so they can simply be truncated.
 		for doctype in (
@@ -254,8 +262,16 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 		import payments.webhooks
 
 		calls = []
+		real_enqueue = frappe.enqueue
 
 		def _run(method, **kwargs):
+			# `payments.webhooks.frappe` *is* the frappe module, so this patch sees every enqueue made
+			# anywhere under the call — and settling a payment enqueues plenty (notifications, and so
+			# on). Only the ingress's own job belongs to us: hand the rest back to the real enqueue,
+			# both so they behave normally and so `calls` counts what the test thinks it counts.
+			if method != "payments.webhooks.process":
+				return real_enqueue(method, **kwargs)
+
 			for key in (
 				"queue",
 				"enqueue_after_commit",
@@ -274,21 +290,30 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 			yield calls
 
 	def post_webhook(self, gateway: str, body: bytes, headers: dict):
-		"""POST a webhook through the real ingress, exactly as a gateway would."""
+		"""POST a webhook through the real ingress, exactly as a gateway would.
+
+		`frappe.local.request` is put back afterwards. `set_request` installs a request object and
+		never takes it away, and a stray one outlives the test: code elsewhere branches on whether it
+		is inside an HTTP request, so leaving one behind quietly changes how *other* suites behave.
+		"""
 		from frappe.utils import set_request
 
 		import payments.webhooks
 
-		set_request(
-			method="POST",
-			path="/api/method/payments.webhooks.handle",
-			query_string=f"gateway={quote(gateway)}",
-			data=body,
-			headers=list(headers.items()),
-		)
-		with self.enqueue_inline() as calls:
-			result = payments.webhooks.handle(gateway=gateway)
-		return result, calls
+		previous_request = getattr(frappe.local, "request", None)
+		try:
+			set_request(
+				method="POST",
+				path="/api/method/payments.webhooks.handle",
+				query_string=f"gateway={quote(gateway)}",
+				data=body,
+				headers=list(headers.items()),
+			)
+			with self.enqueue_inline() as calls:
+				result = payments.webhooks.handle(gateway=gateway)
+			return result, calls
+		finally:
+			frappe.local.request = previous_request
 
 	def make_payment_request(self, gateway: str, mode_of_payment: str, amount: float = 100.0):
 		"""A submitted Payment Request against a submitted Sales Invoice — the real reference doc.
@@ -338,6 +363,10 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 				"payment_gateway": gateway,
 				"mode_of_payment": mode_of_payment,
 				"email_to": "payer@example.test",
+				# The field defaults to 1 whatever the reference is (its `depends_on` only hides it),
+				# and ERPNext's own make_payment_request() factory is what normally sets it correctly.
+				# Left at the default, set_as_paid would try to map our Sales Invoice as a Sales Order.
+				"make_sales_invoice": 0,
 			}
 		)
 		payment_request.flags.ignore_permissions = True
@@ -347,21 +376,51 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 
 	def initiate(self, gateway_key: str, payment_request=None):
 		"""Run the real `PaymentController.initiate` for a gateway and return (controller, psl)."""
+		fixture = GATEWAY_FIXTURES[gateway_key]
+		return self.initiate_gateway(
+			fixture["gateway"], self.mode_of_payment(gateway_key), payment_request=payment_request
+		)
+
+	def initiate_gateway(self, gateway: str, mode_of_payment: str, payment_request=None):
+		"""As `initiate`, but for a gateway addressed by name — e.g. the keyless HelloAsso twin,
+		which is deliberately not in GATEWAY_FIXTURES because it exists only for the trust model."""
 		from payments.controllers import PaymentController
 
-		fixture = GATEWAY_FIXTURES[gateway_key]
-		payment_request = payment_request or self.make_payment_request(
-			fixture["gateway"], self.mode_of_payment(gateway_key)
-		)
+		payment_request = payment_request or self.make_payment_request(gateway, mode_of_payment)
 		tx_data = payment_request.get_tx_data()
-		tx_data.mode_of_payment = self.mode_of_payment(gateway_key)
+		tx_data.mode_of_payment = mode_of_payment
 
-		controller, psl_name = PaymentController.initiate(tx_data, fixture["gateway"])
+		controller, psl_name = PaymentController.initiate(tx_data, gateway)
 		return controller, frappe.get_doc("Payment Session Log", psl_name)
 
 	@staticmethod
 	def mode_of_payment(gateway_key: str) -> str:
 		return f"_Test MoP {gateway_key}"
+
+	def payment_entry_count(self, psl) -> int:
+		"""Submitted Payment Entries booked against this session's underlying document.
+
+		Deliberately *not* a count on ``reference_no``: the mocks are static, so every HelloAsso
+		session gets handed back the same checkout-intent id, and counting by the gateway's reference
+		would pool unrelated sessions together. The invariant we actually care about is per-document —
+		one payment, one Payment Entry — so count it there.
+		"""
+		reference = frappe.get_doc(psl.reference_doctype, psl.reference_docname)
+		# Go through the query builder rather than frappe.get_all: `Payment Entry Reference` is a child
+		# table, and the ORM will not query one without being told its parent — it quietly answers 0,
+		# which would make this assertion pass for exactly the wrong reason.
+		row = frappe.qb.DocType("Payment Entry Reference")
+		parents = (
+			frappe.qb.from_(row)
+			.select(row.parent)
+			.where(
+				(row.parenttype == "Payment Entry")
+				& (row.reference_doctype == reference.reference_doctype)
+				& (row.reference_name == reference.reference_name)
+				& (row.docstatus == 1)
+			)
+		).run(pluck=True)
+		return len(set(parents))
 
 	# ------------------------------------------------------------------ seeding
 
@@ -441,7 +500,7 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 			{
 				"gateway_name": "mock",
 				"access_token": "gc_test_mock",
-				"webhook_secret": GOCARDLESS_WEBHOOK_SECRET,
+				"webhooks_secret": GOCARDLESS_WEBHOOK_SECRET,
 				"use_sandbox": 1,
 			},
 		)
@@ -453,6 +512,18 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 				"client_secret": "ha_secret_mock",
 				"organization_slug": HELLOASSO_SLUG,
 				"webhook_signature_key": HELLOASSO_WEBHOOK_SECRET,
+				"use_sandbox": 1,
+			},
+		)
+		# The keyless twin: same organisation, no signing key. This is what an ordinary (non-partner)
+		# HelloAsso account looks like, and the only gateway that can reach the `unverified` bucket.
+		cls._insert(
+			"HelloAsso Settings",
+			{
+				"gateway_name": "mock_keyless",
+				"client_id": "ha_client_mock",
+				"client_secret": "ha_secret_mock",
+				"organization_slug": HELLOASSO_SLUG,
 				"use_sandbox": 1,
 			},
 		)
@@ -499,8 +570,9 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 	@classmethod
 	def _seed_modes_of_payment(cls):
 		"""One Mode of Payment per gateway, each carrying the accounts the payout booking resolves."""
-		for key, fixture in GATEWAY_FIXTURES.items():
-			name = f"_Test MoP {key}"
+		modes = {f"_Test MoP {key}": fx["gateway"] for key, fx in GATEWAY_FIXTURES.items()}
+		modes[HELLOASSO_KEYLESS_MOP] = HELLOASSO_KEYLESS_GATEWAY
+		for name, gateway in modes.items():
 			if not frappe.db.exists("Mode of Payment", name):
 				frappe.get_doc(
 					{
@@ -515,13 +587,39 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 								"fee_account": cls.fee_account,
 								"tax_account": cls.tax_account,
 								"fee_tax_rate": 20.0,
-								"payment_gateway": fixture["gateway"],
+								"payment_gateway": gateway,
 							}
 						],
 					}
 				).insert(ignore_permissions=True)
 
 	# ------------------------------------------------------------------ cleanup
+
+	@classmethod
+	def _purge_mock_payment_entries(cls):
+		"""Delete Payment Entries booked against a *mock* gateway reference.
+
+		The mocks are static: every Stripe session comes back as ``cs_ok``, every HelloAsso checkout as
+		the same intent id, and so on. ERPNext's ``set_as_paid`` deduplicates on
+		``Payment Entry.reference_no``, so a Payment Entry left behind by an earlier (or crashed) run
+		is indistinguishable from this run's — it gets *reused*, no new entry is created, and the
+		session ends up linked to a stale document. Teardown keeps a healthy run clean; this is what
+		makes a run after an unhealthy one clean too.
+		"""
+		references = set()
+		for fixture in GATEWAY_FIXTURES.values():
+			references.update(
+				fixture[key] for key in ("ok_ref", "failed_ref", "pending_ref") if fixture.get(key)
+			)
+		# The id the HelloAsso mock hands back at initiation (helloasso-mock.yaml).
+		references.add("424242")
+
+		for name in frappe.get_all(
+			"Payment Entry",
+			filters={"reference_no": ("in", list(references)), "docstatus": 1},
+			pluck="name",
+		):
+			cls._retire("Payment Entry", name)
 
 	@classmethod
 	def _purge(cls):
@@ -541,13 +639,37 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 		cls._purge()
 		frappe.db.commit()  # nosemgrep - class-level teardown of committed fixtures
 
-	def _cancel_and_delete(self, doctype: str, name: str):
+	@staticmethod
+	def _retire(doctype: str, name: str):
+		"""Cancel an accounting document this test created. Deliberately does **not** delete it.
+
+		Two reasons, and the second one bites hard.
+
+		Dokos *seals* accounting documents: a submitted Payment Entry or Sales Invoice can never be
+		deleted (`delete_doc` throws "Sealed documents cannot be deleted"). So deletion is not on the
+		table for most of them anyway.
+
+		And where deletion *is* allowed — a Payment Request — it is actively harmful. `delete_doc`
+		calls `revert_series_if_last`, which rolls the naming-series counter back when you delete the
+		most recent document in it. The next Payment Request created on that site — by *another*
+		suite — is then handed the very name we just freed, and inherits the dangling link from our
+		cancelled (undeletable) Payment Entry. That is what broke the M-Pesa tests: they could no
+		longer delete their own Payment Request, because one of ours was still pointing at its name.
+
+		Cancelling alone is sufficient. ERPNext's `set_as_paid` deduplicates on
+		`Payment Entry.reference_no` filtered to `docstatus = 1`, and the mocks are static — every
+		Stripe session comes back as `cs_ok` — so a left-behind *submitted* entry would be reused as
+		if it were this run's. A *cancelled* one matches nothing.
+
+		Committed on its own: the code under test commits (webhook durability, `set_as_paid`), so a
+		rollback on one failure would otherwise undo every retirement before it.
+		"""
 		try:
 			doc = frappe.get_doc(doctype, name)
 			if doc.docstatus == 1:
 				doc.flags.ignore_permissions = True
 				doc.cancel()
-			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+				frappe.db.commit()  # nosemgrep - isolate this document's teardown from the next one's
 		except Exception:
-			# A dependant may already have taken this one with it; the next test does not care.
+			# A dependant may already have cancelled it; only this document's work is discarded.
 			frappe.db.rollback()

@@ -497,6 +497,9 @@ class StancerSettings(PaymentGatewayController):
 			)
 
 	def get_transaction_fees(self, payment):
+		if self.books_fees_at_payout():
+			return self.no_transaction_fees()
+
 		payments_api = self.get_payments_api()
 		stancer_payment = payments_api.get_one(payment)
 		fee_amount = flt(stancer_payment.get("fee")) / 100.0

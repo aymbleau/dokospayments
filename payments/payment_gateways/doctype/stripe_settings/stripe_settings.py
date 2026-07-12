@@ -406,6 +406,9 @@ class StripeSettings(PaymentGatewayController):
 		frappe.db.commit()  # Can be called from a GET request
 
 	def get_transaction_fees(self, payment_intent):
+		if self.books_fees_at_payout():
+			return self.no_transaction_fees()
+
 		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(
 			payment_intent, expand=["latest_charge.balance_transaction"]
 		)

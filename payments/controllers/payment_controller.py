@@ -169,6 +169,8 @@ class PaymentController:
 				# Bridge to the existing v1 callback until the Phase 6 protocol lands.
 				ref.run_method("on_payment_authorized", "Paid", psl.gateway_reference)
 				payment_entry = getattr(ref, "flags", frappe._dict()).get("created_payment_entry")
+				if not payment_entry:
+					payment_entry = self._find_payment_entry(psl)
 
 		if payment_entry is not None:
 			name = payment_entry if isinstance(payment_entry, str) else getattr(payment_entry, "name", None)
@@ -176,6 +178,24 @@ class PaymentController:
 				psl.db_set("payment_entry", name)
 
 		return self._proceeded(psl)
+
+	def _find_payment_entry(self, psl) -> str | None:
+		"""Find the Payment Entry the v1 bridge just created, by the reference it was booked against.
+
+		The bridge path cannot simply be trusted to hand it back. ERPNext's
+		``PaymentRequest.set_as_paid`` *returns* the Payment Entry but never sets
+		``flags.created_payment_entry``, so the ``getattr`` above always came up empty and
+		``psl.payment_entry`` stayed NULL forever. Two things quietly broke as a result: the
+		single-PE guard at the top of ``on_paid`` never short-circuited (the guarantee survived only
+		because ``set_as_paid`` happens to dedup on ``reference_no``), and ``Payout Item.payment_entry``
+		was never populated — which is the link fees-at-payout is booked through.
+
+		``reference_no`` is the gateway's own id for the payment, which is exactly what ``set_as_paid``
+		files it under, so it is the right key to find it by.
+		"""
+		if not psl.gateway_reference:
+			return None
+		return frappe.db.get_value("Payment Entry", {"docstatus": 1, "reference_no": psl.gateway_reference})
 
 	def on_failed(self, psl) -> Proceeded:
 		ref = self._reference_document(psl)

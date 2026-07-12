@@ -11,11 +11,24 @@ the `Payment Session Log` state machine — so they catch auth-flow, header,
 URL-assembly, serialization and status-mapping regressions that a mock at the
 method boundary cannot see.
 
-They already have: the missing `settings="PayPal Settings"` on PayPal's
-`create_payment_gateway` call, which left `Payment Gateway.gateway_settings`
-NULL and so made `is_v2_gateway("PayPal")` answer False — PayPal could never
-leave the v1 flow, and `paypal_controller.py` was dead code in production. No
-unit test could see it, because they all construct the controller directly.
+They already have. Two gateways were, in production, comprehensively broken in
+ways no unit test could see — because the unit tests construct the controller
+directly and mock the settings object:
+
+- **PayPal was never actually on v2.** `create_payment_gateway("PayPal")` was
+  called without `settings=`, leaving `Payment Gateway.gateway_settings` NULL —
+  and that is the field `is_v2_gateway` looks up in the `payment_v2_controllers`
+  hook. It answered False, PayPal stayed on the v1 flow, and
+  `paypal_controller.py` was dead code.
+- **No GoCardless webhook could ever be verified.** `_verify_webhook_signature`
+  read the secret from `webhook_secret` (the field is `webhooks_secret`), called
+  `gocardless_pro.Webhook.parse` (there is no such attribute — the parser is the
+  module `gocardless_pro.webhooks`), and passed its arguments in the wrong order.
+  All three were swallowed by a bare `except`, so it returned False every time
+  and every GoCardless event was rejected. It also expected a bare event, while
+  GoCardless only ever posts an `{"events": [...]}` envelope.
+
+Both are fixed; the tests are what found them.
 
 ## How it works
 
@@ -45,6 +58,11 @@ bench --site <site> set-config microcks_url ""     # prove the skip contract
 
 CI does not use the script — it brings Microcks up as a service and seeds the
 same specs via `curl`, then sets `microcks_url` (see `.gitlab-ci.yml`).
+
+`microcks-uber` keeps its services in memory, so it forgets them whenever the
+container restarts — and the suite then fails in `setUpClass` with a 404 rather
+than skipping, because the server *is* answering, just empty. Re-run
+`microcks-up.sh` (it is idempotent) and they come back.
 
 ## Two things the SDKs do not let you do
 
@@ -97,6 +115,21 @@ pass vacuously. `MicrocksPaymentTestCase.enqueue_inline()` patches `enqueue` to
 call the job directly — which keeps the whole ingress (persist → verify → bucket
 → dedup → enqueue) genuinely end to end, and lets a test assert that a duplicate
 event was *not* enqueued a second time.
+
+### Teardown cancels; it cannot delete
+
+Dokos **seals** accounting documents: a submitted Payment Entry or Sales Invoice
+can never be deleted (`delete_doc` throws "Sealed documents cannot be deleted").
+So teardown cancels what a test created rather than removing it.
+
+Cancelling is not a consolation prize — it is the thing that actually matters.
+The mocks are static, so every Stripe session comes back as `cs_ok`; and ERPNext's
+`set_as_paid` deduplicates on `Payment Entry.reference_no` **filtered to
+`docstatus = 1`**. A submitted entry left behind by an earlier run is therefore
+indistinguishable from this run's and gets silently *reused* — no new entry, and
+the session links to a stale document. A *cancelled* one matches nothing.
+`_purge_mock_payment_entries` cancels any that a crashed run left behind, which is
+what makes a run after an unhealthy one clean.
 
 ## Choosing an outcome
 
