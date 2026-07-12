@@ -12,7 +12,7 @@
 	{% if not payment_message %}
 		<div>
 			<a
-			   href='{{ frappe.form_dict.redirect_to or "/" }}'
+			   href='{{ safe_redirect_url(frappe.form_dict.redirect_to) }}'
 			   class='btn btn-primary btn-sm'>
 				{{ _("Continue") }}
 			</a>
@@ -23,12 +23,14 @@
 {% include "templates/styles/card_style.css" %}
 </style>
 <script>
+	{# Only auto-redirect when the caller actually asked for one — the sanitiser returns "/" for a
+	   missing or unsafe target, which must not become a redirect of its own. #}
+	{%- if frappe.form_dict.redirect_to -%}
 	frappe.ready(function() {
-		if('{{ frappe.form_dict.redirect_to or "" }}'){
-			setTimeout(function(){
-				window.location.href = '{{ frappe.form_dict.redirect_to }}';
-			}, 4000);
-		}
+		setTimeout(function(){
+			window.location.href = '{{ safe_redirect_url(frappe.form_dict.redirect_to) }}';
+		}, 4000);
 	})
+	{%- endif -%}
 </script>
 {% endblock %}
