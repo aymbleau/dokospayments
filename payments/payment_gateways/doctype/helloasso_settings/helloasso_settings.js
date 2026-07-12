@@ -5,6 +5,44 @@ frappe.ui.form.on("HelloAsso Settings", {
   refresh(frm) {
     frm.trigger("show_headline");
     payments.render_gateway_setup_section(frm);
+    frm.trigger("show_webhook_buttons");
+  },
+
+  show_webhook_buttons(frm) {
+    if (frm.is_new()) return;
+
+    frm.add_custom_button(
+      __("Register Webhook"),
+      () =>
+        frm.call({
+          doc: frm.doc,
+          method: "register_webhook",
+          freeze: true,
+          freeze_message: __("Registering the webhook with HelloAsso..."),
+          callback: () => frm.reload_doc(),
+        }),
+      __("Notifications")
+    );
+
+    if (frm.doc.webhook_signature_key) {
+      frm.add_custom_button(
+        __("Remove Webhook"),
+        () =>
+          frappe.confirm(
+            __(
+              "HelloAsso will stop notifying this site of payments. Continue?"
+            ),
+            () =>
+              frm.call({
+                doc: frm.doc,
+                method: "delete_webhook",
+                freeze: true,
+                callback: () => frm.reload_doc(),
+              })
+          ),
+        __("Notifications")
+      );
+    }
   },
 
   show_headline(frm) {

@@ -240,7 +240,10 @@ def update_payment_request_status(payment_request: str):
 
 
 def update_payment_requests_statuses():
-	gateways_with_on_payment_success_method = ["Stancer Settings", "HelloAsso Settings", "Sumup Settings"]
+	# The daily catch-up poll for gateways still on the v1 flow. A v2 gateway must NOT be listed here:
+	# its sessions are polled by payments.reconcile every 5 minutes with backoff and escalation, and
+	# running both would drive the same payment through two different state machines.
+	gateways_with_on_payment_success_method = ["Stancer Settings", "Sumup Settings"]
 	payment_gateways = frappe.get_all(
 		"Payment Gateway",
 		filters={"disabled": 0, "gateway_settings": ("in", gateways_with_on_payment_success_method)},

@@ -158,6 +158,7 @@ payment_v2_controllers = {
 	"Braintree Settings": "payments.payment_gateways.doctype.braintree_settings.braintree_controller.BraintreeController",
 	"GoCardless Settings": "payments.payment_gateways.doctype.gocardless_settings.gocardless_controller.GoCardlessController",
 	"PayPal Settings": "payments.payment_gateways.doctype.paypal_settings.paypal_controller.PayPalController",
+	"HelloAsso Settings": "payments.payment_gateways.doctype.helloasso_settings.helloasso_controller.HelloAssoController",
 }
 
 # Testing

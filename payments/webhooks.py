@@ -4,9 +4,17 @@
 """Unified webhook ingress for v2 gateways.
 
 One guest endpoint per gateway (``/api/method/payments.webhooks.handle?gateway=<name>``). The raw
-body is persisted *before* any processing, the signature is verified (mandatory), duplicates are
-dropped by ``(gateway, event_id)``, and the actual work is enqueued so nothing state-changing runs in
-the request handler. No gateway is v2 yet, so this path is dormant until Phase 2.
+body is persisted *before* any processing, the signature is verified, duplicates are dropped by
+``(gateway, event_id)``, and the actual work is enqueued so nothing state-changing runs in the request
+handler.
+
+An event lands in one of three buckets:
+
+- **signed** — the signature verifies. The body is trusted and drives the state machine directly.
+- **unverified** — the signature does not verify, but the gateway has no way to sign (see
+  ``PaymentController._accept_unsigned_webhook``). The body is used *only* to identify the session;
+  the state is then re-fetched from the gateway's API, so nothing an attacker writes is ever believed.
+- **rejected** — everything else. The event is recorded and refused.
 """
 
 import frappe
@@ -28,10 +36,22 @@ def handle(gateway: str):
 		valid = controller._verify_webhook_signature(request)
 	except Exception:
 		valid = False
+
+	trusted = True
 	if not valid:
-		log.db_set({"status": "Rejected", "signature_valid": 0})
-		frappe.throw(_("Invalid webhook signature"), frappe.PermissionError)
-	log.db_set("signature_valid", 1)
+		# The signature did not verify. Unless the gateway is one that cannot sign at all, refuse.
+		try:
+			acceptable = controller._accept_unsigned_webhook(request)
+		except Exception:
+			acceptable = False
+		if not acceptable:
+			log.db_set({"status": "Rejected", "signature_valid": 0})
+			frappe.throw(_("Invalid webhook signature"), frappe.PermissionError)
+		# Accepted as a hint only: the body identifies the session, the API decides the state.
+		trusted = False
+		log.db_set({"status": "Unverified", "signature_valid": 0})
+	else:
+		log.db_set("signature_valid", 1)
 
 	event_id, gateway_reference, _decoded = controller._parse_webhook_event(request)
 	log.db_set({"event_id": event_id, "gateway_reference": gateway_reference})
@@ -45,8 +65,9 @@ def handle(gateway: str):
 		queue="short",
 		enqueue_after_commit=True,
 		log=log.name,
+		trusted=trusted,
 	)
-	return {"status": "queued"}
+	return {"status": "queued" if trusted else "queued-unverified"}
 
 
 def _persist_raw(gateway, request):
@@ -81,8 +102,13 @@ def _seen(gateway, event_id, current_log):
 	)
 
 
-def process(log: str):
-	"""Resolve the Payment Session Log for a persisted webhook and drive its state machine."""
+def process(log: str, trusted: bool = True):
+	"""Resolve the Payment Session Log for a persisted webhook and drive its state machine.
+
+	When ``trusted`` is False the event's signature could not be verified (see ``handle``). The body is
+	then used only to *find* the session — never to decide its state. The state comes from an
+	authoritative re-fetch against the gateway's API, so a forged body cannot move a payment.
+	"""
 	webhook_log = frappe.get_doc("Payment Webhook Log", log)
 	webhook_log.db_set("attempts", cint(webhook_log.attempts) + 1)
 
@@ -101,7 +127,10 @@ def process(log: str):
 	psl = frappe.get_doc("Payment Session Log", psl_name)
 	controller.psl = psl
 	try:
-		controller.process_response(psl, decoded, source="webhook")
+		if trusted:
+			controller.process_response(psl, decoded, source="webhook")
+		else:
+			controller.reconcile(psl, source="webhook")
 		webhook_log.db_set({"status": "Processed", "payment_session_log": psl_name})
 	except Exception:
 		webhook_log.db_set(

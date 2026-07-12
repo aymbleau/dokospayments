@@ -183,18 +183,21 @@ class PaymentController:
 			ref.on_payment_failed(psl)
 		return self._proceeded(psl)
 
-	def reconcile(self, psl) -> Processed:
+	def reconcile(self, psl, source: str = "poller") -> Processed:
 		"""Poll the gateway for the authoritative state (driven by the scheduled reconciler).
 
 		Unlike process_response, the poller trusts the mapped state returned by _fetch_remote_state
-		directly rather than re-deriving it from an event payload.
+		directly rather than re-deriving it from an event payload. ``source`` says *why* we polled: the
+		reconciler polls on a timer, but the return page and an unverified webhook poll too, and the
+		log line should record which.
 		"""
 		state, payload = self._fetch_remote_state(psl)
 		if payload is not None:
 			psl.db_set("latest_gateway_payload", frappe.as_json(payload))
+			self._capture_gateway_ids(psl, payload)
 
 		state = state if isinstance(state, SessionStates) else SessionStates(state)
-		changed = psl.transition(state, source="poller")
+		changed = psl.transition(state, source=source)
 
 		if psl.status == SessionStates.PAID.value:
 			self.on_paid(psl)
@@ -271,6 +274,20 @@ class PaymentController:
 
 	def _verify_webhook_signature(self, request) -> bool:
 		raise NotImplementedError
+
+	def _accept_unsigned_webhook(self, request) -> bool:
+		"""May an event that failed signature verification still be used as a *hint*?
+
+		Default False: an unsigned event is rejected outright, which is the right answer for every
+		gateway that can sign. Some cannot — HelloAsso only issues signing keys to *partner* accounts,
+		so a plain association account has no key to verify against.
+
+		Returning True does NOT make the event trusted. The ingress will never read state out of an
+		unverified body; it only uses it to identify the session and then re-fetches the authoritative
+		state from the gateway's API. The worst an attacker can do is make us re-poll a session we
+		already own, which is idempotent.
+		"""
+		return False
 
 	def _parse_webhook_event(self, request):
 		raise NotImplementedError

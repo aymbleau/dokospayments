@@ -5,6 +5,7 @@ import re
 from urllib.parse import quote_plus
 
 import frappe
+import requests
 from frappe import _
 from frappe.utils import call_hook_method, flt, get_url, urlencode, validate_email_address
 
@@ -30,14 +31,29 @@ PAYMENT_STATUSES = {
 	"technical": ["Deleted"],
 }
 
-WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.helloasso_settings.webhooks?account="
+# The v2 unified ingress. The old per-gateway endpoint
+# (payments.payment_gateways.doctype.helloasso_settings.webhooks) is deprecated but still answers, so
+# URLs already registered in a HelloAsso back-office keep returning 200 instead of erroring.
+WEBHOOK_ENDPOINT = "/api/method/payments.webhooks.handle?gateway="
 
 
 class HelloAssoSettings(PaymentGatewayController):
 	supported_currencies = ["EUR"]  # noqa: RUF012
 
+	@property
+	def payment_gateway_name(self) -> str:
+		return f"HelloAsso-{self.gateway_name}"
+
 	def validate(self):
-		self.callback_url = get_url(f"{WEBHOOK_ENDPOINT}{self.name}")
+		self.callback_url = get_url(f"{WEBHOOK_ENDPOINT}{quote_plus(self.payment_gateway_name)}")
+
+		# The cached OAuth token belongs to a specific client on a specific host. Changing either
+		# leaves a token that is silently wrong (a production token against the sandbox, say), so drop
+		# it and let the next call mint a fresh one.
+		if not self.is_new() and (
+			self.has_value_changed("use_sandbox") or self.has_value_changed("client_id")
+		):
+			self.flags.token_is_stale = True
 
 	def get_access_token(self):
 		if not (self.client_id and self.client_secret):
@@ -83,19 +99,97 @@ class HelloAssoSettings(PaymentGatewayController):
 		return HelloAssoAPI(self)
 
 	def on_update(self):
+		if self.flags.get("token_is_stale"):
+			# The client or the host changed under the cached token; force a fresh one.
+			self.get_client()._drop_cached_token()
+
 		self.get_access_token()
 
 		create_payment_gateway(
-			"HelloAsso-" + self.gateway_name, settings="HelloAsso Settings", controller=self.gateway_name
+			self.payment_gateway_name, settings="HelloAsso Settings", controller=self.gateway_name
 		)
-		call_hook_method("payment_gateway_enabled", gateway="HelloAsso-" + self.gateway_name)
+		call_hook_method("payment_gateway_enabled", gateway=self.payment_gateway_name)
 
 		self.get_organization_slug()
 
 	def get_organization_slug(self):
-		client = self.get_client()
-		if organizations := client.get("users/me/organizations"):
-			self.db_set("organization_slug", organizations[0].get("organizationSlug"))
+		"""Resolve the organization that collects these payments.
+
+		An account can manage several organizations. Only auto-fill when the choice is unambiguous —
+		picking the first of several silently sends the money to the wrong association.
+		"""
+		organizations = self.get_client().get_organizations()
+		if not organizations:
+			return
+
+		slugs = [o.get("organizationSlug") for o in organizations if o.get("organizationSlug")]
+		if self.organization_slug in slugs:
+			return
+
+		if len(slugs) == 1:
+			self.db_set("organization_slug", slugs[0])
+		elif not self.organization_slug:
+			frappe.msgprint(
+				_(
+					"Your HelloAsso account manages several organizations. Set the Organization Slug to one of: {0}"
+				).format(", ".join(slugs)),
+				title=_("Choose an organization"),
+				indicator="orange",
+			)
+
+	# ---- webhook registration (partner accounts) -------------------------
+	@frappe.whitelist()
+	def register_webhook(self):
+		"""Register the callback URL with HelloAsso and store the signing key it hands back.
+
+		Partner-only. A plain organization account gets a 403 and must paste the URL into the HelloAsso
+		back-office instead — in which case events arrive unsigned and the controller falls back to
+		re-reading the state from the API (see HelloAssoController._accept_unsigned_webhook).
+		"""
+		self.check_permission("write")
+
+		if not self.organization_slug:
+			frappe.throw(_("Set the Organization Slug first."))
+
+		try:
+			result = self.get_client().put_partner_notification(self.organization_slug, self.callback_url)
+		except requests.HTTPError as e:
+			if e.response is not None and e.response.status_code in (401, 403):
+				frappe.throw(
+					_(
+						"Your HelloAsso account is not a partner account, so the notification URL cannot be registered through the API. Copy the Callback URL above into your HelloAsso account, under Mon Compte > Intégrations et API."
+					),
+					title=_("Partner account required"),
+				)
+			raise
+
+		if signature_key := (result or {}).get("signatureKey"):
+			self.db_set("webhook_signature_key", signature_key)
+			frappe.msgprint(
+				_("Webhook registered. Notifications from HelloAsso will now be signed and verified."),
+				indicator="green",
+				alert=True,
+			)
+		else:
+			frappe.msgprint(
+				_(
+					"Webhook registered, but HelloAsso returned no signature key. Notifications will be accepted as a hint only and the payment state will be re-read from the API."
+				),
+				indicator="orange",
+			)
+
+		return result
+
+	@frappe.whitelist()
+	def delete_webhook(self):
+		self.check_permission("write")
+
+		if not self.organization_slug:
+			return
+
+		self.get_client().delete_partner_notification(self.organization_slug)
+		self.db_set("webhook_signature_key", None)
+		frappe.msgprint(_("Webhook removed."), indicator="green", alert=True)
 
 	def validate_transaction_currency(self, currency):
 		if currency not in self.supported_currencies:
@@ -322,13 +416,52 @@ def get_iso_3166_1_country_code(country):
 	return pycountry.countries.get(alpha_3=country_code)
 
 
+def _gateway_for(integration_request, reference_docname) -> str | None:
+	"""Which Payment Gateway does this legacy webhook belong to?
+
+	The Integration Request records the *settings* doc (``payment_gateway_controller``); the Payment
+	Gateway is the record that points back at it. Fall back to the Payment Request when the log predates
+	that field being set.
+	"""
+	if controller := integration_request.get("payment_gateway_controller"):
+		if gateway := frappe.db.get_value("Payment Gateway", {"gateway_controller": controller}):
+			return gateway
+
+	if reference_docname and frappe.db.exists("Payment Request", reference_docname):
+		return frappe.db.get_value("Payment Request", reference_docname, "payment_gateway")
+
+	return None
+
+
 def handle_webhooks(**kwargs):
+	"""DEPRECATED — the v1 webhook handler.
+
+	HelloAsso is a v2 gateway now (see ``payment_v2_controllers`` in hooks.py) and its events belong to
+	``payments.webhooks.handle``, which owns the Payment Session Log's state machine. This endpoint
+	stays alive only so a callback URL still registered in a HelloAsso back-office keeps returning 200
+	instead of erroring — but it must not *act*, or the same payment would be driven through two state
+	machines at once. It is removed once no site has the old URL configured.
+	"""
+	from payments.utils import is_v2_gateway
+
 	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
 
 	event = frappe.parse_json(integration_request.get("data") or "{}")
 	metadata = event.get("metadata") or {}
 	reference_doctype = metadata.get("reference_doctype")
 	reference_docname = metadata.get("reference_docname")
+
+	gateway = _gateway_for(integration_request, reference_docname)
+	if gateway and is_v2_gateway(gateway):
+		integration_request.handle_failure(
+			{
+				"message": _(
+					"This HelloAsso account uses the current webhook endpoint. Update the notification URL in your HelloAsso account to the Callback URL shown in HelloAsso Settings."
+				)
+			},
+			"Not Handled",
+		)
+		return
 
 	# HelloAsso echoes the reference_doctype/reference_docname we attached to the checkout intent back
 	# in the event metadata. Only act on events tied to one of our Payment Requests; everything else is
