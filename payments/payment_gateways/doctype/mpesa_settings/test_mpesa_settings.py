@@ -23,21 +23,12 @@ from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
 
 class TestMpesaSettings(PaymentsTestSuite):
 	def setUp(self):
-		company = frappe.db.get_single_value("Global Defaults", "default_company") # @dokos
-		if not company: # @dokos
-			company = "_Test Company" # @dokos
-			if not frappe.db.exists("Company", company): # @dokos
-				frappe.get_doc( # @dokos
-					{
-						"doctype": "Company",
-						"company_name": company,
-						"country": "India",
-						"default_currency": "INR",
-						"create_chart_of_accounts_based_on": "Standard Template",
-						"chart_of_accounts": "Standard",
-					}
-				).insert(ignore_permissions=True)
-			frappe.db.set_single_value("Global Defaults", "default_company", company)
+		# The gateway account, the "Mpesa-*" Mode of Payment and that mode's company row are all
+		# created against the default company, while the POS invoices below are raised against Wind
+		# Power LLC. ERPNext resolves a payment row's account from the Mode of Payment Account row
+		# matching the invoice's company, so the default company must be Wind Power LLC before the
+		# gateways are created, or that lookup finds no account and throws.
+		self.enterContext(self.change_settings("Global Defaults", {"default_company": "Wind Power LLC"}))
 
 		# verify_transaction now re-queries Safaricom to confirm the (unauthenticated) STK callback.
 		# Default that confirmation to success so the callback tests below exercise the happy path;
