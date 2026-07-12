@@ -38,7 +38,12 @@ unittests:
       alias: redis_socketio
 
   variables:
-    BASE_BRANCH: "develop"
+    # The v5 line must be built against the v5 platform. The `rules:` regex above only matches
+    # `*.x.x`, `master` and `develop`, so `v5-dev`/`v5-fix`/`v5` fall through to the job-level value
+    # here — which used to be "develop", silently testing the v5 release line against Dodock/Dokos
+    # develop. Pin both apps explicitly, as the v4 line already does.
+    BASE_BRANCH: v5
+    DOKOS_BRANCH: v5
     MYSQL_DATABASE: "test_dodock"
     MYSQL_ROOT_PASSWORD: "test_dodock"
 
