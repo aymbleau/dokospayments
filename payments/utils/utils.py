@@ -263,6 +263,23 @@ def after_migrate():
 	make_custom_fields()
 
 
+def after_app_install(app_name: str):
+	"""Complete the ERPNext wiring the moment ERPNext shows up.
+
+	payments installs on bare Frappe, so at its own install time the ERPNext-owned targets (Payment
+	Request, Mode of Payment Account) may not exist yet and `make_custom_fields` correctly skips them.
+	Frappe fires this hook on every already-installed app whenever a new app is installed, which is
+	where that wiring gets completed — rather than lying dormant until somebody happens to run
+	`bench migrate`.
+
+	This is what makes "install payments, then install ERPNext" actually work, in that order, with no
+	extra step. It is idempotent, so re-installing an app is harmless.
+	"""
+	if app_name == "payments":
+		return  # already handled by after_install
+	make_custom_fields()
+
+
 def make_custom_fields():
 	# Web Form is a Frappe framework doctype (always present); the other targets (Payment Request,
 	# Mode of Payment Account, …) belong to ERPNext, which is an OPTIONAL dependency. Apply an entry
