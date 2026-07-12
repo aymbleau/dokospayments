@@ -546,7 +546,7 @@ def erpnext_app_import_guard():
 
 
 def safe_redirect_url(url: str | None) -> str:
-	"""Return ``url`` only if it points back into this site; otherwise ``/``.
+	r"""Return ``url`` only if it points back into this site; otherwise ``/``.
 
 	The payment result pages take their "Continue" link straight from a query parameter, and they are
 	reachable by guests. That let an attacker hand a payer a crafted link:
