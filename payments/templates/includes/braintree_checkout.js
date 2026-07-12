@@ -1,6 +1,8 @@
 const submitButton = document.querySelector('#submit-button');
 const data = {{ frappe.form_dict | json }};
 const customerData = {{ customer_data | json }};
+// v2 sessions arrive as ?psl=<correlation_id>; v1 still carries the full parameter set.
+const psl = data.psl || null;
 
 const billingFields = [
 	'email',
@@ -90,9 +92,14 @@ braintree.dropin.create({
 	}
 }).then(function (instance) {
 	prepopulate_data()
-	initiate_payment_session().then(r => {
+	if (psl) {
+		// v2: the Payment Session Log already exists (created by PaymentController.initiate).
 		addListeners(instance)
-	})
+	} else {
+		initiate_payment_session().then(r => {
+			addListeners(instance)
+		})
+	}
 }).catch(function (error) {
 	processError(error)
 });
@@ -145,20 +152,28 @@ const addListeners = (instance) => {
 }
 
 const submitPayment = payload => {
+	const call = psl
+		? {
+			method: "payments.templates.pages.braintree_checkout.make_payment_v2",
+			args: { "psl": psl, "nonce": payload.nonce },
+		}
+		: {
+			method: "payments.templates.pages.braintree_checkout.make_payment",
+			args: { "payload_nonce": payload.nonce, "data": data },
+		};
+
 	frappe.call({
-		method: "payments.templates.pages.braintree_checkout.make_payment",
+		...call,
 		type: "POST",
 		freeze: true,
 		headers: { "X-Requested-With": "XMLHttpRequest" },
-		args: {
-			"payload_nonce": payload.nonce,
-			"data": data,
-		}
 	})
 		.then(r => {
-			if (r.message && r.message.status == "Completed") {
-				window.location.href = r.message.redirect_to
-			} else if (r.message && r.message.status == "Error") {
+			// v2 always returns a redirect_to (success or failure); v1 gates it on a status field.
+			if (!r.message) return;
+			if (psl) {
+				if (r.message.redirect_to) window.location.href = r.message.redirect_to
+			} else if (r.message.status == "Completed" || r.message.status == "Error") {
 				window.location.href = r.message.redirect_to
 			}
 		})

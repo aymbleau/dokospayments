@@ -99,3 +99,61 @@ class TestBraintreeController(FrappeTestCase):
 
 		psl.reload()
 		self.assertEqual(psl.status, "Failed")
+
+	# ---- Drop-in return page (v2) ---------------------------------------
+
+	def test_return_page_context_comes_from_the_session(self):
+		"""The Drop-in is rendered from the Payment Session Log, so the amount cannot be
+		tampered with via the query string the way the v1 page allowed."""
+		from payments.templates.pages.braintree_checkout import set_v2_context
+
+		psl = self._psl(amount=250, currency="EUR", tx_data=frappe.as_json({"payer_email": "a@b.c"}))
+		settings = MagicMock()
+		settings.generate_token.return_value = "tok_1"
+		settings.get.return_value = None
+
+		context = frappe._dict()
+		controller = BraintreeController(GATEWAY, settings=settings)
+		with patch(
+			"payments.controllers.PaymentController.for_gateway", return_value=controller
+		):
+			set_v2_context(context, psl.correlation_id)
+
+		self.assertEqual(context.psl, psl.correlation_id)
+		self.assertEqual(context.amount, 250)
+		self.assertEqual(context.currency, "EUR")
+		self.assertEqual(context.client_token, "tok_1")
+		self.assertEqual(context.payer_email, "a@b.c")
+
+	def test_make_payment_v2_charges_the_session(self):
+		from payments.templates.pages.braintree_checkout import make_payment_v2
+
+		controller, settings = self._controller_with_successful_sale()
+		psl = self._psl()
+
+		with (
+			patch("payments.controllers.PaymentController.for_gateway", return_value=controller),
+			patch.object(controller, "_reference_document", return_value=None),
+		):
+			result = make_payment_v2(psl=psl.correlation_id, nonce="nonce_abc")
+
+		psl.reload()
+		self.assertEqual(psl.status, "Paid")
+		self.assertEqual(psl.gateway_reference, "txn_1")
+		self.assertEqual(result["redirect_to"], "/payment-success")
+
+	def test_make_payment_v2_refuses_to_double_charge(self):
+		"""Re-POSTing the return page (refresh / double submit) must not charge twice."""
+		from payments.templates.pages.braintree_checkout import make_payment_v2
+
+		controller, settings = self._controller_with_successful_sale()
+		psl = self._psl()
+
+		with (
+			patch("payments.controllers.PaymentController.for_gateway", return_value=controller),
+			patch.object(controller, "_reference_document", return_value=None),
+		):
+			make_payment_v2(psl=psl.correlation_id, nonce="nonce_abc")
+			make_payment_v2(psl=psl.correlation_id, nonce="nonce_abc")
+
+		self.assertEqual(settings.gateway.transaction.sale.call_count, 1)
