@@ -17,6 +17,7 @@
   "payment_gateway",
   "mode_of_payment",
   "gateway_reference",
+  "gateway_charge_id",
   "gateway_customer_id",
   "gateway_mandate_id",
   "idempotency_key",
@@ -121,6 +122,14 @@
    "in_standard_filter": 1,
    "label": "Gateway Reference",
    "read_only": 1
+  },
+  {
+   "description": "The settled charge/transaction id, when the gateway's payout data keys on it rather than on the object created at checkout (Stripe: cs_\u2026 vs ch_\u2026).",
+   "fieldname": "gateway_charge_id",
+   "fieldtype": "Data",
+   "label": "Gateway Charge ID",
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "gateway_customer_id",

@@ -139,6 +139,7 @@ class PaymentController:
 		"""Single entry point for redirect, webhook and poll: map → transition → settle."""
 		if payload is not None:
 			psl.db_set("latest_gateway_payload", frappe.as_json(payload))
+			self._capture_gateway_ids(psl, payload)
 
 		new_state = self._map_remote_state(payload)
 		event_id = self._event_id(payload)
@@ -201,6 +202,16 @@ class PaymentController:
 			self.on_failed(psl)
 
 		return Processed(psl_name=psl.name, new_state=SessionStates(psl.status), changed=changed)
+
+	def _capture_gateway_ids(self, psl, payload: dict) -> None:
+		"""Persist gateway ids that only appear once the payment settles. No-op by default.
+
+		The id a gateway creates at checkout is not always the id its *payout* data keys on — Stripe
+		hands out a Checkout Session (``cs_…``) up front but reports payouts against the charge
+		(``ch_…``). Gateways in that position override this to record the settled id in
+		``gateway_charge_id``, which is what lets payout items find their way back to a session.
+		"""
+		return None
 
 	def find_session_log(self, decoded: dict):
 		"""Resolve the Payment Session Log a webhook event belongs to.
