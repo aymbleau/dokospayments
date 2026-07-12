@@ -109,5 +109,7 @@
  "row_format": "Dynamic",
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "hidden": 1,
+ "description": "Deprecated: superseded by Payment Session Log, which is the authoritative per-attempt record. Retained only for the gateways still on the v1 flow; do not build anything new on it."
 }
