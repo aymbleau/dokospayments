@@ -5,13 +5,15 @@ from frappe.integrations.utils import make_get_request, make_patch_request, make
 from frappe.utils import get_request_session
 from requests.auth import HTTPBasicAuth
 
+from payments._microcks import stancer_base_url
+
 if TYPE_CHECKING:
 	from payments.payment_gateways.doctype.stancer_settings.stancer_settings import StancerSettings
 
 
 class StancerAPI:
 	def __init__(self, gateway):
-		self.base = "https://api.stancer.com/v2/"
+		self.base = stancer_base_url()
 		self.gateway: StancerSettings = gateway
 		self.auth = HTTPBasicAuth(gateway.get_secret_key(), "")
 

@@ -1,0 +1,228 @@
+openapi: 3.0.3
+info:
+  title: GoCardless API
+  version: 1.0.0
+  description: >-
+    Microcks mock of the GoCardless API, used by the payments integration tests to drive the
+    `GoCardless` v2 controller over real HTTP. The seam is the SDK's first-class `base_url=` kwarg on
+    `gocardless_pro.Client` (see `payments/_microcks.py`).
+
+    GoCardless is the two-step mandate gateway: `_initiate` creates a **redirect flow**, the payer
+    authorises a mandate on the hosted page, and `gocardless_return` -> `complete_and_charge` completes
+    the flow and charges a payment against the new mandate. Direct debits then settle over *days*
+    (created -> submitted -> confirmed), so the session sits in `Processing` and is finalised by the
+    webhook or the reconciler — which is why its escalation deadline is 336h, not 72h.
+
+    Every response uses GoCardless's plural envelope (`{"payments": {...}}`), which the SDK unwraps.
+
+    Scenario selection is by **path id**: `PM_ok` / `PM_failed` / `PM_pending` on `GET /payments/{id}`.
+    Statuses come from PAYMENTS_STATUS in `gocardless_settings/webhook_events/gocardless.py`.
+paths:
+  /redirect_flows:
+    post:
+      operationId: createRedirectFlow
+      summary: Start a hosted mandate authorisation (GoCardlessController._initiate)
+      responses:
+        "201":
+          description: redirect flow
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    redirect_flows:
+                      id: RE_ok
+                      redirect_url: https://pay.gocardless.mock/flow/RE_ok
+                      session_token: mock_session
+                      scheme: sepa_core
+
+  /redirect_flows/{identity}/actions/complete:
+    post:
+      operationId: completeRedirectFlow
+      summary: Complete the flow, yielding the mandate + customer (complete_and_charge)
+      parameters:
+        - name: identity
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: RE_ok }
+      responses:
+        "200":
+          description: completed redirect flow
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    redirect_flows:
+                      id: RE_ok
+                      confirmation_url: https://pay.gocardless.mock/flow/RE_ok/confirm
+                      links:
+                        mandate: MD_ok
+                        customer: CU_ok
+                        customer_bank_account: BA_ok
+                        creditor: CR_ok
+
+  /customers/{identity}:
+    get:
+      operationId: getCustomer
+      summary: The customer behind a completed mandate (handle_redirect_flow)
+      parameters:
+        - name: identity
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: CU_ok }
+      responses:
+        "200":
+          description: customer
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    customers:
+                      id: CU_ok
+                      email: payer@example.test
+                      given_name: Mock
+                      family_name: Payer
+                      country_code: FR
+
+  /mandates/{identity}:
+    get:
+      operationId: getMandate
+      summary: The authorised mandate (handle_redirect_flow)
+      parameters:
+        - name: identity
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: MD_ok }
+      responses:
+        "200":
+          description: mandate
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    mandates:
+                      id: MD_ok
+                      reference: MOCK-MANDATE-1
+                      status: active
+                      scheme: sepa_core
+                      links:
+                        customer_bank_account: BA_ok
+
+  /payments:
+    post:
+      operationId: createPayment
+      summary: Charge the mandate (GoCardlessPayments.create)
+      responses:
+        "201":
+          description: payment
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    payments:
+                      id: PM_ok
+                      status: submitted
+                      amount: 10000
+                      currency: EUR
+                      links:
+                        mandate: MD_ok
+
+  /payments/{identity}:
+    get:
+      operationId: getPayment
+      summary: Poll the direct debit (GoCardlessController._fetch_remote_state)
+      parameters:
+        - name: identity
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: PM_ok }
+            failed: { value: PM_failed }
+            pending: { value: PM_pending }
+      responses:
+        "200":
+          description: payment
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    payments:
+                      id: PM_ok
+                      status: confirmed
+                      amount: 10000
+                      currency: EUR
+                      links: { mandate: MD_ok }
+                failed:
+                  value:
+                    payments:
+                      id: PM_failed
+                      status: failed
+                      amount: 10000
+                      currency: EUR
+                      links: { mandate: MD_ok }
+                pending:
+                  value:
+                    payments:
+                      id: PM_pending
+                      status: submitted
+                      amount: 10000
+                      currency: EUR
+                      links: { mandate: MD_ok }
+
+  /payouts:
+    get:
+      operationId: listPayouts
+      summary: Payouts awaiting ingestion (GoCardlessController.sync_payouts)
+      responses:
+        "200":
+          description: payouts
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    payouts:
+                      - id: PO_ok
+                        status: paid
+                        amount: 9750
+                        deducted_fees: 250
+                        currency: EUR
+                        arrival_date: "2026-07-10"
+
+  /payout_items:
+    get:
+      operationId: listPayoutItems
+      summary: The per-payment fee/net split behind a payout (_fetch_payout)
+      parameters:
+        - name: payout
+          in: query
+          schema: { type: string }
+          examples:
+            ok: { value: PO_ok }
+      responses:
+        "200":
+          description: payout items
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    payout_items:
+                      - type: payment_paid_out
+                        amount: "100.00"
+                        links: { payment: PM_ok }
+                      - type: gocardless_fee
+                        amount: "-2.50"
+                        links: { payment: PM_ok }

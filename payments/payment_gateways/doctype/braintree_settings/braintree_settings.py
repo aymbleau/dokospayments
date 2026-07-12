@@ -12,6 +12,7 @@ from frappe.integrations.utils import (
 )
 from frappe.utils import call_hook_method, get_url
 
+from payments._microcks import braintree_environment
 from payments.utils import create_payment_gateway
 from payments.utils.utils import (
 	PaymentGatewayController,
@@ -177,9 +178,8 @@ class BraintreeSettings(PaymentGatewayController):
 	def configure_braintree(self):
 		self.gateway = braintree.BraintreeGateway(
 			braintree.Configuration(
-				environment=braintree.Environment.Sandbox
-				if self.use_sandbox
-				else braintree.Environment.Production,
+				environment=braintree_environment()
+				or (braintree.Environment.Sandbox if self.use_sandbox else braintree.Environment.Production),
 				merchant_id=self.merchant_id,
 				public_key=self.public_key,
 				private_key=self.get_password(fieldname="private_key", raise_exception=False),

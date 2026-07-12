@@ -8,6 +8,7 @@ import stripe
 from frappe import _
 from frappe.utils import call_hook_method, check_format, cint, flt, get_url
 
+from payments._microcks import STRIPE_API_BASE, microcks_base_url
 from payments.payment_gateways.doctype.stripe_settings.api import (
 	StripeCustomer,
 	StripeInvoiceItem,
@@ -81,6 +82,10 @@ class StripeSettings(PaymentGatewayController):
 	def configure_stripe(self):
 		self.stripe.api_key = self.get_secret_key()
 		self.stripe.default_http_client = stripe.http_client.RequestsClient()
+		# stripe's api_base is a module-global, so it is re-pinned here — unconditionally, immediately
+		# before every use — rather than assigned once. Do not turn this into `if mock: ...`: leaving it
+		# dangling would let a value set by another site leak into this one.
+		self.stripe.api_base = microcks_base_url("Stripe") or STRIPE_API_BASE
 
 	def get_supported_currencies(self):
 		account = self.stripe.Account.retrieve()

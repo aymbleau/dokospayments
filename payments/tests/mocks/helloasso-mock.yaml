@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: HelloAsso API
+  version: 5.0.0
+  description: >-
+    Microcks mock of the HelloAsso API v5, used by the payments integration tests to drive the
+    `HelloAsso` v2 controller over real HTTP. The seam is `HelloAssoAPI.base` (see
+    `payments/_microcks.py`), which already carries the `/v5/` segment — hence the paths below.
+
+    HelloAsso is the gateway the **trust model** exists for: it only issues webhook signing keys to
+    *partner* accounts, so an ordinary association account has nothing to verify a signature against.
+    The ingress therefore sorts its events into `signed` / `unverified` / `rejected`, and an
+    *unverified* event is used **only to identify the session** — the state is then re-fetched from
+    the API mocked here.
+
+    That is what makes this file load-bearing rather than incidental: the security invariant
+    ("a forged body cannot move a payment") is only testable because this mock can *contradict* the
+    forged body. A test posts an unsigned notification claiming the payment succeeded while pointing
+    the session at `ci_failed`, whose order says `Refused` — and the session must end `Failed`.
+
+    Scenario selection is by **path id** on the checkout intent:
+      ci_ok      -> order with a payment in state "Authorized" -> Paid
+      ci_failed  -> order with a payment in state "Refused"    -> Failed
+      ci_pending -> no order at all                            -> Processing (or Abandoned after 45min)
+      ci_refunded-> order with a payment in state "Refunded"   -> Refunded
+    (States come from `_STATE` / `_order_state` in `helloasso_controller.py`.)
+paths:
+  /oauth2/token:
+    post:
+      operationId: token
+      summary: Client-credentials handshake (via the Connected App's token_uri)
+      responses:
+        "200":
+          description: token
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    access_token: mock-helloasso-token
+                    token_type: bearer
+                    expires_in: 1800
+                    refresh_token: mock-helloasso-refresh
+
+  /v5/users/me/organizations:
+    get:
+      operationId: getOrganizations
+      summary: The organisations this account administers (HelloAssoAPI.get_organizations)
+      responses:
+        "200":
+          description: organizations
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    - organizationSlug: mock-org
+                      name: Mock Association
+                      isAuthorizedOrganization: true
+
+  /v5/organizations/{slug}/checkout-intents:
+    post:
+      operationId: createCheckoutIntent
+      summary: Create a checkout intent (HelloAssoController._initiate)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: mock-org }
+      responses:
+        "200":
+          description: checkout intent
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: 424242
+                    redirectUrl: https://www.helloasso.mock/checkout/424242
+
+  /v5/organizations/{slug}/checkout-intents/{checkoutIntentId}:
+    get:
+      operationId: getCheckoutIntent
+      summary: The authoritative checkout state (HelloAssoController._fetch_remote_state)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: mock-org }
+            failed: { value: mock-org }
+            pending: { value: mock-org }
+            refunded: { value: mock-org }
+        - name: checkoutIntentId
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: ci_ok }
+            failed: { value: ci_failed }
+            pending: { value: ci_pending }
+            refunded: { value: ci_refunded }
+      responses:
+        "200":
+          description: checkout intent
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: ci_ok
+                    order:
+                      id: 900001
+                      payments:
+                        - id: 700001
+                          state: Authorized
+                          amount: 10000
+                          cashOutState: Transfered
+                failed:
+                  # The contradiction the trust-model test relies on: whatever a forged
+                  # notification claims, the API says this payment was Refused.
+                  value:
+                    id: ci_failed
+                    order:
+                      id: 900002
+                      payments:
+                        - id: 700002
+                          state: Refused
+                          amount: 10000
+                pending:
+                  # No order yet: the payer is still on HelloAsso (or never paid).
+                  value:
+                    id: ci_pending
+                refunded:
+                  value:
+                    id: ci_refunded
+                    order:
+                      id: 900003
+                      payments:
+                        - id: 700003
+                          state: Refunded
+                          amount: 10000
+
+  /v5/payments/{paymentId}:
+    get:
+      operationId: getPayment
+      summary: A single payment (HelloAssoAPI.get_payment)
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: "700001" }
+            failed: { value: "700002" }
+      responses:
+        "200":
+          description: payment
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: 700001
+                    state: Authorized
+                    amount: 10000
+                failed:
+                  value:
+                    id: 700002
+                    state: Refused
+                    amount: 10000
+
+  /v5/payments/{paymentId}/refund:
+    post:
+      operationId: refundPayment
+      summary: Refund a payment in full — HelloAsso has no partial refund (_refund)
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: "700001" }
+      responses:
+        "200":
+          description: refunded
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: 700001
+                    state: Refunded
+                    amount: 10000
