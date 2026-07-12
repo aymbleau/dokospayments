@@ -515,3 +515,36 @@ def erpnext_app_import_guard():
 		yield
 	except ImportError:
 		frappe.throw(msg, title=_("Missing Dokos App"))
+
+
+def safe_redirect_url(url: str | None) -> str:
+	"""Return ``url`` only if it points back into this site; otherwise ``/``.
+
+	The payment result pages take their "Continue" link straight from a query parameter, and they are
+	reachable by guests. That let an attacker hand a payer a crafted link:
+
+	- ``?redirect_to=javascript:...`` — the scheme lands verbatim in ``href`` and runs, in this site's
+	  origin, the moment the payer clicks Continue.
+	- ``?redirect_to=https://evil.tld`` — an open redirect *from a payment confirmation page*, which is
+	  about the most credible phishing hop there is. On payment-success it fires on a timer, with no
+	  click at all.
+
+	Jinja's autoescaping does not help: it stops an attacker breaking *out* of the attribute, but
+	``javascript:alert(1)`` contains nothing that needs escaping.
+
+	So only a site-relative path is allowed. ``//host`` (protocol-relative) and ``/\host`` (which some
+	browsers also treat as protocol-relative) are rejected along with every absolute URL and scheme.
+	"""
+	if not url:
+		return "/"
+
+	# Strip control characters and whitespace first: "\njavascript:..." would otherwise slip past a
+	# naive scheme check, and browsers ignore leading control chars in a URL.
+	cleaned = "".join(c for c in str(url) if c not in "\t\r\n").strip()
+
+	if not cleaned.startswith("/"):
+		return "/"
+	if cleaned.startswith(("//", "/\\", "/%2f", "/%5c")) or cleaned[:2].lower() in ("/\\",):
+		return "/"
+
+	return cleaned
