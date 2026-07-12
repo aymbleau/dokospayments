@@ -16,6 +16,34 @@ if TYPE_CHECKING:
 
 
 class PaymentGatewayController(Document):
+	def books_fees_at_payout(self) -> bool:
+		"""True when this gateway is on v2, where a fee is booked from the payout, not the payment.
+
+		ERPNext's ``PaymentRequest.create_payment_entry`` still calls ``get_payment_gateway_fees``,
+		which asks the gateway what the transaction cost and folds it into the Payment Entry. That is
+		the v1 model, and it is wrong twice over for a v2 gateway:
+
+		- **It double-counts.** A v2 Payment Entry is booked *gross* against the clearing account, and
+		  the payout's Journal Entry is what takes the fee back out. Adding the fee here too would
+		  charge it twice — which is exactly the mess ``patches/v2_0/fix_stancer_fees.py`` had to
+		  clean up.
+		- **It cannot even ask.** It passes ``reference_no``, which on v2 is whatever the gateway
+		  handed back at initiation — a Stripe *Checkout Session* (``cs_…``), a Stancer *payment
+		  intent* (``pi_…``) — while ``get_transaction_fees`` is written for a charge id. On Stripe it
+		  raises; on Stancer it 400s.
+
+		So a v2 gateway reports no fee at payment time. The real one arrives with the payout, priced
+		as the gateway actually settled it, which is the whole point of doing it there.
+		"""
+		from payments.controllers.payment_controller import get_v2_controller_class
+
+		return get_v2_controller_class(self.doctype) is not None
+
+	@staticmethod
+	def no_transaction_fees():
+		"""The "nothing to add here" answer to ``get_payment_gateway_fees``."""
+		return frappe._dict(base_amount=None, fee_amount=0.0, tax_amount=None, exchange_rate=1)
+
 	def finalize_request(self, reference_no=None):
 		redirect_to = self.data.get("redirect_to")
 		redirect_message = self.data.get("redirect_message")

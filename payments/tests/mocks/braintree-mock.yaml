@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: Braintree API
+  version: 1.0.0
+  description: >-
+    Microcks mock of the Braintree Server API, used by the payments integration tests to drive the
+    `Braintree` v2 controller over real HTTP.
+
+    Braintree is the awkward one: its SDK speaks **XML**, not JSON, and builds every URL as
+    `base_url + /merchants/{merchant_id}/...` with no room for a path prefix — so the seam is a custom
+    `braintree.Environment` whose `server_and_port` carries Microcks' `/rest/{Title}/{Version}` prefix
+    (see `payments/_microcks.py::braintree_environment`).
+
+    Braintree has no webhooks (`BraintreeController.HAS_WEBHOOKS = False`): a sale is confirmed
+    synchronously by `transaction.sale`, and the reconciler polling `transaction.find` is the safety
+    net. Success vs failure is therefore selected two ways, both keyed on a **path** parameter (Microcks
+    cannot dispatch on a POST body):
+
+      * `transaction.sale`  -> on `merchant_id`: `mock_ok` charges, `mock_fail` is declined.
+      * `transaction.find`  -> on `transaction_id`: `bt_ok` / `bt_failed` / `bt_pending`.
+
+    Keep info.title/version in lockstep with `_MICROCKS_SERVICES` in `payments/_microcks.py`.
+paths:
+  /merchants/{merchant_id}/merchant_accounts:
+    get:
+      operationId: merchantAccounts
+      summary: The merchant accounts (BraintreeSettings.get_merchant_account)
+      parameters:
+        - name: merchant_id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: mock_ok }
+            fail: { value: mock_fail }
+      responses:
+        "200":
+          description: merchant accounts
+          content:
+            application/xml:
+              examples:
+                ok:
+                  value: |
+                    <merchant-accounts type="collection">
+                      <current-page-number type="integer">1</current-page-number>
+                      <page-size type="integer">50</page-size>
+                      <total-items type="integer">1</total-items>
+                      <merchant-account>
+                        <id>mock_account</id>
+                        <currency-iso-code>EUR</currency-iso-code>
+                        <default type="boolean">true</default>
+                        <status>active</status>
+                      </merchant-account>
+                    </merchant-accounts>
+                fail:
+                  value: |
+                    <merchant-accounts type="collection">
+                      <current-page-number type="integer">1</current-page-number>
+                      <page-size type="integer">50</page-size>
+                      <total-items type="integer">1</total-items>
+                      <merchant-account>
+                        <id>mock_account</id>
+                        <currency-iso-code>EUR</currency-iso-code>
+                        <default type="boolean">true</default>
+                        <status>active</status>
+                      </merchant-account>
+                    </merchant-accounts>
+
+  /merchants/{merchant_id}/transactions:
+    post:
+      operationId: sale
+      summary: Charge a payment nonce (BraintreeController.process_sale)
+      parameters:
+        - name: merchant_id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: mock_ok }
+            fail: { value: mock_fail }
+      responses:
+        "201":
+          description: transaction
+          content:
+            application/xml:
+              examples:
+                ok:
+                  value: |
+                    <transaction>
+                      <id>bt_ok</id>
+                      <status>submitted_for_settlement</status>
+                      <amount>100.00</amount>
+                      <currency-iso-code>EUR</currency-iso-code>
+                      <order-id>mock_order</order-id>
+                    </transaction>
+                fail:
+                  value: |
+                    <api-error-response>
+                      <message>Do Not Honor</message>
+                      <errors>
+                        <errors type="array"/>
+                      </errors>
+                      <transaction>
+                        <id>bt_declined</id>
+                        <status>processor_declined</status>
+                        <amount>100.00</amount>
+                        <processor-response-text>Do Not Honor</processor-response-text>
+                      </transaction>
+                    </api-error-response>
+
+  /merchants/{merchant_id}/transactions/{transaction_id}:
+    get:
+      operationId: findTransaction
+      summary: Poll a transaction (BraintreeController._fetch_remote_state)
+      parameters:
+        - name: merchant_id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: mock_ok }
+            failed: { value: mock_ok }
+            pending: { value: mock_ok }
+        - name: transaction_id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: bt_ok }
+            failed: { value: bt_failed }
+            pending: { value: bt_pending }
+      responses:
+        "200":
+          description: transaction
+          content:
+            application/xml:
+              examples:
+                ok:
+                  value: |
+                    <transaction>
+                      <id>bt_ok</id>
+                      <status>settled</status>
+                      <amount>100.00</amount>
+                      <currency-iso-code>EUR</currency-iso-code>
+                    </transaction>
+                failed:
+                  value: |
+                    <transaction>
+                      <id>bt_failed</id>
+                      <status>processor_declined</status>
+                      <amount>100.00</amount>
+                      <currency-iso-code>EUR</currency-iso-code>
+                    </transaction>
+                pending:
+                  value: |
+                    <transaction>
+                      <id>bt_pending</id>
+                      <status>settlement_pending</status>
+                      <amount>100.00</amount>
+                      <currency-iso-code>EUR</currency-iso-code>
+                    </transaction>

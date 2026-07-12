@@ -18,6 +18,8 @@ import frappe
 import requests
 from frappe import _
 
+from payments._microcks import microcks_base_url
+
 if TYPE_CHECKING:
 	from payments.payment_gateways.doctype.helloasso_settings.helloasso_settings import HelloAssoSettings
 
@@ -34,7 +36,7 @@ class HelloAssoAPI:
 		if not self.gateway.connected_application:
 			frappe.throw(_("Please save your HelloAsso settings again."))
 
-		root = SANDBOX_URI if self.gateway.use_sandbox else BASE_URI
+		root = microcks_base_url("HelloAsso") or (SANDBOX_URI if self.gateway.use_sandbox else BASE_URI)
 		self.base = f"{root}/v5/"
 
 	# ---- auth ------------------------------------------------------------

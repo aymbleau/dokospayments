@@ -1,0 +1,182 @@
+openapi: 3.0.3
+info:
+  title: Stripe API
+  version: 1.0.0
+  description: >-
+    Microcks mock of the Stripe API, used by the payments integration tests to drive the `Stripe` v2
+    controller over real HTTP. The seam is `stripe.api_base` (a module-global, re-pinned by
+    `StripeSettings.configure_stripe` — see `payments/_microcks.py`).
+
+    The v2 flow is hosted Checkout: `_initiate` creates a Checkout Session (`cs_…`) and stores its id
+    as the session's `gateway_reference`. The reconciler then resolves that back to a PaymentIntent via
+    `StripeSettings.get_processed_payment_intent`, which branches on the `cs_` prefix: retrieve the
+    session, read its `payment_intent`, then retrieve *that*. So a poll is two hops, and both must be
+    mocked.
+
+    Scenario selection is by **path id** (Microcks cannot dispatch on a POST body). A test forces an
+    outcome by db_set-ing `gateway_reference` to `cs_ok` / `cs_failed` / `cs_pending`, each of which
+    the session mock maps to the matching PaymentIntent:
+
+      cs_ok      -> pi_ok      -> status "succeeded" -> Paid
+      cs_failed  -> pi_failed  -> status "canceled"  -> Failed
+      cs_pending -> pi_pending -> status "processing"-> Processing
+
+    (Statuses come from PAYMENT_STATUSES in stripe_settings.py.)
+paths:
+  /v1/checkout/sessions:
+    post:
+      operationId: createCheckoutSession
+      summary: Create a hosted Checkout Session (StripeController._initiate)
+      responses:
+        "200":
+          description: checkout session
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: cs_ok
+                    object: checkout.session
+                    url: https://checkout.stripe.mock/pay/cs_ok
+                    mode: payment
+                    payment_status: unpaid
+                    status: open
+                    payment_intent: pi_ok
+                    currency: eur
+                    amount_total: 10000
+
+  /v1/checkout/sessions/{id}:
+    get:
+      operationId: retrieveCheckoutSession
+      summary: Resolve a session back to its PaymentIntent (get_processed_payment_intent)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: cs_ok }
+            failed: { value: cs_failed }
+            pending: { value: cs_pending }
+      responses:
+        "200":
+          description: checkout session
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: cs_ok
+                    object: checkout.session
+                    payment_intent: pi_ok
+                    payment_status: paid
+                    status: complete
+                failed:
+                  value:
+                    id: cs_failed
+                    object: checkout.session
+                    payment_intent: pi_failed
+                    payment_status: unpaid
+                    status: expired
+                pending:
+                  value:
+                    id: cs_pending
+                    object: checkout.session
+                    payment_intent: pi_pending
+                    payment_status: unpaid
+                    status: open
+
+  /v1/payment_intents/{id}:
+    get:
+      operationId: retrievePaymentIntent
+      summary: The authoritative payment state (get_payment_intent_status)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: pi_ok }
+            failed: { value: pi_failed }
+            pending: { value: pi_pending }
+      responses:
+        "200":
+          description: payment intent
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: pi_ok
+                    object: payment_intent
+                    status: succeeded
+                    amount: 10000
+                    currency: eur
+                    latest_charge: ch_ok
+                failed:
+                  value:
+                    id: pi_failed
+                    object: payment_intent
+                    status: canceled
+                    amount: 10000
+                    currency: eur
+                    cancellation_reason: abandoned
+                pending:
+                  value:
+                    id: pi_pending
+                    object: payment_intent
+                    status: processing
+                    amount: 10000
+                    currency: eur
+
+  /v1/payouts:
+    get:
+      operationId: listPayouts
+      summary: Payouts awaiting ingestion (StripeController.sync_payouts)
+      responses:
+        "200":
+          description: payout list
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    object: list
+                    has_more: false
+                    data:
+                      - id: po_ok
+                        object: payout
+                        status: paid
+                        amount: 9750
+                        currency: eur
+                        arrival_date: 1783900800
+
+  /v1/balance_transactions:
+    get:
+      operationId: listBalanceTransactions
+      summary: The per-charge fee/net split behind a payout (StripeController._fetch_payout)
+      parameters:
+        - name: payout
+          in: query
+          schema: { type: string }
+          examples:
+            ok: { value: po_ok }
+      responses:
+        "200":
+          description: balance transactions
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    object: list
+                    has_more: false
+                    data:
+                      - id: txn_ok
+                        object: balance_transaction
+                        type: charge
+                        amount: 10000
+                        fee: 250
+                        net: 9750
+                        currency: eur
+                        source: ch_ok

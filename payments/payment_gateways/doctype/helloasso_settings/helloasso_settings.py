@@ -9,6 +9,7 @@ import requests
 from frappe import _
 from frappe.utils import call_hook_method, flt, get_url, urlencode, validate_email_address
 
+from payments._microcks import microcks_base_url
 from payments.payment_gateways.doctype.helloasso_settings.api import BASE_URI, SANDBOX_URI, HelloAssoAPI
 from payments.utils import create_payment_gateway
 from payments.utils.utils import PaymentGatewayController
@@ -72,7 +73,10 @@ class HelloAssoSettings(PaymentGatewayController):
 			else frappe.new_doc("Connected App")
 		)
 
-		base_uri = SANDBOX_URI if self.use_sandbox else BASE_URI
+		# The OAuth handshake goes through a Connected App, whose token_uri is a *stored* full URL — so
+		# it has to be routed through the Microcks seam too, or the tests would mint their token
+		# against the real HelloAsso while every other call went to the mock.
+		base_uri = microcks_base_url("HelloAsso") or (SANDBOX_URI if self.use_sandbox else BASE_URI)
 
 		parameters = {
 			"provider_name": "HelloAsso",

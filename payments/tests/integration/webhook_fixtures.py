@@ -1,0 +1,165 @@
+# Copyright (c) 2026, Dokos SAS and Contributors
+# License: GNU General Public License v3. See license.txt
+
+"""Signed webhook bodies for the integration tests.
+
+Microcks mocks the gateways' **outbound** APIs. Webhooks go the other way: the gateway POSTs to us,
+and the ingress (``payments.webhooks.handle``) verifies a signature before believing a single byte.
+So no mock server can supply them — a test has to *be* the gateway: build the body, sign it with the
+same secret the settings doc was seeded with, and post it through the real ingress.
+
+Each signer below mirrors exactly what the corresponding ``_verify_webhook_signature`` checks, so a
+fixture cannot silently drift away from its verifier. Where the production code already exposes the
+signing primitive (Stancer's ``compute``), we reuse it rather than reimplement it.
+
+Two gateways have no signer here, on purpose:
+
+- **PayPal** verifies by *calling PayPal* (``POST /v1/notifications/verify-webhook-signature``), so
+  the verdict comes from the mock, not from a local HMAC.
+- **Braintree** has no webhooks at all (``BraintreeController.HAS_WEBHOOKS = False``); its
+  ``_verify_webhook_signature`` returns False unconditionally, so the only thing to test is that any
+  body posted for it is rejected.
+"""
+
+import hashlib
+import hmac
+import json
+import time
+from datetime import datetime, timezone
+
+# A HelloAsso notification is only accepted unsigned when it comes from HelloAsso's own egress IPs
+# (see HELLOASSO_IPS in helloasso_controller.py). Frappe reads the client address from the first
+# X-Forwarded-For entry, so that is what the tests set.
+HELLOASSO_TRUSTED_IP = "51.138.206.200"
+HELLOASSO_UNTRUSTED_IP = "203.0.113.7"  # TEST-NET-3, guaranteed never routable
+
+
+def _body(payload: dict) -> bytes:
+	"""Serialise once. The signature covers these exact bytes, so callers must post *this* object."""
+	return json.dumps(payload).encode()
+
+
+def stripe_signed(payload: dict, secret: str) -> tuple[bytes, dict]:
+	"""Sign as `stripe.Webhook.construct_event` expects: HMAC-SHA256 over ``b"{ts}." + body``."""
+	body = _body(payload)
+	timestamp = int(time.time())
+	signature = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
+	return body, {"Stripe-Signature": f"t={timestamp},v1={signature}"}
+
+
+def stancer_signed(payload: dict, secret_hex: str) -> tuple[bytes, dict]:
+	"""Sign with Stancer's own `compute()`, so the fixture and the verifier can never disagree.
+
+	``secret_hex`` must be a hex string — `compute` does ``bytes.fromhex(secret)`` on it.
+	"""
+	from payments.payment_gateways.doctype.stancer_settings import compute
+
+	body = _body(payload)
+	date = datetime.now(tz=timezone.utc)
+	signature = compute(secret_hex, body, date)
+	return body, {"Stancer-Signature": f"t={int(date.timestamp())},v1={signature}"}
+
+
+def gocardless_signed(payload: dict, secret: str) -> tuple[bytes, dict]:
+	"""Sign as `gocardless_pro.Webhook.parse` expects: HMAC-SHA256 hex over the raw body."""
+	body = _body(payload)
+	signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+	return body, {"Webhook-Signature": signature}
+
+
+def helloasso_signed(payload: dict, secret: str) -> tuple[bytes, dict]:
+	"""Sign as `HelloAssoController._verify_webhook_signature` expects (X-HA-Signature)."""
+	body = _body(payload)
+	signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+	return body, {"X-HA-Signature": signature}
+
+
+def helloasso_unsigned(payload: dict, *, from_helloasso: bool = True) -> tuple[bytes, dict]:
+	"""An unsigned HelloAsso notification — the *unverified* bucket of the trust model.
+
+	A keyless account has nothing to sign with, so the ingress falls back to asking the controller
+	whether the event may still be used as a *hint*; HelloAsso's answer is "only from our IPs".
+	Set ``from_helloasso=False`` to come from somewhere else, which must be rejected outright.
+	"""
+	body = _body(payload)
+	ip = HELLOASSO_TRUSTED_IP if from_helloasso else HELLOASSO_UNTRUSTED_IP
+	return body, {"X-Forwarded-For": ip}
+
+
+def tampered(body: bytes, headers: dict) -> tuple[bytes, dict]:
+	"""Keep a valid signature but change the body under it — the classic forgery."""
+	payload = json.loads(body)
+	payload["_tampered"] = True
+	return _body(payload), headers
+
+
+# ---------------------------------------------------------------------------------------- payloads
+# Event bodies shaped like the real thing, parameterised by the ids the mock specs answer to.
+
+
+def stripe_event(event_type: str, *, session_id: str, correlation_id: str, event_id: str) -> dict:
+	"""A Stripe event. `StripeController.find_session_log` matches on `metadata.psl`."""
+	return {
+		"id": event_id,
+		"type": event_type,
+		"data": {
+			"object": {
+				"id": session_id,
+				"object": "checkout.session",
+				"metadata": {"psl": correlation_id},
+			}
+		},
+	}
+
+
+def stancer_event(event_type: str, *, payment_id: str, correlation_id: str, event_id: str) -> dict:
+	"""A Stancer event. The correlation id rides in `order_id`."""
+	return {
+		"id": event_id,
+		"type": event_type,
+		"data": {"object": {"id": payment_id, "order_id": correlation_id, "status": "to_capture"}},
+	}
+
+
+def gocardless_event(action: str, *, payment_id: str, event_id: str) -> dict:
+	"""A GoCardless delivery. It is an **envelope** — `{"events": [...]}`, never a bare event — and
+	the SDK's own parser will not accept anything else. `find_session_log` then matches the event's
+	`links.payment` to the session's `gateway_reference`."""
+	return {
+		"events": [
+			{
+				"id": event_id,
+				"resource_type": "payments",
+				"action": action,
+				"links": {"payment": payment_id},
+			}
+		]
+	}
+
+
+def paypal_event(event_type: str, *, correlation_id: str, resource_id: str, event_id: str) -> dict:
+	"""A PayPal event. `find_session_log` matches on `custom_id` — the order, its capture and any
+	refund all have different ids, so the object id alone would lose the session."""
+	return {
+		"id": event_id,
+		"event_type": event_type,
+		"resource": {"id": resource_id, "custom_id": correlation_id},
+	}
+
+
+def helloasso_notification(*, correlation_id: str, payment_id: int, state: str) -> dict:
+	"""A HelloAsso notification.
+
+	There is no event id, so the controller synthesises one from type+object+state. The correlation id
+	comes back nested on the order's metadata (``_correlation_id`` also accepts it at the top level or
+	on ``data.metadata``) — that is the *only* part of an unverified body the ingress is allowed to
+	act on, and even then only to find the session.
+	"""
+	return {
+		"eventType": "Payment",
+		"data": {
+			"id": payment_id,
+			"state": state,
+			"order": {"metadata": {"psl": correlation_id}},
+		},
+	}

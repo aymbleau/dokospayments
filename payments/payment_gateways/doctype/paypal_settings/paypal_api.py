@@ -23,6 +23,8 @@ import frappe
 import requests
 from frappe import _
 
+from payments._microcks import microcks_base_url
+
 LIVE = "https://api-m.paypal.com"
 SANDBOX = "https://api-m.sandbox.paypal.com"
 
@@ -33,7 +35,7 @@ _TOKEN_SKEW = timedelta(seconds=60)
 class PayPalAPI:
 	def __init__(self, settings):
 		self.settings = settings
-		self.base_url = SANDBOX if settings.get("paypal_sandbox") else LIVE
+		self.base_url = microcks_base_url("PayPal") or (SANDBOX if settings.get("paypal_sandbox") else LIVE)
 		self._token = None
 		self._token_expires_at = None
 

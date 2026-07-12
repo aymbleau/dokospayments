@@ -31,6 +31,29 @@ _STATE = {"Paid": SessionStates.PAID, "Failed": SessionStates.FAILED, "Pending":
 _RETURN_ENDPOINT = "/api/method/payments.payment_gateways.doctype.gocardless_settings.gocardless_controller.gocardless_return"
 
 
+def _event(decoded) -> dict:
+	"""Unwrap GoCardless's delivery envelope, which is ``{"events": [...]}`` — never a bare event.
+
+	The v2 ingress is one-event-per-request: it dedups on a single event id and resolves a single
+	session. GoCardless, however, may batch several events into one POST (the v1 endpoint loops over
+	them). Until the ingress can fan out, we act on the first event and record the rest as unhandled
+	rather than dropping them silently — the reconciler is the backstop that settles whatever a missed
+	event would have settled, so nothing is left in an unknown state.
+	"""
+	if not isinstance(decoded, dict):
+		return {}
+	events = decoded.get("events")
+	if not isinstance(events, list) or not events:
+		# Already a bare event (a hand-built payload, or a replayed log line).
+		return decoded
+	if len(events) > 1:
+		frappe.log_error(
+			message=frappe.as_json([e.get("id") for e in events[1:]]),
+			title=_("GoCardless: batched webhook, only the first event was processed"),
+		)
+	return events[0] or {}
+
+
 class GoCardlessController(PaymentController):
 	def _should_have_mandate(self, tx_data):
 		return True
@@ -88,29 +111,42 @@ class GoCardlessController(PaymentController):
 
 	# ---- webhooks -------------------------------------------------------
 	def _verify_webhook_signature(self, request) -> bool:
-		import gocardless_pro
+		"""Authenticate the delivery: HMAC-SHA256 over the raw body, keyed on the webhook secret.
 
-		secret = self.settings.get_password("webhook_secret", raise_exception=False)
+		Three things were wrong here, and each on its own was fatal:
+
+		- the secret was read from ``webhook_secret``; the field is ``webhooks_secret`` (plural), and
+		  ``raise_exception=False`` turned the miss into a silent ``None``;
+		- ``gocardless_pro.Webhook`` does not exist — the parser is the module
+		  ``gocardless_pro.webhooks`` — so the call raised ``AttributeError``;
+		- and its signature is ``parse(body, secret, signature)``, not ``(body, signature, secret)``.
+
+		All three were swallowed by the bare ``except``, so this answered False for *every* GoCardless
+		webhook ever sent. Verification could not succeed.
+		"""
+		from gocardless_pro import webhooks
+
+		secret = self.settings.get_password("webhooks_secret", raise_exception=False)
 		signature = request.headers.get("Webhook-Signature")
 		if not secret or not signature:
 			return False
 		try:
-			gocardless_pro.Webhook.parse(request.get_data(as_text=True), signature, secret)
+			webhooks.parse(request.get_data(as_text=True), secret, signature)
 			return True
 		except Exception:
 			return False
 
 	def _parse_webhook_event(self, request):
-		event = frappe.parse_json(request.get_data(as_text=True))
+		event = _event(frappe.parse_json(request.get_data(as_text=True)))
 		links = event.get("links") or {}
 		return event.get("id"), links.get("payment") or links.get("mandate"), event
 
 	def _map_remote_state(self, decoded) -> SessionStates:
-		action = (decoded or {}).get("action")
+		action = _event(decoded).get("action")
 		return _STATE.get(PAYMENTS_STATUS.get(action, "Pending"), SessionStates.PROCESSING)
 
 	def find_session_log(self, decoded):
-		links = (decoded or {}).get("links") or {}
+		links = _event(decoded).get("links") or {}
 		reference = links.get("payment")
 		if reference:
 			return frappe.db.get_value("Payment Session Log", {"gateway_reference": reference})

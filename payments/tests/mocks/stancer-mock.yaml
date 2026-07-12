@@ -1,0 +1,163 @@
+openapi: 3.0.3
+info:
+  title: Stancer API
+  version: 2.0.0
+  description: >-
+    Microcks mock of the Stancer API v2, used by the payments integration tests to drive the `Stancer`
+    v2 controller over real HTTP. The seam is `StancerAPI.base` (see `payments/_microcks.py`); the
+    mock base already stands in for `https://api.stancer.com/v2/`, so the paths below carry **no**
+    `/v2` prefix.
+
+    `_initiate` creates a payment intent (`pi_…`) and stores its id as the session's
+    `gateway_reference`. `StancerSettings.get_processed_payment` branches on that `pi_` prefix: it
+    lists the intent's *payments* and takes the last one, whose `status` decides the state. So a poll
+    goes through `GET /payment_intents/{id}/payments`, not `GET /payments/{id}` — the latter is only
+    used when the reference is a bare payment id.
+
+    Scenario selection is by **path id**: `pi_ok` / `pi_failed` / `pi_pending`. The statuses below are
+    drawn from PAYMENT_STATUSES in stancer_settings.py:
+      success -> to_capture   |   failure -> refused   |   pending -> authorized
+paths:
+  /payment_intents:
+    post:
+      operationId: createPaymentIntent
+      summary: Create a hosted payment intent (StancerController._initiate)
+      responses:
+        "200":
+          description: payment intent
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: pi_ok
+                    url: https://payment.stancer.mock/pi_ok
+                    amount: 10000
+                    currency: eur
+                    order_id: mock_order
+                    status: requested
+
+  /payment_intents/{id}/payments:
+    get:
+      operationId: getIntentPayments
+      summary: The payments made against an intent (get_processed_payment)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: pi_ok }
+            failed: { value: pi_failed }
+            pending: { value: pi_pending }
+      responses:
+        "200":
+          description: payments
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    payments:
+                      - id: pay_ok
+                        status: to_capture
+                        amount: 10000
+                        currency: eur
+                        order_id: mock_order
+                failed:
+                  value:
+                    payments:
+                      - id: pay_failed
+                        status: refused
+                        amount: 10000
+                        currency: eur
+                        order_id: mock_order
+                pending:
+                  value:
+                    payments:
+                      - id: pay_pending
+                        status: authorized
+                        amount: 10000
+                        currency: eur
+                        order_id: mock_order
+
+  /payments/{id}:
+    get:
+      operationId: getPayment
+      summary: A single payment (get_processed_payment, non-pi_ reference)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: pay_ok }
+            failed: { value: pay_failed }
+      responses:
+        "200":
+          description: payment
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: pay_ok
+                    status: to_capture
+                    amount: 10000
+                    currency: eur
+                failed:
+                  value:
+                    id: pay_failed
+                    status: refused
+                    amount: 10000
+                    currency: eur
+
+  /payouts:
+    get:
+      operationId: listPayouts
+      summary: Payouts awaiting ingestion (StancerController.sync_payouts)
+      responses:
+        "200":
+          description: payouts
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    payouts:
+                      - id: po_ok
+                        amount: 9750
+                        currency: eur
+                        status: paid
+                        date_paid: 1783900800
+
+  /payouts/{id}:
+    get:
+      operationId: getPayout
+      summary: One payout and its per-payment fee/net split (StancerController._fetch_payout)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: po_ok }
+      responses:
+        "200":
+          description: payout
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: po_ok
+                    amount: 9750
+                    currency: eur
+                    status: paid
+                    date_paid: 1783900800
+                    details:
+                      payments:
+                        - id: pay_ok
+                          amount: 10000
+                          fee: 250
+                          net: 9750

@@ -115,7 +115,11 @@ class PayPalSettings(Document):
 		setattr(self, "use_sandbox", cint(frappe._dict(data).use_sandbox) or 0)
 
 	def validate(self):
-		create_payment_gateway("PayPal")
+		# `settings` is load-bearing, not decoration: is_v2_gateway() resolves a gateway's controller by
+		# looking its `gateway_settings` doctype up in the `payment_v2_controllers` hook. Registered
+		# without it, the Payment Gateway row carries a NULL gateway_settings, is_v2_gateway() returns
+		# False, and PayPal silently never leaves the v1 flow — paypal_controller.py would be dead code.
+		create_payment_gateway("PayPal", settings="PayPal Settings")
 		call_hook_method("payment_gateway_enabled", gateway="PayPal")
 		if not self.flags.ignore_mandatory:
 			self.validate_paypal_credentails()

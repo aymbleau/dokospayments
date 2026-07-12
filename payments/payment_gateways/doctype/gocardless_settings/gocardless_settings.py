@@ -10,6 +10,7 @@ from frappe import _
 from frappe.utils import call_hook_method, flt, get_url, nowdate
 from gocardless_pro import errors
 
+from payments._microcks import microcks_base_url, patch_gocardless_client
 from payments.payment_gateways.doctype.gocardless_settings.api import (
 	GoCardlessCustomers,
 	GoCardlessMandates,
@@ -41,7 +42,10 @@ class GoCardlessSettings(PaymentGatewayController):
 			self.client = gocardless_pro.Client(
 				access_token=self.get_password(fieldname="access_token", raise_exception=False),
 				environment=self.environment,
+				# None outside the tests, in which case the SDK derives the URL from `environment`.
+				base_url=microcks_base_url("GoCardless"),
 			)
+			patch_gocardless_client(self.client)
 			return self.client
 		except Exception as e:
 			frappe.throw(str(e))
@@ -167,6 +171,9 @@ class GoCardlessSettings(PaymentGatewayController):
 		return getattr(payment, "id", None)
 
 	def get_transaction_fees(self, payments):
+		if self.books_fees_at_payout():
+			return self.no_transaction_fees()
+
 		gc_payments = GoCardlessPayments(self).get(payments)
 		gc_payment_links = getattr(gc_payments, "links", {})
 		gc_payout = getattr(gc_payment_links, "payout")

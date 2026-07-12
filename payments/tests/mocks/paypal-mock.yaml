@@ -1,0 +1,227 @@
+openapi: 3.0.3
+info:
+  title: PayPal API
+  version: 2.0.0
+  description: >-
+    Microcks mock of the PayPal REST API (Orders v2), used by the payments integration tests to drive
+    the `PayPal` v2 controller over real HTTP. The seam is `PayPalAPI.base_url` (see
+    `payments/_microcks.py`).
+
+    PayPal is a three-step gateway: create an order, the payer approves it on PayPal, then the merchant
+    **captures** it. `_initiate` creates the order (`ORD_…`), and the correlation id rides along in
+    `custom_id` on the purchase unit — which matters because the order, its capture and any refund all
+    have *different* ids, so `find_session_log` matches on `custom_id`, not the object id.
+
+    A separate mandate flow uses Billing Subscriptions (`_should_have_mandate`).
+
+    Scenario selection is by **path id**: `ORD_ok` / `ORD_failed` / `ORD_pending`. Statuses come from
+    `_ORDER_STATE` / `_SUBSCRIPTION_STATE` in `paypal_controller.py`:
+      COMPLETED -> Paid | VOIDED -> Failed | APPROVED -> Processing
+
+    NOTE — `POST /v1/notifications/verify-webhook-signature` is how PayPal verifies an *inbound*
+    webhook: the verdict is in the response body of an outbound call. Microcks cannot dispatch a POST
+    on its request body, so this mock always answers SUCCESS. The "bad signature -> Rejected" test
+    therefore patches `PayPalAPI.verify_webhook_signature` for that one case; every other PayPal cell
+    runs against real HTTP. See the suite README.
+paths:
+  /v1/oauth2/token:
+    post:
+      operationId: token
+      summary: Client-credentials handshake (PayPalAPI.access_token)
+      responses:
+        "200":
+          description: token
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    access_token: mock-paypal-token
+                    token_type: Bearer
+                    expires_in: 32400
+
+  /v2/checkout/orders:
+    post:
+      operationId: createOrder
+      summary: Create an order (PayPalController._initiate)
+      responses:
+        "201":
+          description: order
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: ORD_ok
+                    status: CREATED
+                    links:
+                      - rel: self
+                        method: GET
+                        href: https://api-m.paypal.mock/v2/checkout/orders/ORD_ok
+                      - rel: payer-action
+                        method: GET
+                        href: https://www.paypal.mock/checkoutnow?token=ORD_ok
+
+  /v2/checkout/orders/{order_id}:
+    get:
+      operationId: getOrder
+      summary: Poll the order (PayPalController._fetch_remote_state)
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: ORD_ok }
+            failed: { value: ORD_failed }
+            pending: { value: ORD_pending }
+      responses:
+        "200":
+          description: order
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: ORD_ok
+                    status: COMPLETED
+                    purchase_units:
+                      - custom_id: mock_correlation
+                        payments:
+                          captures:
+                            - id: CAP_ok
+                              status: COMPLETED
+                              amount: { currency_code: EUR, value: "100.00" }
+                failed:
+                  value:
+                    id: ORD_failed
+                    status: VOIDED
+                    purchase_units:
+                      - custom_id: mock_correlation
+                pending:
+                  value:
+                    id: ORD_pending
+                    status: APPROVED
+                    purchase_units:
+                      - custom_id: mock_correlation
+
+  /v2/checkout/orders/{order_id}/capture:
+    post:
+      operationId: captureOrder
+      summary: Capture an approved order (PayPalController.capture)
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: ORD_ok }
+            failed: { value: ORD_failed }
+      responses:
+        "201":
+          description: captured order
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: ORD_ok
+                    status: COMPLETED
+                    purchase_units:
+                      - custom_id: mock_correlation
+                        payments:
+                          captures:
+                            - id: CAP_ok
+                              status: COMPLETED
+                              amount: { currency_code: EUR, value: "100.00" }
+                failed:
+                  value:
+                    id: ORD_failed
+                    status: VOIDED
+                    purchase_units:
+                      - custom_id: mock_correlation
+
+  /v1/billing/subscriptions:
+    post:
+      operationId: createSubscription
+      summary: Start a mandate (PayPalAPI.create_subscription)
+      responses:
+        "201":
+          description: subscription
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: SUB_ok
+                    status: APPROVAL_PENDING
+                    custom_id: mock_correlation
+                    links:
+                      - rel: approve
+                        method: GET
+                        href: https://www.paypal.mock/webapps/billing/subscriptions?ba_token=SUB_ok
+
+  /v1/billing/subscriptions/{subscription_id}:
+    get:
+      operationId: getSubscription
+      summary: Poll the mandate (PayPalController._fetch_remote_state, MANDATE_SETUP)
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            ok: { value: SUB_ok }
+            failed: { value: SUB_failed }
+      responses:
+        "200":
+          description: subscription
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    id: SUB_ok
+                    status: ACTIVE
+                    custom_id: mock_correlation
+                failed:
+                  value:
+                    id: SUB_failed
+                    status: CANCELLED
+                    custom_id: mock_correlation
+
+  /v1/notifications/verify-webhook-signature:
+    post:
+      operationId: verifyWebhookSignature
+      summary: PayPal's verdict on an inbound webhook's signature
+      responses:
+        "200":
+          description: verification result
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    verification_status: SUCCESS
+
+  /v1/reporting/transactions:
+    get:
+      operationId: searchTransactions
+      summary: Synthetic payout source — PayPal has no payout object (_fetch_payout)
+      responses:
+        "200":
+          description: transactions
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    transaction_details:
+                      - transaction_info:
+                          transaction_id: CAP_ok
+                          transaction_status: S
+                          transaction_amount: { currency_code: EUR, value: "100.00" }
+                          fee_amount: { currency_code: EUR, value: "-2.50" }
+                          custom_field: mock_correlation
+                    total_items: 1
+                    total_pages: 1

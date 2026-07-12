@@ -36,6 +36,9 @@ unittests:
       alias: redis_cache
     - name: redis
       alias: redis_socketio
+    # Mock gateway server for the Microcks-backed integration tests (tests/integration).
+    - name: quay.io/microcks/microcks-uber:latest
+      alias: microcks
 
   variables:
     BASE_BRANCH: "develop"
@@ -57,6 +60,11 @@ unittests:
     - bench --site test_site install-app payments
     - bench --site test_site install-app erpnext
     - wait $build_pid
+    # Wait for Microcks, seed the gateway mocks, and point the site at it so the tests/integration
+    # suite runs (it skips cleanly when microcks_url is unset).
+    - until curl -sf http://microcks:8080/api/keycloak/config >/dev/null 2>&1; do sleep 2; done
+    - for spec in apps/payments/payments/tests/mocks/*-mock.yaml; do curl -s -X POST http://microcks:8080/api/artifact/upload -F "file=@$spec" -F "mainArtifact=true"; echo; done
+    - bench --site test_site set-config microcks_url http://microcks:8080
 
   script:
     - bench --site test_site run-parallel-tests --app payments
