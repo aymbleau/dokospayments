@@ -90,6 +90,52 @@ class TestHelloAssoSettings(PaymentsTestSuite):
 		integration_request.reload()
 		self.assertEqual(integration_request.status, "Completed")
 
+	def test_handle_webhooks_refuses_to_act_once_the_gateway_is_on_v2(self):
+		"""The legacy endpoint must not drive a v2 gateway.
+
+		HelloAsso is registered in ``payment_v2_controllers``, so its events belong to the Payment
+		Session Log's state machine. A callback URL still pointing at this old endpoint has to be
+		acknowledged (200, so HelloAsso stops retrying) but must NOT settle the payment a second time.
+		"""
+		gateway = "HelloAsso-" + TEST_HELLOASSO
+		if not frappe.db.exists("Payment Gateway", gateway):
+			frappe.get_doc(
+				{
+					"doctype": "Payment Gateway",
+					"gateway": gateway,
+					"gateway_settings": "HelloAsso Settings",
+					"gateway_controller": TEST_HELLOASSO,
+				}
+			).insert(ignore_permissions=True)
+
+		payment_request = self._make_payment_request()
+		event = {
+			"eventType": "Payment",
+			"data": {"state": "Authorized"},
+			"metadata": {
+				"reference_doctype": "Payment Request",
+				"reference_docname": payment_request.name,
+			},
+		}
+		integration_request = frappe.get_doc(
+			{
+				"doctype": "Integration Request",
+				"request_description": "Webhook",
+				"integration_request_service": "HelloAsso",
+				"service_document": "Payment",
+				"data": frappe.as_json(event),
+				"payment_gateway_controller": TEST_HELLOASSO,
+			}
+		).insert(ignore_permissions=True)
+
+		with patch.object(
+			HelloAssoSettings, "process_payment", lambda self, dt, dn: self.fail("v1 must not dispatch")
+		):
+			handle_webhooks(doctype="Integration Request", docname=integration_request.name)
+
+		integration_request.reload()
+		self.assertEqual(integration_request.status, "Not Handled")
+
 	def test_handle_webhooks_ignores_events_without_payment_request(self):
 		event = {"eventType": "Organization", "data": {}, "metadata": {}}
 		integration_request = frappe.get_doc(

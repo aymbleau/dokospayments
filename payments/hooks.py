@@ -65,10 +65,11 @@ doctype_js = {
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "pay.utils.jinja_methods",
-# 	"filters": "pay.utils.jinja_filters"
-# }
+# The payment result pages take their "Continue" target from a query parameter, so it must be
+# sanitised before it reaches an href. See payments.utils.utils.safe_redirect_url.
+jinja = {
+	"methods": ["payments.utils.utils.safe_redirect_url"],
+}
 
 # Installation
 # ------------
@@ -158,6 +159,7 @@ payment_v2_controllers = {
 	"Braintree Settings": "payments.payment_gateways.doctype.braintree_settings.braintree_controller.BraintreeController",
 	"GoCardless Settings": "payments.payment_gateways.doctype.gocardless_settings.gocardless_controller.GoCardlessController",
 	"PayPal Settings": "payments.payment_gateways.doctype.paypal_settings.paypal_controller.PayPalController",
+	"HelloAsso Settings": "payments.payment_gateways.doctype.helloasso_settings.helloasso_controller.HelloAssoController",
 }
 
 # Testing

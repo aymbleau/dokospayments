@@ -1,0 +1,23 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ _("Payment Being Confirmed") }}{% endblock %}
+
+{%- block page_content -%}
+<div class='page-card'>
+	<div class='page-card-head'>
+		<span class='indicator orange'>
+			{{ _("Payment Being Confirmed") }}</span>
+	</div>
+	<p>{{ _("We have received your payment and are waiting for your bank to confirm it. This can take a few moments, and for a bank transfer it can take a few days.") }}</p>
+	<p>{{ _("There is nothing more for you to do — you will be notified once the payment is confirmed.") }}</p>
+	<div><a href='{{ safe_redirect_url(frappe.form_dict.redirect_to) }}' class='btn btn-primary btn-sm'>
+		{{ _("Continue") }}</a></div>
+</div>
+<style>
+.hero-and-content {
+	background-color: #f5f7fa;
+}
+{% include "templates/styles/card_style.css" %}
+</style>
+
+{% endblock %}

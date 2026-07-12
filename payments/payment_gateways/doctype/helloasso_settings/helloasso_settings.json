@@ -14,8 +14,15 @@
   "column_break_totz",
   "organization_slug",
   "connected_application",
+  "checkout_section",
+  "contains_donation",
+  "enable_sepa",
+  "column_break_checkout",
+  "installments",
+  "installment_interval_days",
   "section_break_fboz",
-  "callback_url"
+  "callback_url",
+  "webhook_signature_key"
  ],
  "fields": [
   {
@@ -50,10 +57,10 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Fetched from HelloAsso when the settings are saved. If your account manages several organizations, pick the one that should collect these payments.",
    "fieldname": "organization_slug",
    "fieldtype": "Data",
-   "label": "Organization Slug",
-   "read_only": 1
+   "label": "Organization Slug"
   },
   {
    "default": "0",
@@ -62,14 +69,60 @@
    "label": "Use Sandbox"
   },
   {
-   "fieldname": "section_break_fboz",
-   "fieldtype": "Section Break"
+   "fieldname": "checkout_section",
+   "fieldtype": "Section Break",
+   "label": "Checkout"
   },
   {
+   "default": "0",
+   "description": "Tell HelloAsso that this payment is (or includes) a donation. Affects the receipt and the tax certificate HelloAsso issues.",
+   "fieldname": "contains_donation",
+   "fieldtype": "Check",
+   "label": "Payments Contain a Donation"
+  },
+  {
+   "default": "0",
+   "description": "Offer SEPA direct debit alongside card payment at the HelloAsso checkout.",
+   "fieldname": "enable_sepa",
+   "fieldtype": "Check",
+   "label": "Enable SEPA Direct Debit"
+  },
+  {
+   "fieldname": "column_break_checkout",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "Split every payment into this many instalments. 1 means the full amount is taken at once.",
+   "fieldname": "installments",
+   "fieldtype": "Int",
+   "label": "Number of Instalments"
+  },
+  {
+   "default": "30",
+   "depends_on": "eval:doc.installments > 1",
+   "description": "Days between two instalments.",
+   "fieldname": "installment_interval_days",
+   "fieldtype": "Int",
+   "label": "Days Between Instalments"
+  },
+  {
+   "fieldname": "section_break_fboz",
+   "fieldtype": "Section Break",
+   "label": "Notifications"
+  },
+  {
+   "description": "Register this URL in your HelloAsso account under <em>Mon Compte &gt; Intégrations et API</em>, or use the <em>Register Webhook</em> button (partner accounts only).",
    "fieldname": "callback_url",
    "fieldtype": "Small Text",
    "label": "Callback URL",
    "read_only": 1
+  },
+  {
+   "description": "Signs incoming notifications. HelloAsso only issues one to partner accounts; without it, notifications are accepted as a hint only and the payment state is always re-read from the HelloAsso API.",
+   "fieldname": "webhook_signature_key",
+   "fieldtype": "Password",
+   "label": "Webhook Signature Key"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -80,7 +133,7 @@
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2025-01-03 09:33:53.163861",
+ "modified": "2026-07-12 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "HelloAsso Settings",
