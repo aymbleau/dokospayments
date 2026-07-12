@@ -34,7 +34,7 @@ WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.helloasso_sett
 
 
 class HelloAssoSettings(PaymentGatewayController):
-	supported_currencies = ["EUR"]
+	supported_currencies = ["EUR"]  # noqa: RUF012
 
 	def validate(self):
 		self.callback_url = get_url(f"{WEBHOOK_ENDPOINT}{self.name}")
@@ -107,9 +107,7 @@ class HelloAssoSettings(PaymentGatewayController):
 
 	def get_payment_url(self, **kwargs):
 		data = kwargs
-		return get_url(
-			"./helloasso_checkout?{0}".format(urlencode(data))
-		)
+		return get_url(f"./helloasso_checkout?{urlencode(data)}")
 
 	def get_payment_intent_link(self, **kwargs):
 		data = kwargs
@@ -122,7 +120,11 @@ class HelloAssoSettings(PaymentGatewayController):
 
 	def create_payment_intent(self, **kwargs):
 		if not self.organization_slug:
-			frappe.throw(_("The configuration of the HelloAsso checkout is not completed. This payment request can only be generated after its completion."))
+			frappe.throw(
+				_(
+					"The configuration of the HelloAsso checkout is not completed. This payment request can only be generated after its completion."
+				)
+			)
 
 		client = self.get_client()
 		back_url = get_url(uri=frappe.get_request_header("REQUEST_URI", ""))
@@ -151,16 +153,26 @@ class HelloAssoSettings(PaymentGatewayController):
 		}
 		if payment_intent := client.post(url, params):
 			if frappe.db.has_column(kwargs.get("reference_doctype"), "transaction_reference"):
-				frappe.db.set_value(kwargs["reference_doctype"], kwargs["reference_docname"], "transaction_reference", payment_intent.get("id"))
+				frappe.db.set_value(
+					kwargs["reference_doctype"],
+					kwargs["reference_docname"],
+					"transaction_reference",
+					payment_intent.get("id"),
+				)
 
 			# For compatibility with web forms
 			if frappe.db.has_column(kwargs.get("reference_doctype"), "reference_no"):
-				frappe.db.set_value(kwargs["reference_doctype"], kwargs["reference_docname"], "reference_no", payment_intent.get("id"))
+				frappe.db.set_value(
+					kwargs["reference_doctype"],
+					kwargs["reference_docname"],
+					"reference_no",
+					payment_intent.get("id"),
+				)
 
 			self.payment_session = self.get_or_create_payment_session(
 				reference_doctype=kwargs.get("reference_doctype"),
 				reference_docname=kwargs.get("reference_docname"),
-				reference=payment_intent.get("id")
+				reference=payment_intent.get("id"),
 			)
 			self.payment_session.db_set("data", str(payment_intent))
 
@@ -174,6 +186,7 @@ class HelloAssoSettings(PaymentGatewayController):
 				["reference_doctype", "reference_name", "party"],
 				as_dict=True,
 			)
+			contact = address = None
 			if payment_request.reference_doctype in ["Sales Order", "Sales Invoice"]:
 				reference_doc_contact = frappe.db.get_value(
 					payment_request.reference_doctype, payment_request.reference_name, "contact_person"
@@ -191,6 +204,11 @@ class HelloAssoSettings(PaymentGatewayController):
 					as_dict=True,
 				)
 
+			if not (contact and address):
+				# Payer is optional context for HelloAsso; skip it when the reference document has no
+				# resolvable contact/address rather than raising UnboundLocalError / AttributeError.
+				return {}
+
 			return {
 				"firstName": validate_first_last_name(contact.first_name),
 				"lastName": validate_first_last_name(contact.last_name),
@@ -206,6 +224,18 @@ class HelloAssoSettings(PaymentGatewayController):
 		return {}
 
 	def on_payment_success(self, payment_request_doctype: str, payment_request: str):
+		status = self.process_payment(payment_request_doctype, payment_request)
+		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
+		raise frappe.Redirect
+
+	def process_payment(self, payment_request_doctype: str, payment_request: str) -> str:
+		"""Resolve the HelloAsso payment state for a Payment Request and drive on_payment_authorized.
+
+		Shared by the browser return page (``on_payment_success``, which then redirects) and the
+		webhook handler (which runs in the background and must not redirect). The authoritative state
+		is always re-fetched from HelloAsso, so a forged webhook cannot fabricate a payment. Returns
+		the resolved status: "Paid", "Failed" or "Pending".
+		"""
 		payment_request_doc = frappe.get_doc(payment_request_doctype, payment_request)
 		payment = {}
 		payment_intent_id = payment_request_doc.get("transaction_reference")
@@ -229,13 +259,12 @@ class HelloAssoSettings(PaymentGatewayController):
 		try:
 			self.update_payment_session(payment_request_doc, status, reference_no, payment)
 			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
-			frappe.db.commit() # To fix: Can currently be called from a GET method
+			frappe.db.commit()  # To fix: Can currently be called from a GET method
 		except Exception:
 			frappe.log_error("HelloAsso payment entry creation error")
 			frappe.db.commit()
 
-		frappe.local.flags.redirect_location = "payment-success" if status == "Paid" else "payment-failed"
-		raise frappe.Redirect
+		return status
 
 	def get_processed_payment(self, ref: str):
 		if not isinstance(ref, str):
@@ -295,4 +324,38 @@ def get_iso_3166_1_country_code(country):
 
 def handle_webhooks(**kwargs):
 	integration_request = frappe.get_doc(kwargs.get("doctype"), kwargs.get("docname"))
-	integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
+
+	event = frappe.parse_json(integration_request.get("data") or "{}")
+	metadata = event.get("metadata") or {}
+	reference_doctype = metadata.get("reference_doctype")
+	reference_docname = metadata.get("reference_docname")
+
+	# HelloAsso echoes the reference_doctype/reference_docname we attached to the checkout intent back
+	# in the event metadata. Only act on events tied to one of our Payment Requests; everything else is
+	# acknowledged as "Not Handled". Authenticity is guaranteed by re-querying HelloAsso in
+	# process_payment (HelloAsso webhooks carry no signature), so a forged event cannot fake a payment.
+	if reference_doctype != "Payment Request" or not reference_docname:
+		integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
+		return
+
+	if not frappe.db.exists("Payment Request", reference_docname):
+		integration_request.handle_failure(
+			{"message": _("No Payment Request found for {0}").format(reference_docname)}, "Not Handled"
+		)
+		return
+
+	controller_name = integration_request.get("payment_gateway_controller")
+	if controller_name:
+		controller = frappe.get_doc("HelloAsso Settings", controller_name)
+	else:
+		from payments.utils import get_payment_gateway_controller
+
+		gateway = frappe.db.get_value("Payment Request", reference_docname, "payment_gateway")
+		controller = get_payment_gateway_controller(gateway)
+
+	try:
+		controller.process_payment("Payment Request", reference_docname)
+		integration_request.handle_success({"message": "OK"})
+	except Exception:
+		integration_request.handle_failure({"message": frappe.get_traceback()}, "Failed")
+		raise

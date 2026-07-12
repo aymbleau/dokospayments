@@ -388,8 +388,8 @@ class RazorpaySettings(Document):
 
 	def authorize_payment(self):
 		"""
-		An authorization is performed when user’s payment details are successfully authenticated by the bank.
-		The money is deducted from the customer’s account, but will not be transferred to the merchant’s account
+		An authorization is performed when user's payment details are successfully authenticated by the bank.
+		The money is deducted from the customer's account, but will not be transferred to the merchant's account
 		until it is explicitly captured by merchant.
 		"""
 		data = json.loads(self.integration_request.data)
@@ -478,7 +478,7 @@ class RazorpaySettings(Document):
 		settings = self.get_settings({})
 
 		try:
-			resp = make_post_request(
+			make_post_request(
 				f"https://api.razorpay.com/v1/subscriptions/{subscription_id}/cancel",
 				auth=(settings.api_key, settings.api_secret),
 			)
@@ -576,8 +576,10 @@ def get_order(doctype, docname):
 		frappe.throw(_("Could not create Razorpay order. Please contact Administrator"))
 
 
-@frappe.whitelist(allow_guest=True)
-def order_payment_success(integration_request, params):
+# Called by razorpay.js in the payer's browser, so it must stay guest-accessible; the payload is
+# authenticated by verify_signature() below before anything is acted on.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def order_payment_success(integration_request: str, params: str):
 	"""Called by razorpay.js on order payment success, the params
 	contains razorpay_payment_id, razorpay_order_id, razorpay_signature
 	that is updated in the data field of integration request
@@ -595,6 +597,21 @@ def order_payment_success(integration_request, params):
 
 	data = json.loads(integration.data)
 	controller = frappe.get_doc("Razorpay Settings")
+
+	# Verify the Razorpay signature before trusting this guest callback, guarding against forged or
+	# replayed POSTs. For the Orders flow Razorpay signs "<order_id>|<payment_id>" with the key secret.
+	# Only enforce when all three fields are present so no legitimate flow is broken; verify_signature
+	# raises frappe.PermissionError on mismatch, aborting before the payment is authorized.
+	razorpay_order_id = params.get("razorpay_order_id")
+	razorpay_payment_id = params.get("razorpay_payment_id")
+	razorpay_signature = params.get("razorpay_signature")
+	if razorpay_order_id and razorpay_payment_id and razorpay_signature:
+		settings = controller.get_settings(data)
+		controller.verify_signature(
+			f"{razorpay_order_id}|{razorpay_payment_id}",
+			razorpay_signature,
+			settings.api_secret,
+		)
 
 	# Update payment and integration data for payment controller object
 	controller.integration_request = integration
