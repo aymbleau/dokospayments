@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-07-12 01:38+0000\n"
+"POT-Creation-Date: 2026-07-13 01:38+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -37,6 +37,12 @@ msgstr "/payment-success"
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
 msgid "150000"
 msgstr "150000"
+
+#. Default value of the installment_interval_days (Int) field in DocType
+#. 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "30"
+msgstr "30"
 
 #: payments/public/js/gateway_settings_section.js:112
 msgid "A payment account is required for each company that uses this gateway."
@@ -73,7 +79,7 @@ msgstr "Nom d'Utilisateur API"
 msgid "Abandoned"
 msgstr "Abandonné"
 
-#: payments/utils/utils.py:281
+#: payments/utils/utils.py:329
 msgid "Accept Payment"
 msgstr "Accepter les paiements"
 
@@ -158,15 +164,15 @@ msgstr "Modifié depuis"
 #. Label of the amount (Currency) field in DocType 'Payment Session Log'
 #: payments/payments/doctype/payment_reconciliation_issue/payment_reconciliation_issue.json
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
-#: payments/utils/utils.py:286
+#: payments/utils/utils.py:334
 msgid "Amount"
 msgstr "Montant"
 
-#: payments/utils/utils.py:284
+#: payments/utils/utils.py:332
 msgid "Amount Based On Field"
 msgstr "Montant récupéré depuis un champ"
 
-#: payments/utils/utils.py:285
+#: payments/utils/utils.py:333
 msgid "Amount Field"
 msgstr "Champ portant le montant"
 
@@ -240,6 +246,12 @@ msgstr "Transaction bancaire"
 msgid "Bank or cash account used to collect payments."
 msgstr "Compte bancaire ou de caisse utilisé pour encaisser les paiements."
 
+#. Description of the 'Subscription Plan ID' (Data) field in DocType 'PayPal
+#. Settings'
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+msgid "Billing plan used when a zero-amount transaction authorises a payment method (Subscriptions v2)."
+msgstr "Plan de facturation utilisé lorsqu'une transaction d'un montant nul autorise un moyen de paiement (Abonnements v2)."
+
 #. Option for the 'Status' (Select) field in DocType 'Payout'
 #: payments/payments/doctype/payout/payout.json
 msgid "Booked"
@@ -270,11 +282,11 @@ msgstr "Parcourir les modes de paiement"
 msgid "Business Shortcode"
 msgstr "Code court d'entreprise"
 
-#: payments/utils/utils.py:291
+#: payments/utils/utils.py:339
 msgid "Button Help"
 msgstr "Bouton d'aide"
 
-#: payments/utils/utils.py:290
+#: payments/utils/utils.py:338
 msgid "Button Label"
 msgstr "Libellé du bouton"
 
@@ -292,7 +304,7 @@ msgstr "Annuler"
 msgid "Cancelled"
 msgstr "Annulé"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:153
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:157
 #, python-brace-format
 msgid "Cannot determine payment amount from {0}"
 msgstr "Impossible de déterminer le montant du paiement depuis {0}"
@@ -307,12 +319,19 @@ msgstr "Carte"
 msgid "Check this if you are testing your payment using the Sandbox API"
 msgstr "Cochez cette case si vous testez votre paiement en utilisant l'API Sandbox"
 
+#. Label of the checkout_section (Section Break) field in DocType 'HelloAsso
+#. Settings'
 #. Option for the 'Flow Type' (Select) field in DocType 'Payment Session Log'
 #. Default value of the flow_type (Select) field in DocType 'Payment Session
 #. Log'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Checkout"
 msgstr "Paiement"
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:140
+msgid "Choose an organization"
+msgstr "Choisir une organisation"
 
 #: payments/templates/pages/braintree_checkout.html:71
 msgid "City"
@@ -328,12 +347,16 @@ msgid "Click on a gateway to access its configuration settings."
 msgstr "Cliquez sur une passerelle pour accéder à ses paramètres de configuration."
 
 #. Label of the client_id (Data) field in DocType 'HelloAsso Settings'
+#. Label of the client_id (Data) field in DocType 'PayPal Settings'
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "Client ID"
 msgstr "Identifiant client"
 
 #. Label of the client_secret (Password) field in DocType 'HelloAsso Settings'
+#. Label of the client_secret (Password) field in DocType 'PayPal Settings'
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "Client Secret"
 msgstr "Secret client"
 
@@ -394,6 +417,7 @@ msgstr "Secret client"
 
 #: payments/templates/pages/payment-cancel.html:13
 #: payments/templates/pages/payment-failed.html:13
+#: payments/templates/pages/payment-processing.html:14
 #: payments/templates/pages/payment-success.html:17
 msgid "Continue"
 msgstr "Continuer"
@@ -422,6 +446,10 @@ msgstr "La commande Razorpay n'a pas pu être créé"
 #: payments/payment_gateways/doctype/paymob_settings/paymob_settings.py:112
 msgid "Could not generate Paymob payment URL"
 msgstr "Impossible de générer l'URL de paiement Paymob"
+
+#: payments/payment_gateways/doctype/helloasso_settings/api.py:50
+msgid "Could not obtain a HelloAsso access token. Check the client ID and secret."
+msgstr "Impossible d'obtenir un jeton d'accès HelloAsso. Vérifiez l'ID client et le secret."
 
 #: payments/public/js/gateway_settings_section.js:409
 msgid "Create New"
@@ -460,15 +488,15 @@ msgstr "Carte de crédit ou de débit"
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 #: payments/payments/doctype/payout/payout.json
 #: payments/public/js/gateway_settings_section.js:314
-#: payments/utils/utils.py:289
+#: payments/utils/utils.py:337
 msgid "Currency"
 msgstr "Devise"
 
-#: payments/utils/utils.py:287
+#: payments/utils/utils.py:335
 msgid "Currency Based On Field"
 msgstr "Devise récupérée de puis un champ"
 
-#: payments/utils/utils.py:288
+#: payments/utils/utils.py:336
 msgid "Currency Field"
 msgstr "Champ portant la devise"
 
@@ -480,6 +508,18 @@ msgstr "Solde actuel"
 #: payments/workspace_sidebar/payment_gateways.json
 msgid "Dashboard"
 msgstr "Tableau de bord"
+
+#. Label of the installment_interval_days (Int) field in DocType 'HelloAsso
+#. Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Days Between Instalments"
+msgstr "Jours entre deux échéances"
+
+#. Description of the 'Days Between Instalments' (Int) field in DocType
+#. 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Days between two instalments."
+msgstr "Jours entre deux échéances."
 
 #. Label of the card (Check) field in DocType 'Stancer Settings'
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.json
@@ -510,6 +550,11 @@ msgstr "Supprimer les webhooks configurés sur votre tableau de bord Stancer"
 msgid "Delete webhooks configured on your Stripe Dashboard"
 msgstr "Supprimer les webhooks configurés sur votre tableau de bord Stripe"
 
+#. Description of a DocType
+#: payments/payments/doctype/payment_session/payment_session.json
+msgid "Deprecated: superseded by Payment Session Log, which is the authoritative per-attempt record. Retained only for the gateways still on the v1 flow; do not build anything new on it."
+msgstr "Déprécié : remplacé par Journal des sessions de paiement, qui est l'enregistrement faisant autorité par tentative. Conservé uniquement pour les passerelles encore en flux v1 ; ne rien construire de nouveau dessus."
+
 #. Label of the details_section (Section Break) field in DocType 'Payment
 #. Reconciliation Issue'
 #. Label of the details (Small Text) field in DocType 'Payment Reconciliation
@@ -534,7 +579,7 @@ msgstr "Écart"
 msgid "Do you want to delete this payment method ?"
 msgstr "Voulez-vous supprimer cette méthode de paiement ?"
 
-#: payments/utils/utils.py:493
+#: payments/utils/utils.py:541
 #, python-brace-format
 msgid "Dokos app is not installed. Please install it from {0}"
 msgstr "L'application Dokos n'est pas installée. Veuillez l'installer depuis {0}"
@@ -566,6 +611,11 @@ msgstr "Modifier le compte de paiement"
 #: payments/templates/pages/braintree_checkout.html:42
 msgid "Email"
 msgstr "E-mail"
+
+#. Label of the enable_sepa (Check) field in DocType 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Enable SEPA Direct Debit"
+msgstr "Activer le prélèvement SEPA"
 
 #. Label of the enabled (Check) field in DocType 'Sumup Settings'
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:102
@@ -612,7 +662,7 @@ msgstr "Escaladé"
 msgid "Event ID"
 msgstr "ID d'événement"
 
-#: payments/utils/utils.py:110
+#: payments/utils/utils.py:138
 msgid "Expired Token"
 msgstr "Jeton expiré"
 
@@ -659,7 +709,7 @@ msgstr "Échec de la création de la commande dans Paymob"
 msgid "Failed to retrieve payment token from Paymob"
 msgstr "Échec de la récupération du jeton de paiement depuis Paymob"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:452
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:456
 msgid "Failed while amending subscription"
 msgstr "Échec lors de la modification de l'abonnement"
 
@@ -681,7 +731,13 @@ msgstr "Compte de frais"
 msgid "Fee account not set"
 msgstr "Compte de frais non défini"
 
-#: payments/templates/includes/braintree_checkout.js:56
+#. Description of the 'Organization Slug' (Data) field in DocType 'HelloAsso
+#. Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Fetched from HelloAsso when the settings are saved. If your account manages several organizations, pick the one that should collect these payments."
+msgstr "Récupéré depuis HelloAsso lors de l'enregistrement des paramètres. Si votre compte gère plusieurs organisations, sélectionnez celle qui doit percevoir ces paiements."
+
+#: payments/templates/includes/braintree_checkout.js:58
 msgid "Field cannot be blank."
 msgstr "Le champ ne peut pas être vide."
 
@@ -694,7 +750,7 @@ msgstr "Prénom"
 msgid "Flow Type"
 msgstr "Type de flux"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:129
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:134
 #, python-brace-format
 msgid "For currency {0}, the minimum transaction amount should be {1}"
 msgstr "Pour la devise {0}, le montant minimum de chaque transaction doit être {1}"
@@ -718,6 +774,11 @@ msgstr "De"
 #: payments/payments/doctype/payment_webhook_log/payment_webhook_log.json
 msgid "Gateway"
 msgstr "Passerelle"
+
+#. Label of the gateway_charge_id (Data) field in DocType 'Payment Session Log'
+#: payments/payments/doctype/payment_session_log/payment_session_log.json
+msgid "Gateway Charge ID"
+msgstr "ID de la transaction du moyen de paiement"
 
 #. Label of the gateway_controller (Dynamic Link) field in DocType 'Payment
 #. Gateway'
@@ -786,7 +847,7 @@ msgstr "Erreur de paiement GoCardless"
 msgid "GoCardless Settings"
 msgstr "Paramètres GoCardless"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_controller.py:144
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_controller.py:180
 msgid "GoCardless v2 return error"
 msgstr "Erreur de retour GoCardless v2"
 
@@ -799,6 +860,10 @@ msgstr "Erreur de webhook GoCardless"
 #: payments/payment_gateways/doctype/gocardless_settings/__init__.py:33
 msgid "GoCardless webhooks processing error"
 msgstr "Erreur de traitement du webhook GoCardless"
+
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_controller.py:52
+msgid "GoCardless: batched webhook, only the first event was processed"
+msgstr "GoCardless : webhook groupé, seul le premier événement a été traité"
 
 #. Label of the gross_amount (Currency) field in DocType 'Payout Item'
 #: payments/payments/doctype/payout_item/payout_item.json
@@ -829,7 +894,11 @@ msgstr "Image d'en-tête"
 msgid "HelloAsso Settings"
 msgstr "Paramètres HelloAsso"
 
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:132
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:274
+msgid "HelloAsso can only refund a payment in full."
+msgstr "HelloAsso ne peut rembourser un paiement qu'en totalité."
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:230
 msgid "HelloAsso checkout can only be used on a secure HTTPS site."
 msgstr "Le Checkout HelloAsso ne peut être utilisé qu'avec un site sécurisé via HTTPS."
 
@@ -840,6 +909,10 @@ msgstr "Erreur de webhook HelloAsso."
 #: payments/payment_gateways/doctype/helloasso_settings/__init__.py:35
 msgid "HelloAsso webhooks processing error"
 msgstr "Erreur de traitement des webhooks HelloAsso"
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:32
+msgid "HelloAsso will stop notifying this site of payments. Continue?"
+msgstr "HelloAsso cessera de notifier ce site des paiements. Continuer ?"
 
 #. Label of the idempotency_key (Data) field in DocType 'Payment Session Log'
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
@@ -863,7 +936,7 @@ msgstr "Iframe"
 msgid "Ignored"
 msgstr "Ignoré"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:491
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:495
 msgid "In Valid Request"
 msgstr "Requête invalide"
 
@@ -912,7 +985,7 @@ msgstr "ID de conversation invalide"
 msgid "Invalid HMAC"
 msgstr "HMAC invalide"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:147
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:152
 #, python-brace-format
 msgid "Invalid Stripe plan or currency: {0} - {1}"
 msgstr "Plan ou devise Stripe invalide: {0} - {1}"
@@ -926,25 +999,24 @@ msgstr "Abonnement invalide"
 msgid "Invalid Token"
 msgstr "Jeton invalide"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:160
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:165
 #, python-brace-format
 msgid "Invalid currency for invoice item: {0} - {1}"
 msgstr "Devise invalide pour l'article de facturation: {0} - {1}"
 
-#: payments/payment_gateways/doctype/helloasso_settings/api.py:38
-#: payments/templates/pages/braintree_checkout.py:44
-#: payments/templates/pages/helloasso_checkout.py:36
+#: payments/templates/pages/braintree_checkout.py:50
+#: payments/templates/pages/helloasso_checkout.py:40
 #: payments/templates/pages/integrations/gocardless_checkout.py:70
 #: payments/templates/pages/integrations/gocardless_confirmation.py:45
 #: payments/templates/pages/stripe_checkout.py:123
 msgid "Invalid link"
 msgstr "Lien invalide"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:171
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:175
 msgid "Invalid payment gateway credentials"
 msgstr "Identifiants de la passerelle de paiement invalides"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:170
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:175
 #, python-brace-format
 msgid "Invalid payment type: {0}"
 msgstr "Type de paiement invalide: {0}"
@@ -953,7 +1025,7 @@ msgstr "Type de paiement invalide: {0}"
 msgid "Invalid token URL"
 msgstr "URL de jeton invalide"
 
-#: payments/webhooks.py:33
+#: payments/webhooks.py:49
 msgid "Invalid webhook signature"
 msgstr "Signature webhook invalide"
 
@@ -988,6 +1060,14 @@ msgstr "Nom"
 msgid "Latest Gateway Payload"
 msgstr "Dernière charge utile de la passerelle"
 
+#. Description of the 'API Username' (Data) field in DocType 'PayPal Settings'
+#. Description of the 'API Password' (Password) field in DocType 'PayPal
+#. Settings'
+#. Description of the 'Signature' (Data) field in DocType 'PayPal Settings'
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+msgid "Legacy NVP / Express Checkout credential (deprecated). Only needed while this gateway is still on the v1 flow."
+msgstr "Identifiants NVP / Express Checkout (dépréciés). Uniquement nécessaires tant que cette passerelle utilise le flux v1."
+
 #. Label of the links_section (Section Break) field in DocType 'Payment Webhook
 #. Log'
 #: payments/payments/doctype/payment_webhook_log/payment_webhook_log.json
@@ -1003,15 +1083,15 @@ msgstr "Chargement du système de paiement"
 msgid "Log Lines"
 msgstr "Lignes de journal"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:216
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:220
 msgid "Looks like something is wrong with this site's Paypal configuration."
 msgstr "Il semble qu'il y ait une erreur avec la configuration Paypal de ce site."
 
-#: payments/utils/utils.py:164
+#: payments/utils/utils.py:192
 msgid "Looks like something is wrong with this site's payment gateway configuration. No payment has been made."
 msgstr "On dirait que quelque chose ne va pas dans la configuration de la passerelle de paiement de ce site. Aucun paiement n'a été effectué."
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:281
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:285
 #, python-brace-format
 msgid "Looks like something went wrong during the transaction. Since we haven't confirmed the payment, Paypal will automatically refund you this amount. If it doesn't, please send us an email and mention the Correlation ID: {0}."
 msgstr "On dirait que quelque chose s'est mal déroulé lors de la transaction. Puisque nous avons pas confirmé le paiement, PayPal vous remboursera automatiquement ce montant. Si ce n'est pas le cas, envoyez-nous un email et mentionnez l'ID de Corrélation: {0}."
@@ -1026,7 +1106,7 @@ msgstr "Gérez vos méthodes de paiement"
 msgid "Mandate Setup"
 msgstr "Configuration du mandat"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_controller.py:85
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_controller.py:108
 msgid "Mandate set up, payment submitted"
 msgstr "Mandat configuré, paiement soumis"
 
@@ -1078,7 +1158,7 @@ msgstr "Clé de marchand"
 msgid "Message"
 msgstr "Message"
 
-#: payments/utils/utils.py:497
+#: payments/utils/utils.py:545
 msgid "Missing Dokos App"
 msgstr "Application Dokos manquante"
 
@@ -1160,12 +1240,12 @@ msgstr "Aucun mode de paiement configuré pour cette passerelle."
 msgid "No Payment Gateway Account configured yet."
 msgstr "Aucun compte de passerelle de paiement configuré."
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:627
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:630
 #, python-brace-format
 msgid "No Payment Request found for reference {0}"
 msgstr "Aucune demande de paiement trouvée pour la référence {0}"
 
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:343
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:480
 #, python-brace-format
 msgid "No Payment Request found for {0}"
 msgstr "Aucune demande de paiement trouvée pour {0}"
@@ -1178,7 +1258,7 @@ msgstr "Aucune passerelle de paiement SumUp active trouvée. Veuillez configurer
 msgid "No amount could be found for this payment link."
 msgstr "Aucun montant n'a pu être trouvé pour ce lien de paiement."
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:145
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:149
 #, python-brace-format
 msgid "No customer found on reference document {0}"
 msgstr "Aucun client trouvé dans le document de référence {0}"
@@ -1212,6 +1292,30 @@ msgstr "Non configuré"
 #: payments/public/js/gateway_settings_section.js:75
 msgid "Not set"
 msgstr "Non défini"
+
+#. Label of the section_break_fboz (Section Break) field in DocType 'HelloAsso
+#. Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:24
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:43
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Notifications"
+msgstr "Notifications"
+
+#. Label of the installments (Int) field in DocType 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Number of Instalments"
+msgstr "Nombre d'échéances"
+
+#. Description of the 'Client ID' (Data) field in DocType 'PayPal Settings'
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+msgid "OAuth2 client ID for the PayPal REST API. Required for the v2 flow."
+msgstr "ID client OAuth2 pour l'API REST PayPal. Requis pour le flux v2."
+
+#. Description of the 'Enable SEPA Direct Debit' (Check) field in DocType
+#. 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Offer SEPA direct debit alongside card payment at the HelloAsso checkout."
+msgstr "Proposer le prélèvement SEPA en plus du paiement par carte dans le processus de paiement HelloAsso."
 
 #. Option for the 'Status' (Select) field in DocType 'Payment Reconciliation
 #. Issue'
@@ -1252,6 +1356,10 @@ msgstr "Payé"
 msgid "Partially Refunded"
 msgstr "Remboursé partiellement"
 
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:166
+msgid "Partner account required"
+msgstr "Compte partenaire requis"
+
 #: payments/templates/pages/braintree_checkout.html:85
 msgid "Pay"
 msgstr "Payer"
@@ -1261,7 +1369,7 @@ msgstr "Payer"
 msgid "Pay with SumUp"
 msgstr "Payer avec SumUp"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_controller.py:49
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_controller.py:72
 #: payments/templates/pages/integrations/gocardless_checkout.py:47
 #, python-brace-format
 msgid "Pay {0}"
@@ -1274,14 +1382,23 @@ msgstr "Payer {0}"
 msgid "PayPal Settings"
 msgstr "Paramètres PayPal"
 
+#: payments/payment_gateways/doctype/paypal_settings/paypal_api.py:47
+msgid "PayPal client ID and secret are required for the REST (Orders v2) API."
+msgstr "Les identifiants client et secret PayPal sont requis pour l'API REST (Orders v2)."
+
+#: payments/payment_gateways/doctype/paypal_settings/paypal_controller.py:311
+msgid "PayPal v2 capture error"
+msgstr "Erreur de capture PayPal v2"
+
 #. Label of the payload_section (Section Break) field in DocType 'Payment
 #. Webhook Log'
 #: payments/payments/doctype/payment_webhook_log/payment_webhook_log.json
 msgid "Payload"
 msgstr "Charge utile"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:674
-#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:52
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:317
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:677
+#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:64
 #: payments/www/payments/index.html:4
 #: payments/www/payments/index.html:6
 #: payments/www/payments/index.html:58
@@ -1301,6 +1418,11 @@ msgstr "Comptes de paiement"
 #: payments/payments/workspace/payment_analytics/payment_analytics.json
 msgid "Payment Analytics"
 msgstr "Analytique des paiements"
+
+#: payments/templates/pages/payment-processing.html:3
+#: payments/templates/pages/payment-processing.html:9
+msgid "Payment Being Confirmed"
+msgstr "Paiement en cours de confirmation"
 
 #: payments/templates/pages/payment-cancel.html:3
 #: payments/templates/pages/payment-cancel.html:9
@@ -1358,7 +1480,7 @@ msgstr "Le paiement a échoué"
 #: payments/payments/doctype/payment_session/payment_session.json
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 #: payments/payments/doctype/payout/payout.json
-#: payments/utils/utils.py:282
+#: payments/utils/utils.py:330
 msgid "Payment Gateway"
 msgstr "Passerelle de paiement"
 
@@ -1482,7 +1604,7 @@ msgstr "Ligne de journal des sessions de paiement"
 msgid "Payment Success"
 msgstr "Paiement effectué avec succès"
 
-#: payments/utils/utils.py:283
+#: payments/utils/utils.py:331
 msgid "Payment Type"
 msgstr "Type de paiement"
 
@@ -1499,7 +1621,7 @@ msgstr "Compte de paiement ajouté"
 msgid "Payment account updated"
 msgstr "Compte de paiement mis à jour"
 
-#: payments/utils/utils.py:30
+#: payments/utils/utils.py:58
 msgid "Payment custom redirect error"
 msgstr "Erreur de redirection après paiement"
 
@@ -1521,21 +1643,30 @@ msgstr "Paiement en cours..."
 msgid "Payment initiated"
 msgstr "Paiement initié"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:141
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:154
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:146
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:159
 #, python-brace-format
 msgid "Payment plan {0} is in currency {1}, not {2}."
 msgstr "Le plan de paiement {0} est en devise {1} au lieu de {2}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:138
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:143
 #, python-brace-format
 msgid "Payment plan {0} is no longer active."
 msgstr "Le plan de paiement {0} n'est plus actif"
 
+#: payments/templates/pages/payment_return.py:78
+msgid "Payment return error"
+msgstr "Erreur de retour de paiement"
+
 #: payments/config/desktop.py:5
-#: payments/utils/utils.py:280
+#: payments/utils/utils.py:328
 msgid "Payments"
 msgstr "Paiements"
+
+#. Label of the contains_donation (Check) field in DocType 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Payments Contain a Donation"
+msgstr "Les paiements contiennent un don"
 
 #. Name of a DocType
 #. Label of a Workspace Sidebar Item
@@ -1609,13 +1740,13 @@ msgstr "Veuillez définir votre compte Stancer dans les paramètres de l'URL de 
 msgid "Please define your Stripe account in the webhook URL's query string"
 msgstr "Veuillez indiquer votre compte Stripe dans les paramètres d'URL du webhook"
 
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:44
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:61
 msgid "Please register your client ID and client Secret"
 msgstr "Veuillez vérifier votre ID client et votre secret client"
 
-#: payments/payment_gateways/doctype/helloasso_settings/api.py:24
-msgid "Please save save your HelloAsso settings again"
-msgstr "Veuillez enregistrer vos paramètres HelloAsso à nouveau"
+#: payments/payment_gateways/doctype/helloasso_settings/api.py:37
+msgid "Please save your HelloAsso settings again."
+msgstr "Veuillez enregistrer à nouveau les paramètres HelloAsso."
 
 #: payments/overrides/payment_webform.py:35
 msgid "Please select a Amount Field."
@@ -1631,12 +1762,12 @@ msgstr "Veuillez sélectionner un champ {0}."
 msgid "Please select another payment method. Braintree does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Braintree ne prend pas en charge les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:135
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:139
 #, python-brace-format
 msgid "Please select another payment method. GoCardless does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. GoCardless ne supporte pas les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:104
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:202
 #, python-brace-format
 msgid "Please select another payment method. HelloAsso does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. HelloAsso ne support pas les transactions en devise '{0}'"
@@ -1646,7 +1777,7 @@ msgstr "Veuillez sélectionner une autre méthode de paiement. HelloAsso ne supp
 msgid "Please select another payment method. Mpesa does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Mpesa ne supporte pas les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:130
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:134
 #, python-brace-format
 msgid "Please select another payment method. PayPal does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. PayPal ne prend pas en charge pas les transactions en devise ‘{0}'"
@@ -1666,7 +1797,7 @@ msgstr "Veuillez choisir un autre mode de paiement. Razorpay ne prend pas en cha
 msgid "Please select another payment method. Stancer does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Stancer ne prend pas en charge les transactions en devise ‘{0}'"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:121
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:126
 #, python-brace-format
 msgid "Please select another payment method. Stripe does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Stripe ne prend pas en charge les transactions en devise '{0}'"
@@ -1715,7 +1846,7 @@ msgstr "Traité"
 msgid "Processing"
 msgstr "En cours de traitement"
 
-#: payments/templates/includes/braintree_checkout.js:103
+#: payments/templates/includes/braintree_checkout.js:110
 #: payments/templates/includes/payment_methods.js:28
 #: payments/templates/includes/payment_methods.js:77
 #: payments/templates/includes/payment_methods.js:137
@@ -1742,6 +1873,12 @@ msgstr "Clé publiable"
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Queued"
 msgstr "En file d'attente"
+
+#. Label of the rest_api_section (Section Break) field in DocType 'PayPal
+#. Settings'
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+msgid "REST API (Orders v2)"
+msgstr "API REST (Orders v2)"
 
 #. Label of the raw_section (Section Break) field in DocType 'Payout'
 #: payments/payments/doctype/payout/payout.json
@@ -1877,10 +2014,29 @@ msgstr "Remboursement effectué"
 msgid "Refund in progress"
 msgstr "Remboursement en cours"
 
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:278
+#, python-brace-format
+msgid "Refund of {0}"
+msgstr "Remboursement de {0}"
+
 #. Option for the 'Status' (Select) field in DocType 'Payment Session Log'
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Refunded"
 msgstr "Remboursé"
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:15
+msgid "Register Webhook"
+msgstr "Enregistrer le webhook"
+
+#. Description of the 'Callback URL' (Small Text) field in DocType 'HelloAsso
+#. Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Register this URL in your HelloAsso account under <em>Mon Compte &gt; Intégrations et API</em>, or use the <em>Register Webhook</em> button (partner accounts only)."
+msgstr "Enregistrez cette URL dans votre compte HelloAsso dans <em>Mon Compte &gt; Intégrations et API</em>, ou utilisez le bouton <em>Enregistrer le webhook</em> (réservé aux comptes partenaires)."
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:21
+msgid "Registering the webhook with HelloAsso..."
+msgstr "Enregistrement du webhook auprès de HelloAsso..."
 
 #. Option for the 'Status' (Select) field in DocType 'Payment Webhook Log'
 #: payments/payments/doctype/payment_webhook_log/payment_webhook_log.json
@@ -1891,6 +2047,10 @@ msgstr "Rejeté"
 #, python-brace-format
 msgid "Rejected transition {0} → {1}"
 msgstr "Transition rejetée {0} → {1}"
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:29
+msgid "Remove Webhook"
+msgstr "Supprimer le webhook"
 
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:9
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:216
@@ -1992,6 +2152,10 @@ msgstr "Erreur du Serveur"
 msgid "Set as Default"
 msgstr "Définir par défaut"
 
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:156
+msgid "Set the Organization Slug first."
+msgstr "Définissez d'abord le Slug de l'organisation."
+
 #: payments/public/js/gateway_settings_section.js:401
 #, python-brace-format
 msgid "Set the {0}, and optionally fee/tax accounts."
@@ -2030,13 +2194,19 @@ msgstr "Signature"
 msgid "Signature Valid"
 msgstr "Signature valide"
 
+#. Description of the 'Webhook Signature Key' (Password) field in DocType
+#. 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Signs incoming notifications. HelloAsso only issues one to partner accounts; without it, notifications are accepted as a hint only and the payment state is always re-read from the HelloAsso API."
+msgstr "Signe les notifications entrantes. HelloAsso n'en émet qu'une seule vers les comptes partenaires ; sans cela, les notifications sont acceptées comme indication uniquement et l'état du paiement est toujours relu depuis l'API HelloAsso."
+
 #. Label of the skip_success_screen (Check) field in DocType 'Sumup Settings'
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Skip Success Screen on App"
 msgstr "Ne pas afficher la page d'envoi du reçu sur l'application"
 
-#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:279
-#: payments/utils/utils.py:162
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:283
+#: payments/utils/utils.py:190
 msgid "Something went wrong"
 msgstr "Quelque chose s'est mal passé"
 
@@ -2044,6 +2214,12 @@ msgstr "Quelque chose s'est mal passé"
 #: payments/payments/doctype/payment_session_log_line/payment_session_log_line.json
 msgid "Source"
 msgstr "Source"
+
+#. Description of the 'Number of Instalments' (Int) field in DocType 'HelloAsso
+#. Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Split every payment into this many instalments. 1 means the full amount is taken at once."
+msgstr "Répartit chaque paiement en ce nombre d'échéances. 1 signifie que le montant total est prélevé immédiatement."
 
 #. Label of the staging (Check) field in DocType 'Paytm Settings'
 #: payments/payment_gateways/doctype/paytm_settings/paytm_settings.json
@@ -2062,7 +2238,7 @@ msgstr "Paramètres Stancer"
 msgid "Stancer direct processing failed for {0}"
 msgstr "Le traitement direct par Stancer a échoué à cause {0}"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:688
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:691
 #, python-brace-format
 msgid "Stancer does not support transactions in currency '{0}'"
 msgstr "Stancer ne prend pas en charge les transactions en devise « {0} »"
@@ -2071,16 +2247,16 @@ msgstr "Stancer ne prend pas en charge les transactions en devise « {0} »"
 msgid "Stancer refund error"
 msgstr "Erreur de remboursement Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:697
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:700
 #, python-brace-format
 msgid "Stancer requires the site to be served over HTTPS. The return URL '{0}' is not secure."
 msgstr "Stancer nécessite que le site soit servi en HTTPS. L'URL de retour « {0} » n'est pas sécurisée."
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:584
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:587
 msgid "Stancer webhook creation error"
 msgstr "Erreur de création de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:597
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:600
 msgid "Stancer webhook deletion error"
 msgstr "Erreur de suppression de webhook Stancer"
 
@@ -2088,7 +2264,7 @@ msgstr "Erreur de suppression de webhook Stancer"
 msgid "Stancer webhook error"
 msgstr "Erreur de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:714
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:717
 #, python-brace-format
 msgid "Stancer {0} creation error"
 msgstr "Erreur de création Stancer {0}"
@@ -2128,21 +2304,21 @@ msgstr "Erreur de passerelle Stripe"
 msgid "Stripe Settings"
 msgstr "Paramètres Stripe"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:115
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:120
 #, python-brace-format
 msgid "Stripe connection could not be initialized.<br>Error: {0}"
 msgstr "La connexion Stripe n'a pas pu être initialisée.<br>Erreur: {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:223
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:228
 #, python-brace-format
 msgid "Stripe direct processing failed for {0}"
 msgstr "Le traitement direct du paiement par Stripe a échoué pour {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:593
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:601
 msgid "Stripe webhook creation error"
 msgstr "Erreur de création de webhook Stripe"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:605
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:613
 msgid "Stripe webhook deletion error"
 msgstr "Erreur de suppression de webhook Stripe"
 
@@ -2166,6 +2342,11 @@ msgstr "Type de document sujet"
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Subject Name"
 msgstr "Nom du sujet"
+
+#. Label of the plan_id (Data) field in DocType 'PayPal Settings'
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+msgid "Subscription Plan ID"
+msgstr "ID du plan d'abonnement"
 
 #. Option for the 'Status' (Select) field in DocType 'Payment Session'
 #: payments/payments/doctype/payment_session/payment_session.json
@@ -2222,16 +2403,31 @@ msgstr "Compte de taxes"
 msgid "Tax account not set"
 msgstr "Compte de taxes non défini"
 
+#. Description of the 'Payments Contain a Donation' (Check) field in DocType
+#. 'HelloAsso Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Tell HelloAsso that this payment is (or includes) a donation. Affects the receipt and the tax certificate HelloAsso issues."
+msgstr "Indique à HelloAsso que ce paiement est (ou inclut) un don. Affecte le reçu et le certificat fiscal émis par HelloAsso."
+
 #. Label of the terminal (Check) field in DocType 'Payment Session Log'
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Terminal"
 msgstr "Terminal"
 
-#: payments/templates/includes/braintree_checkout.js:127
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:87
+msgid "The HelloAsso checkout is not fully configured: no organization is selected. Open the HelloAsso Settings and set the Organization Slug."
+msgstr "Le processus de paiement HelloAsso n'est pas entièrement configuré : aucune organisation n'est sélectionnée. Ouvrez les Paramètres HelloAsso et définissez le Slug de l'organisation."
+
+#. Description of the 'Webhook ID' (Data) field in DocType 'PayPal Settings'
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+msgid "The PayPal webhook id, used to authenticate incoming events via verify-webhook-signature."
+msgstr "L'ID du webhook PayPal, utilisé pour authentifier les événements entrants via verify-webhook-signature."
+
+#: payments/templates/includes/braintree_checkout.js:134
 msgid "The bank could not authenticate this card. Please try again or contact your bank."
 msgstr "La banque n'a pas pu authentifier cette carte. Veuillez réessayer ou contacter votre banque."
 
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:125
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:223
 msgid "The configuration of the HelloAsso checkout is not completed. This payment request can only be generated after its completion."
 msgstr "La configuration du checkout HelloAsso n'est pas terminée. Cette demande de paiement ne peut être générée qu'après sa finalisation."
 
@@ -2240,7 +2436,13 @@ msgstr "La configuration du checkout HelloAsso n'est pas terminée. Cette demand
 msgid "The field {0} is mandatory"
 msgstr "Le champ {0} est obligatoire"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:36
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:305
+msgid "The payer disputed this payment with their bank (HelloAsso state: Contested). The money will be taken back. Reconcile it by hand."
+msgstr "Le payeur a contesté ce paiement auprès de sa banque (état HelloAsso : Contesté). L'argent sera repris. À concilier manuellement."
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:96
+#: payments/payment_gateways/doctype/paypal_settings/paypal_controller.py:86
+#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:48
 msgid "The payment could not be completed."
 msgstr "Le paiement n'a pas pu être finalisé."
 
@@ -2271,6 +2473,16 @@ msgstr "Le montant remboursé doit être positif"
 msgid "The selected document type ({0}) must contain a `{1}` field. This field is used to store data when the form is submitted. Required fields are: {2}"
 msgstr "Le type de document sélectionné ({0}) doit contenir un champ `{1}`. Ce champ est utilisé pour enregistrer les données lors de l'envoi du formulaire. Les champs obligatoires sont : {2}"
 
+#. Description of the 'Gateway Charge ID' (Data) field in DocType 'Payment
+#. Session Log'
+#: payments/payments/doctype/payment_session_log/payment_session_log.json
+msgid "The settled charge/transaction id, when the gateway's payout data keys on it rather than on the object created at checkout (Stripe: cs_… vs ch_…)."
+msgstr "L'ID de la transaction/autorisation réglée, lorsque les données de versement de la passerelle se basent dessus plutôt que sur l'objet créé lors du paiement (Stripe : cs_… vs ch_…)."
+
+#: payments/templates/pages/payment-processing.html:12
+msgid "There is nothing more for you to do — you will be notified once the payment is confirmed."
+msgstr "Il n'y a plus rien à faire de votre côté — vous serez notifié une fois le paiement confirmé."
+
 #: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:222
 msgid "There seems to be an issue with the server's braintree configuration. Don't worry, in case of failure, the amount will get refunded to your account."
 msgstr "Il semble y avoir un problème avec la configuration de Braintree sur le serveur. Ne vous inquiétez pas, en cas d'échec, le montant sera remboursé sur votre compte."
@@ -2281,7 +2493,11 @@ msgstr "Il semble y avoir un problème avec la configuration de Braintree sur le
 msgid "These payment methods must also be enabled in your Stripe dashboard"
 msgstr "Ces modes de paiement doivent aussi être activées dans votre tableau de bord Stripe"
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:86
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:463
+msgid "This HelloAsso account uses the current webhook endpoint. Update the notification URL in your HelloAsso account to the Callback URL shown in HelloAsso Settings."
+msgstr "Ce compte HelloAsso utilise déjà le point de terminaison webhook actuel. Mettez à jour l'URL de notification dans votre compte HelloAsso avec l'URL de rappel indiquée dans les Paramètres HelloAsso."
+
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:90
 msgid "This customer has no valid mandate"
 msgstr "Ce client n'a pas de mandat valide"
 
@@ -2301,9 +2517,8 @@ msgstr "Cet événement ne contient pas de métadonnées"
 msgid "This link is not valid or not activated yet."
 msgstr "Ce lien n'est pas valide ou n'a pas encore été activé."
 
-#: payments/payment_gateways/doctype/helloasso_settings/api.py:38
-#: payments/templates/pages/braintree_checkout.py:44
-#: payments/templates/pages/helloasso_checkout.py:36
+#: payments/templates/pages/braintree_checkout.py:50
+#: payments/templates/pages/helloasso_checkout.py:40
 #: payments/templates/pages/integrations/gocardless_checkout.py:70
 #: payments/templates/pages/integrations/gocardless_confirmation.py:45
 #: payments/templates/pages/stripe_checkout.py:123
@@ -2315,11 +2530,15 @@ msgstr "Ce lien n'est pas valide.<br>Veuillez nous contacter."
 msgid "This payment has already been completed successfully."
 msgstr "Ce paiement a déjà été effectué avec succès."
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:175
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:271
+msgid "This payment has no HelloAsso payment id to refund."
+msgstr "Ce paiement n'a pas d'ID HelloAsso à rembourser."
+
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:182
 msgid "This payment has not been paid out yet"
 msgstr "Ce paiement n'a pas encore été versé"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:301
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:306
 msgid "This payment method will be used for subsequent recurring payments."
 msgstr "Cette méthode de paiement sera utilisée pour les prochains paiements récurrents."
 
@@ -2327,12 +2546,12 @@ msgstr "Cette méthode de paiement sera utilisée pour les prochains paiements r
 msgid "This request has already been completed within the last 24 hours.<br> Please contact us for any question."
 msgstr "Cette demande a déjà été complétée au cours des 24 dernières heures.<br> Veuillez nous contacter si vous avez des questions."
 
-#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:235
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:242
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:86
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:120
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:338
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:618
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:560
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:475
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:621
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:568
 msgid "This type of event is not handled"
 msgstr "Ce type d'événement n'est pas géré"
 
@@ -2360,7 +2579,7 @@ msgstr "Jeton"
 #. Label of the total_fees (Currency) field in DocType 'Payout'
 #: payments/payments/doctype/payout/payout.json
 msgid "Total Fees"
-msgstr ""
+msgstr "Total des frais"
 
 #. Name of the Number Card'Total Integration Requests'
 #. Label of a number card in the Payment Analytics Workspace
@@ -2379,12 +2598,12 @@ msgstr "Total des demandes de paiement"
 #. Label of the total_tax (Currency) field in DocType 'Payout'
 #: payments/payments/doctype/payout/payout.json
 msgid "Total Tax"
-msgstr ""
+msgstr "Total des taxes"
 
 #. Label of the tx_data (Code) field in DocType 'Payment Session Log'
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Transaction Data"
-msgstr ""
+msgstr "Données de transaction"
 
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:103
 msgid "Transaction Error"
@@ -2403,7 +2622,12 @@ msgstr "Solde non réconcilié"
 #. Reconciliation Issue'
 #: payments/payments/doctype/payment_reconciliation_issue/payment_reconciliation_issue.json
 msgid "Unconfirmed Payment"
-msgstr ""
+msgstr "Paiement non confirmé"
+
+#. Option for the 'Status' (Select) field in DocType 'Payment Webhook Log'
+#: payments/payments/doctype/payment_webhook_log/payment_webhook_log.json
+msgid "Unverified"
+msgstr "Non vérifié"
 
 #: payments/public/js/payment_request.js:25
 msgid "Update payment status"
@@ -2420,6 +2644,15 @@ msgstr "Mettre à jour le statut du paiement"
 msgid "Use Sandbox"
 msgstr "Utiliser la sandbox"
 
+#: payments/templates/pages/payment-processing.html:11
+msgid "We have received your payment and are waiting for your bank to confirm it. This can take a few moments, and for a bank transfer it can take a few days."
+msgstr "Nous avons bien reçu votre paiement et attendons la confirmation de votre banque. Cela peut prendre quelques instants, et pour un virement bancaire, cela peut prendre quelques jours."
+
+#. Label of the webhook_id (Data) field in DocType 'PayPal Settings'
+#: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
+msgid "Webhook ID"
+msgstr "ID du webhook"
+
 #. Label of the webhook_secret_key (Password) field in DocType 'Stancer
 #. Settings'
 #. Label of the webhook_secret_key (Password) field in DocType 'Stripe
@@ -2429,10 +2662,28 @@ msgstr "Utiliser la sandbox"
 msgid "Webhook Secret Key"
 msgstr "Clé secrète de webhook"
 
+#. Label of the webhook_signature_key (Password) field in DocType 'HelloAsso
+#. Settings'
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
+msgid "Webhook Signature Key"
+msgstr "Clé de signature Webhook"
+
 #. Label of the webhook_url (Data) field in DocType 'Stripe Settings'
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.json
 msgid "Webhook URL"
 msgstr "URL du webhook"
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:180
+msgid "Webhook registered, but HelloAsso returned no signature key. Notifications will be accepted as a hint only and the payment state will be re-read from the API."
+msgstr "Webhook enregistré, mais HelloAsso n'a retourné aucune clé de signature. Les notifications seront acceptées comme indication uniquement et l'état du paiement sera relu depuis l'API."
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:173
+msgid "Webhook registered. Notifications from HelloAsso will now be signed and verified."
+msgstr "Webhook enregistré. Les notifications de HelloAsso seront désormais signées et vérifiées."
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:196
+msgid "Webhook removed."
+msgstr "Webhook supprimé."
 
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:44
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:81
@@ -2480,6 +2731,15 @@ msgstr "Site web"
 msgid "You need to be logged in to access this page"
 msgstr "Vous devez être connecté pour pouvoir accéder à cette page"
 
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:164
+msgid "Your HelloAsso account is not a partner account, so the notification URL cannot be registered through the API. Copy the Callback URL above into your HelloAsso account, under Mon Compte > Intégrations et API."
+msgstr "Votre compte HelloAsso n'est pas un compte partenaire, donc l'URL de notification ne peut pas être enregistrée via l'API. Copiez l'URL de rappel ci-dessus dans votre compte HelloAsso, sous Mon Compte > Intégrations et API."
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:138
+#, python-brace-format
+msgid "Your HelloAsso account manages several organizations. Set the Organization Slug to one of: {0}"
+msgstr "Votre compte HelloAsso gère plusieurs organisations. Définissez le Slug de l'organisation sur l'un des éléments suivants : {0}"
+
 #: payments/templates/pages/payment-failed.html:11
 msgid "Your payment has failed."
 msgstr "Votre paiement a échoué."
@@ -2526,30 +2786,30 @@ msgstr "payment-failed"
 #. Option for the 'Source' (Select) field in DocType 'Payment Session Log Line'
 #: payments/payments/doctype/payment_session_log_line/payment_session_log_line.json
 msgid "poller"
-msgstr ""
+msgstr "poller"
 
 #. Option for the 'Source' (Select) field in DocType 'Payment Session Log Line'
 #: payments/payments/doctype/payment_session_log_line/payment_session_log_line.json
 msgid "redirect"
-msgstr ""
+msgstr "redirection"
 
 #. Option for the 'Source' (Select) field in DocType 'Payment Session Log Line'
 #: payments/payments/doctype/payment_session_log_line/payment_session_log_line.json
 msgid "system"
-msgstr ""
+msgstr "système"
 
 #. Option for the 'Source' (Select) field in DocType 'Payment Session Log Line'
 #: payments/payments/doctype/payment_session_log_line/payment_session_log_line.json
 msgid "user"
-msgstr ""
+msgstr "utilisateur"
 
 #. Option for the 'Source' (Select) field in DocType 'Payment Session Log Line'
 #: payments/payments/doctype/payment_session_log_line/payment_session_log_line.json
 msgid "webhook"
-msgstr ""
+msgstr "webhook"
 
-#: payments/utils/utils.py:120
-#: payments/utils/utils.py:125
+#: payments/utils/utils.py:148
+#: payments/utils/utils.py:153
 #, python-brace-format
 msgid "{0} Settings not found"
 msgstr "Paramètres {0} introuvables"
