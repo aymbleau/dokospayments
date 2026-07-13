@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-06-27 06:39+0000\n"
+"POT-Creation-Date: 2026-07-13 01:38+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -474,7 +474,7 @@ msgid "Enabled Payment Methods"
 msgstr "Méthodes de paiement autorisées"
 
 #. Label of the error (Code) field in DocType 'Payment Session'
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:279
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:334
 #: payments/payments/doctype/payment_session/payment_session.json
 msgid "Error"
 msgstr "Erreur"
@@ -627,7 +627,7 @@ msgstr "Image d'en-tête"
 msgid "HelloAsso Settings"
 msgstr "Paramètres HelloAsso"
 
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:130
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:132
 msgid "HelloAsso checkout can only be used on a secure HTTPS site."
 msgstr "Le Checkout HelloAsso ne peut être utilisé qu'avec un site sécurisé via HTTPS."
 
@@ -670,11 +670,11 @@ msgstr "Nom de l'initiateur"
 msgid "Integration Requests"
 msgstr "Demandes d'intégration"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:175
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:217
 msgid "Invalid Checkout Request ID"
 msgstr "ID de demande de Checkout invalide"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:289
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:344
 msgid "Invalid Conversation ID"
 msgstr "ID de conversation invalide"
 
@@ -687,7 +687,7 @@ msgstr "HMAC invalide"
 msgid "Invalid Stripe plan or currency: {0} - {1}"
 msgstr "Plan ou devise Stripe invalide: {0} - {1}"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:664
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:681
 msgid "Invalid Subscription"
 msgstr "Abonnement invalide"
 
@@ -850,6 +850,16 @@ msgstr "Aucun mode de paiement configuré pour cette passerelle."
 msgid "No Payment Gateway Account configured yet."
 msgstr "Aucun compte de passerelle de paiement configuré."
 
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:627
+#, python-brace-format
+msgid "No Payment Request found for reference {0}"
+msgstr "Aucune demande de paiement trouvée pour la référence {0}"
+
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:343
+#, python-brace-format
+msgid "No Payment Request found for {0}"
+msgstr "Aucune demande de paiement trouvée pour {0}"
+
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:141
 msgid "No active SumUp payment gateway found. Please configure the SumUp payment gateway."
 msgstr "Aucune passerelle de paiement SumUp active trouvée. Veuillez configurer la passerelle de paiement SumUp."
@@ -927,7 +937,7 @@ msgstr "Payer {0}"
 msgid "PayPal Settings"
 msgstr "Paramètres PayPal"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:573
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:674
 #: payments/www/payments/index.html:4
 #: payments/www/payments/index.html:6
 #: payments/www/payments/index.html:58
@@ -994,7 +1004,6 @@ msgstr "Le paiement a échoué"
 msgid "Payment Gateway"
 msgstr "Passerelle de paiement"
 
-#: payments/payment_gateways/doctype/stripe_settings/idempotency.py:29
 #: payments/templates/pages/stripe_checkout.py:133
 msgid "Payment Gateway Error"
 msgstr "Erreur de passerelle de paiement"
@@ -1169,7 +1178,7 @@ msgstr "Demandes de paiement en attente"
 msgid "Phone"
 msgstr "Téléphone"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:279
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.py:334
 msgid "Please check your configuration and try again"
 msgstr "Veuillez vérifier votre configuration et réessayer"
 
@@ -1185,7 +1194,7 @@ msgstr "Veuillez indiquer votre compte GoCardless dans les paramètres d'URL du 
 msgid "Please define your HelloAsso account in the webhook URL's query string"
 msgstr "Veuillez indiquer le nom de vos paramètres HelloAsso dans les paramètres d'URL du webhook"
 
-#: payments/payment_gateways/doctype/stancer_settings/__init__.py:66
+#: payments/payment_gateways/doctype/stancer_settings/__init__.py:78
 msgid "Please define your Stancer account in the webhook URL's query string"
 msgstr "Veuillez définir votre compte Stancer dans les paramètres de l'URL de webhook"
 
@@ -1513,12 +1522,12 @@ msgstr "Test"
 msgid "Stancer Settings"
 msgstr "Paramètres Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:456
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:494
 #, python-brace-format
 msgid "Stancer direct processing failed for {0}"
 msgstr "Le traitement direct par Stancer a échoué à cause {0}"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:588
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:688
 #, python-brace-format
 msgid "Stancer does not support transactions in currency '{0}'"
 msgstr "Stancer ne prend pas en charge les transactions en devise « {0} »"
@@ -1527,24 +1536,24 @@ msgstr "Stancer ne prend pas en charge les transactions en devise « {0} »"
 msgid "Stancer refund error"
 msgstr "Erreur de remboursement Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:598
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:697
 #, python-brace-format
 msgid "Stancer requires the site to be served over HTTPS. The return URL '{0}' is not secure."
 msgstr "Stancer exige que le site soit servi en HTTPS. L'URL de retour « {0} » n'est pas sécurisée."
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:539
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:584
 msgid "Stancer webhook creation error"
 msgstr "Erreur de création de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:552
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:597
 msgid "Stancer webhook deletion error"
 msgstr "Erreur de suppression de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/__init__.py:67
+#: payments/payment_gateways/doctype/stancer_settings/__init__.py:79
 msgid "Stancer webhook error"
 msgstr "Erreur de webhook Stancer"
 
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:615
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:714
 #, python-brace-format
 msgid "Stancer {0} creation error"
 msgstr "Erreur de création de Stancer {0}"
@@ -1570,16 +1579,16 @@ msgstr "Paramètres Stripe"
 msgid "Stripe connection could not be initialized.<br>Error: {0}"
 msgstr "La connexion Stripe n'a pas pu être initialisée.<br>Erreur: {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:221
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:223
 #, python-brace-format
 msgid "Stripe direct processing failed for {0}"
 msgstr "Le traitement direct du paiement par Stripe a échoué pour {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:584
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:593
 msgid "Stripe webhook creation error"
 msgstr "Erreur de création de webhook Stripe"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:596
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:605
 msgid "Stripe webhook deletion error"
 msgstr "Erreur de suppression de webhook Stripe"
 
@@ -1717,7 +1726,7 @@ msgstr "Ce paiement a déjà été effectué avec succès."
 msgid "This payment has not been paid out yet"
 msgstr "Ce paiement n'a pas encore été versé"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:299
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:301
 msgid "This payment method will be used for subsequent recurring payments."
 msgstr "Cette méthode de paiement sera utilisée pour les prochains paiements récurrents."
 
@@ -1728,9 +1737,9 @@ msgstr "Cette demande a déjà été complétée au cours des 24 dernières heur
 #: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.py:235
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:86
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:120
-#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:298
-#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:566
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:551
+#: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:338
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:618
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:560
 msgid "This type of event is not handled"
 msgstr "Ce type d'événement n'est pas géré"
 
