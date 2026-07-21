@@ -115,7 +115,7 @@ def process(log: str, trusted: bool = True):
 	# The gateway is known from the ingress URL, so the controller can be resolved without first
 	# finding the session log (the controller is what knows how to map an event to a session).
 	controller = PaymentController.for_gateway(webhook_log.gateway)
-	decoded = frappe.parse_json(webhook_log.raw_body or "{}")
+	decoded = controller._decode_webhook_body(webhook_log.raw_body)
 
 	psl_name = controller.find_session_log(decoded)
 	if not psl_name:

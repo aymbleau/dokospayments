@@ -309,6 +309,15 @@ class PaymentController:
 		"""
 		return False
 
+	def _decode_webhook_body(self, raw_body: str):
+		"""Decode a persisted webhook body into the dict the controller's methods consume.
+
+		Default: JSON, which is what every gateway on this platform sends. Overridden by gateways
+		whose notifications are not JSON — Lyra's IPN, for instance, is ``application/x-www-form-urlencoded``
+		(``kr-answer=<json>&kr-hash=<sig>``), so its controller decodes the form body here instead.
+		"""
+		return frappe.parse_json(raw_body or "{}")
+
 	def _parse_webhook_event(self, request):
 		raise NotImplementedError
 

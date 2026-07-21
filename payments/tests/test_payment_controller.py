@@ -28,6 +28,21 @@ class _FakeController(PaymentController):
 		return "declined"
 
 
+class _FormBodyController(_FakeController):
+	"""A gateway whose notifications are form-encoded rather than JSON (like Lyra's IPN)."""
+
+	seen_decoded = None
+
+	def _decode_webhook_body(self, raw_body):
+		from urllib.parse import parse_qs
+
+		return {k: v[0] for k, v in parse_qs(raw_body or "").items()}
+
+	def find_session_log(self, decoded):
+		type(self).seen_decoded = decoded
+		return None
+
+
 def _fake_for_gateway(gateway):
 	return _FakeController(gateway, settings=None)
 
@@ -125,3 +140,40 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 			controller.on_paid(psl)
 
 		self.assertEqual(calls["n"], 1)
+
+	# ---- webhook body decoding seam ------------------------------------
+	def test_decode_webhook_body_defaults_to_json(self):
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+		self.assertEqual(controller._decode_webhook_body('{"a": 1}'), {"a": 1})
+		# Empty / missing bodies decode to an empty object rather than raising.
+		self.assertEqual(controller._decode_webhook_body(""), {})
+		self.assertEqual(controller._decode_webhook_body(None), {})
+
+	def test_process_uses_controller_decode_for_non_json_body(self):
+		"""``process`` must decode through the controller, not a hard-coded JSON parse.
+
+		A form-encoded body (Lyra's IPN shape) would make ``frappe.parse_json`` raise; the seam lets
+		the gateway decode it. This guards the ``webhooks.process`` change against regressing to a
+		hard-coded ``frappe.parse_json(raw_body)``.
+		"""
+		from payments import webhooks
+
+		_FormBodyController.seen_decoded = None
+		log = frappe.get_doc(
+			{
+				"doctype": "Payment Webhook Log",
+				"gateway": TEST_GATEWAY,
+				"status": "Received",
+				"raw_body": "kr-answer=%7B%22orderStatus%22%3A%22PAID%22%7D&kr-hash=abc123",
+			}
+		).insert(ignore_permissions=True)
+
+		with patch.object(
+			PaymentController, "for_gateway", staticmethod(lambda gw: _FormBodyController(gw, settings=None))
+		):
+			webhooks.process(log.name)
+
+		self.assertEqual(
+			_FormBodyController.seen_decoded,
+			{"kr-answer": '{"orderStatus":"PAID"}', "kr-hash": "abc123"},
+		)
