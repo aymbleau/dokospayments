@@ -171,6 +171,9 @@ class StripeSettings(PaymentGatewayController):
 
 	def get_payment_url(self, **kwargs):
 		data = kwargs
+		# Payment Request passes `payment_gateway` for other gateways' checkout pages (e.g. Mpesa).
+		# For Stripe the gateway is this controller, and the token validators reject unknown keys.
+		data.pop("payment_gateway", None)
 		if not data.get("_legacy", None):
 			try:
 				if payment_type := data.get("_payment_type"):
