@@ -1,0 +1,140 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:gateway_name",
+ "beta": 1,
+ "creation": "2026-07-21 11:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "gateway_name",
+  "platform_section",
+  "api_base_url",
+  "shop_id",
+  "credentials_section",
+  "mode",
+  "column_break_credentials",
+  "test_password",
+  "production_password",
+  "notifications_section",
+  "webhook_url"
+ ],
+ "fields": [
+  {
+   "fieldname": "gateway_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Payment Gateway Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "platform_section",
+   "fieldtype": "Section Break",
+   "label": "Platform"
+  },
+  {
+   "default": "https://api.lyra.com",
+   "description": "REST API endpoint. Lyra Collect: https://api.lyra.com. The same integration works for other Lyra (krypton) platforms: PayZen https://api.payzen.eu, Systempay https://api.systempay.fr.",
+   "fieldname": "api_base_url",
+   "fieldtype": "Data",
+   "label": "API Base URL",
+   "reqd": 1
+  },
+  {
+   "description": "The shop identifier, used as the REST API username (Back Office Expert > Paramétrage > Boutique > Clés d'API REST).",
+   "fieldname": "shop_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Shop ID",
+   "reqd": 1
+  },
+  {
+   "fieldname": "credentials_section",
+   "fieldtype": "Section Break",
+   "label": "Mode & Credentials"
+  },
+  {
+   "default": "Test",
+   "fieldname": "mode",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Mode",
+   "options": "Test\nProduction",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_credentials",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "REST API password for TEST mode. Also used to verify the IPN signature.",
+   "fieldname": "test_password",
+   "fieldtype": "Password",
+   "label": "Test Password"
+  },
+  {
+   "description": "REST API password for PRODUCTION mode. Also used to verify the IPN signature.",
+   "fieldname": "production_password",
+   "fieldtype": "Password",
+   "label": "Production Password"
+  },
+  {
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Notifications"
+  },
+  {
+   "description": "Register this URL in the Lyra Back Office Expert (Paramétrage > Règles de notifications > \"URL de notification à la fin du paiement\"), in the REST API section, for both TEST and PRODUCTION. Recommended but not required: payments also settle by polling.",
+   "fieldname": "webhook_url",
+   "fieldtype": "Small Text",
+   "label": "Notification (IPN) URL",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [
+  {
+   "group": "Payment Gateways",
+   "link_doctype": "Payment Gateway",
+   "link_fieldname": "gateway_controller"
+  }
+ ],
+ "modified": "2026-07-21 11:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Payment Gateways",
+ "name": "Lyra Settings",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "select": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager",
+   "select": 1,
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
