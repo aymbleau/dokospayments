@@ -10,7 +10,10 @@ from urllib.parse import urlencode
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from payments.payment_gateways.doctype.lyra_settings.lyra_controller import LyraController
+from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
+	_REDIRECT_TIMEOUT_SECONDS,
+	LyraController,
+)
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	parse_ipn_body,
 	to_minor_units,
@@ -139,6 +142,9 @@ class TestLyraController(FrappeTestCase):
 		self.assertEqual(body["orderId"], psl.correlation_id)
 		self.assertEqual(body["channelOptions"], {"channelType": "URL"})
 		self.assertEqual(body["returnUrl"], f"https://site.test/payment-return?psl={psl.correlation_id}")
+		# Lyra auto-redirects the buyer back to returnUrl instead of leaving them on its confirmation page.
+		self.assertEqual(body["redirectSuccessTimeout"], _REDIRECT_TIMEOUT_SECONDS)
+		self.assertEqual(body["redirectErrorTimeout"], _REDIRECT_TIMEOUT_SECONDS)
 		self.assertEqual(body["metadata"]["psl"], psl.correlation_id)
 
 	def test_start_returns_the_hosted_url(self):

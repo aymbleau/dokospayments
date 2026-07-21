@@ -52,6 +52,14 @@ _STATUS = {
 # than let the reconciler poll it until its 72h error deadline.
 _ABANDON_AFTER_MINUTES = 60
 
+# Seconds Lyra waits on its own confirmation page before redirecting the buyer back to `returnUrl`.
+# Without it, the buyer is left on Lyra's page behind a manual "return to shop" button and never
+# reaches `/payment-return` (so settlement waits on the reconciler / IPN). A short delay lets the buyer
+# read Lyra's confirmation and gives the transaction time to settle before the return page re-polls.
+# Applies to both accepted and refused payments — both land on `/payment-return`, which re-polls the
+# authoritative state. Range accepted by Lyra: 0-300.
+_REDIRECT_TIMEOUT_SECONDS = 3
+
 
 class LyraController(PaymentController):
 	def _idempotency_key(self, psl):
@@ -68,6 +76,8 @@ class LyraController(PaymentController):
 			"orderId": psl.correlation_id,
 			"channelOptions": {"channelType": "URL"},
 			"returnUrl": get_url(f"/payment-return?psl={psl.correlation_id}"),
+			"redirectSuccessTimeout": _REDIRECT_TIMEOUT_SECONDS,
+			"redirectErrorTimeout": _REDIRECT_TIMEOUT_SECONDS,
 			"metadata": {
 				"psl": psl.correlation_id,
 				"reference_doctype": tx_data.reference_doctype,
