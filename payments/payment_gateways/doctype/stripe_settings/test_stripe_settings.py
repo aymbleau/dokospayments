@@ -1,9 +1,44 @@
 # Copyright (c) 2018, Frappe Technologies and Contributors
 # See license.txt
 
+import frappe
 
+from payments.payment_gateways.doctype.stripe_settings.stripe_data_handler import StripeDataHandler
 from payments.tests.utils import PaymentsTestSuite
 
 
 class TestStripeSettings(PaymentsTestSuite):
-	pass
+	def _settings(self):
+		settings = frappe.new_doc("Stripe Settings")
+		settings.gateway_name = "_test_extra_keys"
+		settings.secret_key = "sk_test_extra_keys"
+		settings.publishable_key = "pk_test_extra_keys"
+		return settings
+
+	def _payment_request_kwargs(self):
+		# Mirrors PaymentRequest.get_payment_url, which includes `payment_gateway` in the
+		# payment data for the benefit of other gateways' checkout pages.
+		return {
+			"amount": 46.8,
+			"title": "_Test Company",
+			"description": "_Test subscription invoice",
+			"reference_doctype": "Payment Request",
+			"reference_docname": "_test-pr-0001",
+			"payer_email": "john.doe@example.com",
+			"payer_name": "John Doe",
+			"order_id": "_test-pr-0001",
+			"currency": "EUR",
+			"payment_key": "_test-payment-key",
+			"payment_gateway": "Stripe-_test_extra_keys",
+		}
+
+	def test_get_payment_url_generates_signed_token_in_setup_mode(self):
+		"""A subscription Payment Request sends a `payment_gateway` key that the strict setup-mode
+		validator rejects. Without the fix, token generation raises ExtraKeys and get_payment_url
+		silently falls back to the legacy unsigned URL — so assert we still get a signed token."""
+		settings = self._settings()
+		url = settings.get_payment_url(**self._payment_request_kwargs(), _payment_type="offline")
+
+		self.assertIn("token=", url, msg=f"Expected a tokenized checkout URL, got legacy fallback: {url}")
+		decoded = StripeDataHandler.FromController(settings)._decode_from_token(url.split("token=", 1)[1])
+		self.assertEqual(decoded["mode"], "setup")
