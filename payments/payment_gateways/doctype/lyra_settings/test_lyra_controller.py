@@ -275,6 +275,35 @@ class TestLyraController(FrappeTestCase):
 			SessionStates.PARTIALLY_REFUNDED,
 		)
 
+	def test_map_remote_state_void_after_paid_is_a_refund(self):
+		"""Refunding a not-yet-captured payment cancels its DEBIT (no CREDIT is issued). On an
+		already-Paid session that is a full reversal → Refunded, not a chargeback."""
+		controller = self._controller()
+		controller.psl = self._psl(amount=50, currency="EUR")
+		controller.psl.transition(SessionStates.PAID, source="webhook")
+
+		decoded = {
+			"kr-answer": _payment_answer(
+				"ord1",
+				[
+					{
+						"uuid": "u1",
+						"operationType": "DEBIT",
+						"status": "UNPAID",
+						"detailedStatus": "CANCELLED",
+					}
+				],
+			)
+		}
+		self.assertEqual(controller._map_remote_state(decoded), SessionStates.REFUNDED)
+		# No spurious "chargeback" issue is opened for a legitimate void.
+		self.assertFalse(
+			frappe.db.exists(
+				"Payment Reconciliation Issue",
+				{"payment_session_log": controller.psl.name, "status": "Open"},
+			)
+		)
+
 	def test_post_paid_failure_holds_state_and_opens_an_issue(self):
 		psl = self._psl(amount=50, currency="EUR", gateway_reference="ord1")
 		psl.transition(SessionStates.PAID, source="webhook")
@@ -353,3 +382,54 @@ class TestLyraController(FrappeTestCase):
 		self.assertTrue(psl.terminal)
 		# The DEBIT transaction uuid is captured for refunds.
 		self.assertEqual(psl.gateway_charge_id, "txn-uuid")
+
+	# ---- refunds ---------------------------------------------------------
+	def test_refund_defaults_to_the_full_session_amount(self):
+		psl = self._psl(amount=50.00, currency="EUR", gateway_charge_id="txn-uuid")
+		controller = self._controller()
+		refund_api = controller.settings.get_transactions_api.return_value
+
+		controller._refund(psl)
+
+		refund_api.cancel_or_refund.assert_called_once()
+		args, kwargs = refund_api.cancel_or_refund.call_args
+		self.assertEqual(args[0], "txn-uuid")
+		self.assertEqual(args[1], 5000)  # 50.00 EUR in minor units
+		self.assertEqual(args[2], "EUR")
+		self.assertIn("comment", kwargs)
+
+	def test_refund_passes_a_partial_amount_through(self):
+		psl = self._psl(amount=50.00, currency="EUR", gateway_charge_id="txn-uuid")
+		controller = self._controller()
+		refund_api = controller.settings.get_transactions_api.return_value
+
+		controller._refund(psl, amount=20.00)
+
+		self.assertEqual(refund_api.cancel_or_refund.call_args.args[1], 2000)  # 20.00, not the full 5000
+
+	def test_refund_without_a_captured_transaction_is_rejected(self):
+		psl = self._psl(amount=50.00, currency="EUR")  # no gateway_charge_id
+		controller = self._controller()
+		with self.assertRaises(frappe.ValidationError):
+			controller._refund(psl)
+		controller.settings.get_transactions_api.return_value.cancel_or_refund.assert_not_called()
+
+	def test_refund_rejects_a_non_positive_amount(self):
+		psl = self._psl(amount=50.00, currency="EUR", gateway_charge_id="txn-uuid")
+		controller = self._controller()
+		with self.assertRaises(frappe.ValidationError):
+			controller._refund(psl, amount=0)
+		controller.settings.get_transactions_api.return_value.cancel_or_refund.assert_not_called()
+
+	def test_refund_button_recognises_lyra_as_refund_capable(self):
+		"""The generalized Payment Entry refund button lights up for any v2 gateway that overrides
+		``_refund`` — Lyra does; a v2 gateway that does not (Stripe) is left on the v1 path."""
+		from payments.overrides.payment_entry import _controller_supports_refund
+
+		self.assertTrue(_controller_supports_refund(GATEWAY))
+
+		if not frappe.db.exists("Payment Gateway", "_Test Stripe V2"):
+			frappe.get_doc(
+				{"doctype": "Payment Gateway", "gateway": "_Test Stripe V2", "gateway_settings": "Stripe Settings"}
+			).insert(ignore_permissions=True)
+		self.assertFalse(_controller_supports_refund("_Test Stripe V2"))
