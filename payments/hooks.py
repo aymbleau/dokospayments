@@ -160,6 +160,7 @@ payment_v2_controllers = {
 	"GoCardless Settings": "payments.payment_gateways.doctype.gocardless_settings.gocardless_controller.GoCardlessController",
 	"PayPal Settings": "payments.payment_gateways.doctype.paypal_settings.paypal_controller.PayPalController",
 	"HelloAsso Settings": "payments.payment_gateways.doctype.helloasso_settings.helloasso_controller.HelloAssoController",
+	"Lyra Settings": "payments.payment_gateways.doctype.lyra_settings.lyra_controller.LyraController",
 }
 
 # Testing

@@ -154,6 +154,19 @@
    "icon": "link-2",
    "indent": 0,
    "keep_closed": 0,
+   "label": "Lyra Settings",
+   "link_to": "Lyra Settings",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "doc_view": "",
+   "icon": "link-2",
+   "indent": 0,
+   "keep_closed": 0,
    "label": "Mpesa Settings",
    "link_to": "Mpesa Settings",
    "link_type": "DocType",
@@ -252,7 +265,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-03-08 11:36:37.358508",
+ "modified": "2026-07-22 15:10:00.000000",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "Payment Gateways",

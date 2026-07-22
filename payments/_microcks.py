@@ -30,12 +30,14 @@ _MICROCKS_SERVICES = {
 	"Braintree": "Braintree+API/1.0.0",
 	"PayPal": "PayPal+API/2.0.0",
 	"HelloAsso": "HelloAsso+API/5.0.0",
+	"Lyra": "Lyra+API/4.0.0",
 }
 
 # The real bases each gateway falls back to when Microcks is not configured. They live here so the
 # call sites read as "mock or real" in one expression, and so the seam owns the whole decision.
 STRIPE_API_BASE = "https://api.stripe.com"
 STANCER_API_BASE = "https://api.stancer.com/v2/"
+LYRA_API_BASE = "https://api.lyra.com"
 
 
 def microcks_base_url(kind: str) -> str | None:
@@ -58,6 +60,18 @@ def stancer_base_url() -> str:
 	"""Stancer's API base, mock or real. Always ends with ``/`` — callers do ``f"{base}{path}"``."""
 	mock = microcks_base_url("Stancer")
 	return f"{mock}/" if mock else STANCER_API_BASE
+
+
+def lyra_base_url(settings) -> str:
+	"""Lyra's API base, mock or real. No trailing slash — callers append ``/api-payment/V4/...``.
+
+	The real base is per-shop (``api_base_url`` on the settings, so PayZen/Systempay work too); it falls
+	back to Lyra Collect when unset.
+	"""
+	mock = microcks_base_url("Lyra")
+	if mock:
+		return mock
+	return (getattr(settings, "api_base_url", None) or LYRA_API_BASE).rstrip("/")
 
 
 def patch_gocardless_client(client) -> None:

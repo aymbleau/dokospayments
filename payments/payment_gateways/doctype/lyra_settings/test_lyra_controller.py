@@ -1,0 +1,355 @@
+# Copyright (c) 2026, Dokos SAS and contributors
+# For license information, please see license.txt
+
+import hmac
+import json
+from hashlib import sha256
+from unittest.mock import MagicMock, patch
+from urllib.parse import urlencode
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
+	_REDIRECT_TIMEOUT_SECONDS,
+	LyraController,
+)
+from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
+	parse_ipn_body,
+	to_minor_units,
+	verify_kr_hash,
+)
+from payments.types import RemoteServerInitiationPayload, SessionStates, TxData
+
+GATEWAY = "_Test Lyra V2"
+PASSWORD = "testpassword_DEMOPRIVATEKEY"
+
+
+def _payment_answer(order_id, transactions, order_status="PAID"):
+	"""A V4/Payment-shaped kr-answer. The escaped ``\\/`` in _type exercises the hash unescape."""
+	return {
+		"shopId": "12345678",
+		"orderStatus": order_status,
+		"orderCycle": "CLOSED",
+		"orderDetails": {"orderId": order_id, "_type": "V4\\/OrderDetails"},
+		"transactions": transactions,
+		"_type": "V4\\/Payment",
+	}
+
+
+def _signed_ipn(answer: dict, password: str, fmt: str = "json") -> str:
+	"""Build a signed IPN body (JSON or form-encoded), hashing the kr-answer exactly as Lyra does."""
+	kr_answer = json.dumps(answer, separators=(",", ":"))
+	kr_hash = hmac.new(password.encode(), kr_answer.replace("\\/", "/").encode(), sha256).hexdigest()
+	fields = {"kr-answer": kr_answer, "kr-hash": kr_hash, "kr-hash-key": "password"}
+	return json.dumps(fields) if fmt == "json" else urlencode(fields)
+
+
+class TestLyraController(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("Payment Gateway", GATEWAY):
+			frappe.get_doc(
+				{"doctype": "Payment Gateway", "gateway": GATEWAY, "gateway_settings": "Lyra Settings"}
+			).insert(ignore_permissions=True)
+
+	def setUp(self):
+		frappe.db.delete("Payment Session Log Line")
+		frappe.db.delete("Payment Session Log")
+
+	def _psl(self, **kwargs):
+		psl = frappe.new_doc("Payment Session Log")
+		psl.payment_gateway = GATEWAY
+		for key, value in kwargs.items():
+			setattr(psl, key, value)
+		psl.insert(ignore_permissions=True)
+		return psl
+
+	def _controller(self, **settings_attrs):
+		settings = MagicMock()
+		settings.get_api_password.return_value = PASSWORD
+		for key, value in settings_attrs.items():
+			setattr(settings, key, value)
+		return LyraController(GATEWAY, settings=settings)
+
+	# ---- registration ----------------------------------------------------
+	def test_is_v2_gateway(self):
+		from payments.utils import is_v2_gateway
+
+		self.assertTrue(is_v2_gateway(GATEWAY))
+
+	# ---- pure helpers ----------------------------------------------------
+	def test_to_minor_units(self):
+		self.assertEqual(to_minor_units(50.00, "EUR"), 5000)
+		self.assertEqual(to_minor_units(9.90, "EUR"), 990)
+		# JPY has no minor unit: the amount is already integral.
+		self.assertEqual(to_minor_units(500, "JPY"), 500)
+		# KWD has three decimal places.
+		self.assertEqual(to_minor_units(1.234, "KWD"), 1234)
+
+	def test_verify_kr_hash_unescapes_before_hashing(self):
+		answer = _payment_answer("ord1", [{"uuid": "u1", "status": "PAID", "detailedStatus": "AUTHORISED"}])
+		kr_answer = json.dumps(answer, separators=(",", ":"))
+		self.assertIn("\\/", kr_answer)  # the body really does contain escaped slashes
+
+		good = hmac.new(PASSWORD.encode(), kr_answer.replace("\\/", "/").encode(), sha256).hexdigest()
+		self.assertTrue(verify_kr_hash(kr_answer, good, PASSWORD))
+
+		# A hash computed over the still-escaped string (i.e. forgetting to unescape) must be rejected.
+		wrong = hmac.new(PASSWORD.encode(), kr_answer.encode(), sha256).hexdigest()
+		self.assertFalse(verify_kr_hash(kr_answer, wrong, PASSWORD))
+
+		# Tampering with the body invalidates the signature.
+		self.assertFalse(verify_kr_hash(kr_answer + " ", good, PASSWORD))
+		# Missing inputs never verify.
+		self.assertFalse(verify_kr_hash(kr_answer, "", PASSWORD))
+
+	def test_parse_ipn_body_handles_both_envelopes(self):
+		answer = _payment_answer("ord1", [{"uuid": "u1", "status": "PAID", "detailedStatus": "AUTHORISED"}])
+		for fmt in ("json", "form"):
+			with self.subTest(fmt=fmt):
+				decoded = parse_ipn_body(_signed_ipn(answer, PASSWORD, fmt=fmt))
+				self.assertEqual(decoded["kr-answer"]["orderStatus"], "PAID")
+				self.assertEqual(decoded["kr-answer"]["orderDetails"]["orderId"], "ord1")
+				self.assertTrue(decoded["kr-answer-raw"])
+				self.assertTrue(decoded["kr-hash"])
+
+	# ---- initiate / start ------------------------------------------------
+	def test_initiate_creates_a_payment_order(self):
+		controller = self._controller()
+		controller.settings.get_charges_api.return_value.create_payment_order.return_value = {
+			"orderId": None,  # Lyra echoes orderId; falls back to correlation_id when absent
+			"paymentURL": "https://lyra.test/pay/xyz",
+			"paymentOrderId": "po_1",
+		}
+		psl = self._psl()
+		tx = TxData(amount=50.00, currency="EUR", reference_doctype="User", reference_docname="Administrator")
+
+		with patch(
+			"payments.payment_gateways.doctype.lyra_settings.lyra_controller.get_url",
+			side_effect=lambda u: "https://site.test" + u,
+		):
+			payload = controller._initiate(psl, tx)
+
+		self.assertIsInstance(payload, RemoteServerInitiationPayload)
+		self.assertEqual(payload.redirect_url, "https://lyra.test/pay/xyz")
+		self.assertEqual(payload.gateway_reference, psl.correlation_id)
+
+		body = controller.settings.get_charges_api.return_value.create_payment_order.call_args.args[0]
+		self.assertEqual(body["amount"], 5000)
+		self.assertEqual(body["currency"], "EUR")
+		self.assertEqual(body["orderId"], psl.correlation_id)
+		self.assertEqual(body["channelOptions"], {"channelType": "URL"})
+		self.assertEqual(body["returnUrl"], f"https://site.test/payment-return?psl={psl.correlation_id}")
+		# Lyra auto-redirects the buyer back to returnUrl instead of leaving them on its confirmation page.
+		self.assertEqual(body["redirectSuccessTimeout"], _REDIRECT_TIMEOUT_SECONDS)
+		self.assertEqual(body["redirectErrorTimeout"], _REDIRECT_TIMEOUT_SECONDS)
+		self.assertEqual(body["metadata"]["psl"], psl.correlation_id)
+
+	def test_start_returns_the_hosted_url(self):
+		psl = self._psl()
+		psl.db_set("initiation_payload", frappe.as_json({"paymentURL": "https://lyra.test/pay/xyz"}))
+		psl.reload()
+		self.assertEqual(self._controller()._start(psl), "https://lyra.test/pay/xyz")
+
+	# ---- webhook authenticity --------------------------------------------
+	def test_verify_webhook_signature(self):
+		controller = self._controller()
+		answer = _payment_answer("ord1", [{"uuid": "u1", "status": "PAID", "detailedStatus": "AUTHORISED"}])
+
+		request = MagicMock()
+		request.get_data.return_value = _signed_ipn(answer, PASSWORD, fmt="form")
+		self.assertTrue(controller._verify_webhook_signature(request))
+
+		# Wrong password → rejected.
+		controller.settings.get_api_password.return_value = "the-wrong-password"
+		self.assertFalse(controller._verify_webhook_signature(request))
+
+	# ---- event parsing ---------------------------------------------------
+	def test_parse_webhook_event_synthesises_a_stable_event_id(self):
+		controller = self._controller()
+		authorized = {
+			"kr-answer": _payment_answer(
+				"ord1", [{"uuid": "u1", "status": "PAID", "detailedStatus": "AUTHORISED"}]
+			)
+		}
+
+		first, ref, _decoded = controller._parse_webhook_event(authorized)
+		retry, _ref, _decoded = controller._parse_webhook_event(authorized)
+		self.assertEqual(first, retry)  # a Lyra retry collides → dropped as duplicate
+		self.assertEqual(ref, "ord1")
+
+		# A genuinely later state for the same transaction must not collide.
+		captured = {
+			"kr-answer": _payment_answer(
+				"ord1", [{"uuid": "u1", "status": "PAID", "detailedStatus": "CAPTURED"}]
+			)
+		}
+		later, _ref, _decoded = controller._parse_webhook_event(captured)
+		self.assertNotEqual(first, later)
+
+	def test_find_session_log_by_order_id_and_metadata(self):
+		psl = self._psl()
+		controller = self._controller()
+
+		by_order = {"kr-answer": {"orderDetails": {"orderId": psl.correlation_id}}}
+		self.assertEqual(controller.find_session_log(by_order), psl.name)
+
+		by_metadata = {"kr-answer": {"metadata": {"psl": psl.correlation_id}}}
+		self.assertEqual(controller.find_session_log(by_metadata), psl.name)
+
+	# ---- state mapping ---------------------------------------------------
+	def test_map_remote_state(self):
+		controller = self._controller()
+		cases = {
+			"AUTHORISED": SessionStates.PAID,
+			"CAPTURED": SessionStates.PAID,
+			"ACCEPTED": SessionStates.PAID,
+			"PRE_AUTHORISED": SessionStates.PAID,
+			"AUTHORISED_TO_VALIDATE": SessionStates.PROCESSING,  # manual validation is NOT paid
+			"WAITING_AUTHORISATION": SessionStates.PROCESSING,
+			"UNDER_VERIFICATION": SessionStates.PROCESSING,
+			"REFUSED": SessionStates.FAILED,
+			"CANCELLED": SessionStates.FAILED,
+			"EXPIRED": SessionStates.FAILED,
+		}
+		for detailed, expected in cases.items():
+			with self.subTest(detailed=detailed):
+				status = (
+					"PAID"
+					if expected == SessionStates.PAID
+					else ("UNPAID" if expected == SessionStates.FAILED else "RUNNING")
+				)
+				decoded = {
+					"kr-answer": _payment_answer(
+						"ord1",
+						[
+							{
+								"uuid": "u1",
+								"operationType": "DEBIT",
+								"status": status,
+								"detailedStatus": detailed,
+							}
+						],
+					)
+				}
+				self.assertEqual(controller._map_remote_state(decoded), expected)
+
+	def test_map_remote_state_abandoned(self):
+		decoded = {"kr-answer": _payment_answer("ord1", [], order_status="ABANDONED")}
+		self.assertEqual(self._controller()._map_remote_state(decoded), SessionStates.ABANDONED)
+
+	def test_map_remote_state_refunds(self):
+		controller = self._controller()
+		controller.psl = self._psl(amount=50, currency="EUR")
+
+		debit = {
+			"uuid": "u1",
+			"operationType": "DEBIT",
+			"status": "PAID",
+			"detailedStatus": "CAPTURED",
+			"amount": 5000,
+		}
+		full_credit = {
+			"uuid": "c1",
+			"operationType": "CREDIT",
+			"status": "PAID",
+			"detailedStatus": "CAPTURED",
+			"amount": 5000,
+		}
+		partial_credit = {
+			"uuid": "c2",
+			"operationType": "CREDIT",
+			"status": "PAID",
+			"detailedStatus": "CAPTURED",
+			"amount": 2000,
+		}
+
+		self.assertEqual(
+			controller._map_remote_state({"kr-answer": _payment_answer("ord1", [debit, full_credit])}),
+			SessionStates.REFUNDED,
+		)
+		self.assertEqual(
+			controller._map_remote_state({"kr-answer": _payment_answer("ord1", [debit, partial_credit])}),
+			SessionStates.PARTIALLY_REFUNDED,
+		)
+
+	def test_post_paid_failure_holds_state_and_opens_an_issue(self):
+		psl = self._psl(amount=50, currency="EUR", gateway_reference="ord1")
+		psl.transition(SessionStates.PAID, source="webhook")
+		controller = self._controller()
+		controller.psl = psl
+
+		decoded = {
+			"kr-answer": _payment_answer(
+				"ord1",
+				[
+					{
+						"uuid": "u1",
+						"operationType": "DEBIT",
+						"status": "UNPAID",
+						"detailedStatus": "CAPTURE_FAILED",
+					}
+				],
+			)
+		}
+		self.assertEqual(controller._map_remote_state(decoded), SessionStates.PAID)
+		self.assertTrue(
+			frappe.db.exists(
+				"Payment Reconciliation Issue", {"payment_session_log": psl.name, "status": "Open"}
+			)
+		)
+
+	# ---- reconciler poll -------------------------------------------------
+	def test_fetch_remote_state_reads_the_order(self):
+		psl = self._psl(gateway_reference="ord1")
+		controller = self._controller()
+		controller.settings.get_orders_api.return_value.get.return_value = _payment_answer(
+			"ord1",
+			[{"uuid": "u1", "operationType": "DEBIT", "status": "PAID", "detailedStatus": "AUTHORISED"}],
+		)
+		state, payload = controller._fetch_remote_state(psl)
+		self.assertEqual(state, SessionStates.PAID)
+		self.assertTrue(payload["_polled"])
+
+	def test_fetch_remote_state_abandons_an_order_with_no_transaction(self):
+		psl = self._psl(gateway_reference="ord1")
+		controller = self._controller()
+		controller.settings.get_orders_api.return_value.get.return_value = {"transactions": []}
+
+		state, _payload = controller._fetch_remote_state(psl)
+		self.assertEqual(state, SessionStates.PROCESSING)  # fresh: the payer may still be on Lyra
+
+		psl.db_set("creation", "2020-01-01 00:00:00")
+		psl.reload()
+		state, _payload = controller._fetch_remote_state(psl)
+		self.assertEqual(state, SessionStates.ABANDONED)
+
+	# ---- end to end through the state machine ----------------------------
+	def test_process_response_drives_the_session_to_paid(self):
+		psl = self._psl(gateway_reference="ord1", amount=50, currency="EUR")
+		controller = self._controller()
+		decoded = {
+			"kr-answer": _payment_answer(
+				"ord1",
+				[
+					{
+						"uuid": "txn-uuid",
+						"operationType": "DEBIT",
+						"status": "PAID",
+						"detailedStatus": "AUTHORISED",
+						"amount": 5000,
+					}
+				],
+			)
+		}
+
+		with patch.object(controller, "_reference_document", return_value=None):
+			controller.process_response(psl, decoded, "webhook")
+
+		psl.reload()
+		self.assertEqual(psl.status, SessionStates.PAID.value)
+		self.assertTrue(psl.terminal)
+		# The DEBIT transaction uuid is captured for refunds.
+		self.assertEqual(psl.gateway_charge_id, "txn-uuid")
