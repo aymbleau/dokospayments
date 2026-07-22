@@ -248,7 +248,7 @@ class PayPalController(PaymentController):
 		"""
 		from frappe.utils import add_days, nowdate
 
-		from payments.payouts import book_payout_journal_entry, create_payout_from_data
+		from payments.payouts import create_payout_from_data
 
 		day = add_days(nowdate(), -1)
 		if frappe.db.exists("Payout", {"gateway_payout_id": day, "docstatus": 1}):
@@ -262,7 +262,7 @@ class PayPalController(PaymentController):
 		if payout.docstatus != 0:
 			return
 
-		book_payout_journal_entry(payout)
+		# on_submit already books the clearing entry — booking here too would double it.
 		payout.submit()
 
 

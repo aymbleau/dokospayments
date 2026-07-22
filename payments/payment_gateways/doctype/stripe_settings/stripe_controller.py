@@ -205,7 +205,7 @@ class StripeController(PaymentController):
 		"""
 		import frappe
 
-		from payments.payouts import book_payout_journal_entry, create_payout_from_data
+		from payments.payouts import create_payout_from_data
 
 		self.settings.run_method("configure_stripe")
 		payouts = self.settings.stripe.Payout.list(status="paid", limit=100)
@@ -223,7 +223,7 @@ class StripeController(PaymentController):
 			if payout.docstatus != 0:
 				continue
 
-			book_payout_journal_entry(payout)
+			# on_submit already books the clearing entry — booking here too would double it.
 			payout.submit()
 
 	# ---- reconciler poll ------------------------------------------------
