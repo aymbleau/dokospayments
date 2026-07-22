@@ -1,6 +1,8 @@
 # Copyright (c) 2025, Dokos SAS and contributors
 # For license information, please see license.txt
 
+from unittest.mock import MagicMock, patch
+
 import frappe
 from erpnext.accounts.doctype.account.test_account import create_account
 from frappe.tests.utils import FrappeTestCase
@@ -143,3 +145,32 @@ class TestPayout(FrappeTestCase):
 		psl.reload()
 		self.assertFalse(psl.payout)
 		self.assertEqual(frappe.db.get_value("Journal Entry", payout.journal_entry, "docstatus"), 2)
+
+	def test_sync_payouts_books_each_payout_once(self):
+		"""Regression for #39: a real sync_payouts submission must book exactly one entry, not two."""
+		from payments.payment_gateways.doctype.stripe_settings.stripe_controller import StripeController
+
+		payout = self._make_payout(
+			"po_once_1",
+			[{"gross_amount": 100, "fee_amount": 3, "net_amount": 97, "gateway_reference": "ch_once_1"}],
+		)
+
+		settings = MagicMock()
+		settings.stripe.Payout.list.return_value = {"data": [{"id": "po_once_1"}]}
+		controller = StripeController(payout.payment_gateway, settings=settings)
+
+		with (
+			patch.object(controller, "_fetch_payout", return_value={"gateway_payout_id": "po_once_1"}),
+			patch("payments.payouts.create_payout_from_data", return_value=payout.name),
+		):
+			controller.sync_payouts()
+
+		payout.reload()
+		self.assertEqual(payout.docstatus, 1)
+		self.assertTrue(payout.journal_entry)
+
+		# book_payout_journal_entry stamps the payout id on cheque_no, so one entry means one booking.
+		booked = frappe.get_all(
+			"Journal Entry", filters={"cheque_no": "po_once_1", "docstatus": 1}, pluck="name"
+		)
+		self.assertEqual(booked, [payout.journal_entry])

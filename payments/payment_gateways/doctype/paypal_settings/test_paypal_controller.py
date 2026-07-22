@@ -226,3 +226,28 @@ class TestPayPalController(FrappeTestCase):
 		self.assertAlmostEqual(data["items"][0]["fee_amount"], 3.40)
 		self.assertAlmostEqual(data["items"][0]["net_amount"], 96.60)
 		self.assertAlmostEqual(data["total_fees"], 3.40)
+
+	def test_sync_payouts_submits_without_double_booking(self):
+		"""Regression for #39: sync_payouts must only submit the payout, never book the entry itself."""
+		controller = self._controller()
+
+		submitted, booked = [], []
+
+		def fake_get_doc(doctype, name):
+			doc = frappe._dict(name=name, docstatus=0)
+			doc.submit = lambda: submitted.append(name)
+			return doc
+
+		with (
+			patch.object(
+				controller, "_fetch_payout", return_value={"items": [{"gateway_reference": "TXN-1"}]}
+			),
+			patch("payments.payouts.create_payout_from_data", return_value="PAYOUT-1"),
+			patch("payments.payouts.book_payout_journal_entry", side_effect=lambda p: booked.append(p.name)),
+			patch("frappe.get_doc", side_effect=fake_get_doc),
+			patch("frappe.db.exists", return_value=False),
+		):
+			controller.sync_payouts()
+
+		self.assertEqual(submitted, ["PAYOUT-1"])
+		self.assertEqual(booked, [])  # booking is on_submit's responsibility, not sync_payouts'

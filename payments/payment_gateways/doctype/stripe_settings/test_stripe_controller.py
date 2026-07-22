@@ -178,12 +178,19 @@ class TestStripeController(FrappeTestCase):
 		self.assertEqual(_match_psl("cs_test_1"), psl.name)
 		self.assertIsNone(_match_psl("ch_unknown"))
 
-	def test_sync_payouts_books_paid_payouts_once(self):
+	def test_sync_payouts_submits_each_payout_without_double_booking(self):
+		"""Regression for #39: sync_payouts must only submit each payout, never book the entry itself."""
 		settings = MagicMock()
 		settings.stripe.Payout.list.return_value = {"data": [{"id": "po_1"}, {"id": "po_2"}]}
 		controller = StripeController(GATEWAY, settings=settings)
 
-		booked = []
+		submitted, booked = [], []
+
+		def fake_get_doc(doctype, name):
+			doc = frappe._dict(name=name, docstatus=0)
+			doc.submit = lambda: submitted.append(name)
+			return doc
+
 		with (
 			patch.object(controller, "_fetch_payout", side_effect=lambda pid: {"gateway_payout_id": pid}),
 			patch(
@@ -191,15 +198,13 @@ class TestStripeController(FrappeTestCase):
 				side_effect=lambda gw, data: data["gateway_payout_id"],
 			),
 			patch("payments.payouts.book_payout_journal_entry", side_effect=lambda p: booked.append(p.name)),
-			patch("frappe.get_doc") as get_doc,
+			patch("frappe.get_doc", side_effect=fake_get_doc),
 			patch("frappe.db.exists", return_value=False),
 		):
-			get_doc.side_effect = lambda dt, name: frappe._dict(
-				{"name": name, "docstatus": 0, "submit": lambda: None}
-			)
 			controller.sync_payouts()
 
-		self.assertEqual(booked, ["po_1", "po_2"])
+		self.assertEqual(submitted, ["po_1", "po_2"])
+		self.assertEqual(booked, [])  # booking is on_submit's responsibility, not sync_payouts'
 
 	def test_sync_payouts_skips_already_booked(self):
 		settings = MagicMock()
