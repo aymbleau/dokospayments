@@ -16,7 +16,7 @@ payment orders) is a signed fast-path on top of that, verified with the shop pas
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, cint, get_datetime, get_url, now_datetime
+from frappe.utils import add_to_date, cint, flt, get_datetime, get_url, now_datetime
 
 from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
@@ -167,11 +167,36 @@ class LyraController(PaymentController):
 		return state, {"_polled": True, "transactions": transactions}
 
 	def _capture_gateway_ids(self, psl, payload) -> None:
-		"""Record the first DEBIT transaction's uuid — that is what a refund (M2) acts on."""
+		"""Record the first DEBIT transaction's uuid — that is what a refund acts on."""
 		if psl.get("gateway_charge_id"):
 			return
 		if uuid := _first_debit_uuid(payload):
 			psl.db_set("gateway_charge_id", uuid)
+
+	# ---- refunds ---------------------------------------------------------
+	def _refund(self, psl, amount=None) -> dict:
+		"""Ask Lyra to refund (or cancel, if not yet captured) the transaction behind this session.
+
+		Lyra supports partial refunds, so ``amount`` (a decimal in the session currency) is passed
+		through when given; without it the whole session amount is refunded. This only *asks* for the
+		refund — the session moves to Refunded / Partially Refunded once the resulting CREDIT
+		transaction is observed by the next ``Order/Get`` poll or the operation IPN (see
+		``_state_from_answer``), not here.
+		"""
+		uuid = psl.get("gateway_charge_id")
+		if not uuid:
+			frappe.throw(_("This payment has no Lyra transaction to refund."))
+
+		refund_amount = flt(amount) if amount is not None else flt(psl.amount)
+		if refund_amount <= 0:
+			frappe.throw(_("The refund amount must be positive."))
+
+		return self.settings.get_transactions_api().cancel_or_refund(
+			uuid,
+			to_minor_units(refund_amount, psl.currency),
+			psl.currency,
+			comment=_("Refund of {0}").format(psl.reference_docname or psl.name),
+		)
 
 	# ---- state mapping ---------------------------------------------------
 	def _state_from_answer(self, answer: dict) -> SessionStates:
@@ -192,6 +217,19 @@ class LyraController(PaymentController):
 			return SessionStates.ABANDONED
 
 		debits = [t for t in transactions if not _is_credit(t)]
+
+		# Lyra reverses a not-yet-captured payment by cancelling its DEBIT transaction instead of
+		# issuing a CREDIT. On a session we already booked as Paid that is a full reversal (a void from
+		# a refund/cancel request), not a decline — settle it as Refunded so the refund lands, rather
+		# than letting the post-paid guard mistake it for a chargeback. Expiry / capture failure stay
+		# genuine post-paid failures and keep going through that guard.
+		if (
+			self.psl
+			and self.psl.status == SessionStates.PAID.value
+			and any((t.get("detailedStatus") or "").upper() == "CANCELLED" for t in debits)
+		):
+			return SessionStates.REFUNDED
+
 		chosen = next((t for t in debits if _txn_state(t) == SessionStates.PAID), None)
 		if chosen is None and debits:
 			chosen = debits[0]
