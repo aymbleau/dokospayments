@@ -2,7 +2,10 @@ import frappe
 from frappe import _
 from frappe.utils import flt, nowdate
 
+from payments.controllers.payment_controller import PaymentController, get_v2_controller_class
 from payments.payment_gateways.doctype.stancer_settings.stancer_settings import PAYMENT_STATUSES
+from payments.types import SessionStates
+from payments.utils import is_v2_gateway
 
 # ERPNext (get_payment_entry / make_return_doc) is imported lazily inside the methods that use it so
 # this module imports cleanly on a Frappe-only site where ERPNext is not installed.
@@ -11,34 +14,68 @@ from payments.payment_gateways.doctype.stancer_settings.stancer_settings import 
 @frappe.whitelist()
 def can_be_refunded(doc: str):
 	doc = frappe._dict(frappe.parse_json(doc))
+	return bool(is_available_for_refund(doc))
 
-	if not is_available_for_refund(doc):
+
+def is_available_for_refund(doc) -> bool:
+	if doc.payment_type != "Receive":
 		return False
 
-	return True
-
-
-def is_available_for_refund(doc):
-	if doc.payment_type != "Receive":
-		False
-
+	# The refund books a single return document, so a payment spread over several references can't be
+	# refunded through this button.
 	if len(doc.references) > 1:
 		return False
 
-	if not doc.reference_no and not doc.reference_no.startswith("paym_"):
+	gateway = _gateway_for_payment(doc)
+	if not gateway:
 		return False
 
-	if doc.get("payment_request"):
-		if gateway := frappe.db.get_value("Payment Request", doc["payment_request"], "payment_gateway"):
-			if frappe.db.get_value("Payment Gateway", gateway, "gateway_settings") == "Stancer Settings":
-				controller_name = frappe.db.get_value("Payment Gateway", gateway, "gateway_controller")
-				settings = frappe.get_doc("Stancer Settings", controller_name)
-				api = settings.get_payments_api()
-				payment = api.get_one(doc.reference_no)
-				if payment.get("status") in PAYMENT_STATUSES["success"]:
-					return True
+	if is_v2_gateway(gateway):
+		return _v2_refund_available(doc, gateway)
 
-	return False
+	return _stancer_refund_available(doc, gateway)
+
+
+def _gateway_for_payment(doc) -> str | None:
+	if not doc.get("payment_request"):
+		return None
+	return frappe.db.get_value("Payment Request", doc["payment_request"], "payment_gateway")
+
+
+def _stancer_refund_available(doc, gateway) -> bool:
+	"""v1 Stancer: refundable once the Stancer payment reached a success status."""
+	if frappe.db.get_value("Payment Gateway", gateway, "gateway_settings") != "Stancer Settings":
+		return False
+	if not doc.reference_no or not doc.reference_no.startswith("paym_"):
+		return False
+	controller_name = frappe.db.get_value("Payment Gateway", gateway, "gateway_controller")
+	settings = frappe.get_doc("Stancer Settings", controller_name)
+	payment = settings.get_payments_api().get_one(doc.reference_no)
+	return payment.get("status") in PAYMENT_STATUSES["success"]
+
+
+def _v2_refund_available(doc, gateway) -> bool:
+	"""v2 gateways: refundable when the controller implements ``_refund`` and its session settled."""
+	if not _controller_supports_refund(gateway):
+		return False
+	psl = _resolve_psl(doc)
+	# gateway_charge_id is the id a refund acts on; without it there is nothing to refund.
+	return bool(psl and psl.gateway_charge_id) and psl.status in (
+		SessionStates.PAID.value,
+		SessionStates.PARTIALLY_REFUNDED.value,
+	)
+
+
+def _controller_supports_refund(gateway) -> bool:
+	gateway_settings = frappe.db.get_value("Payment Gateway", gateway, "gateway_settings")
+	controller_cls = get_v2_controller_class(gateway_settings)
+	# Not every v2 gateway can refund — only those that override the base ``_refund`` adapter.
+	return controller_cls is not None and controller_cls._refund is not PaymentController._refund
+
+
+def _resolve_psl(doc):
+	psl_name = frappe.db.get_value("Payment Request", doc.get("payment_request"), "payment_session_log")
+	return frappe.get_doc("Payment Session Log", psl_name) if psl_name else None
 
 
 @frappe.whitelist()
@@ -56,11 +93,21 @@ class PaymentRefund:
 			frappe.throw(
 				_("A refund can only be triggered if a payment gateway is linked to the payment request.")
 			)
-		gateway_name = frappe.db.get_value("Payment Gateway", self.gateway, "gateway_controller")
-		self.stancer_settings = frappe.get_cached_doc("Stancer Settings", gateway_name)
+		self.is_v2 = is_v2_gateway(self.gateway)
+		self.controller = None
+		self.psl = None
+		self.stancer_settings = None
+		if self.is_v2:
+			self.controller = PaymentController.for_gateway(self.gateway)
+			self.psl = _resolve_psl(self.doc)
+			self.controller.psl = self.psl
+		else:
+			gateway_name = frappe.db.get_value("Payment Gateway", self.gateway, "gateway_controller")
+			self.stancer_settings = frappe.get_cached_doc("Stancer Settings", gateway_name)
 		self.reference = frappe._dict()
 		self.return_doc = frappe._dict()
 		self.refund_doc = {}
+		self.refund_reference = None
 
 	def refund(self):
 		try:
@@ -70,6 +117,8 @@ class PaymentRefund:
 
 			self.generate_refund()
 			self.generate_payments()
+			if self.is_v2:
+				self._settle_v2_session()
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(_("Payment Refund Error"))
@@ -91,12 +140,37 @@ class PaymentRefund:
 		self.return_doc.submit()
 
 	def generate_refund(self):
+		if self.is_v2:
+			self._generate_v2_refund()
+		else:
+			self._generate_stancer_refund()
+
+	def _generate_stancer_refund(self):
 		self.refund_doc = self.stancer_settings.create_refund(
 			payment_id=self.doc.reference_no, amount=self.doc.total_allocated_amount
 		)
-
 		if self.refund_doc.get("error"):
 			frappe.throw(title=_("Stancer refund error"), msg=self.refund_doc.get("error"))
+		self.refund_reference = self.refund_doc.get("id")
+
+	def _generate_v2_refund(self):
+		if not self.psl:
+			frappe.throw(_("No payment session is linked to this payment; it cannot be refunded."))
+		self.controller.psl = self.psl
+		self.refund_doc = self.controller._refund(self.psl, amount=self.doc.total_allocated_amount) or {}
+		# The gateway's refund transaction id, recorded on the reverse Payment Entry for audit.
+		self.refund_reference = self.refund_doc.get("uuid") or self.refund_doc.get("id")
+
+	def _settle_v2_session(self):
+		"""Move the session to (Partially) Refunded now, rather than waiting on the gateway's refund
+		notification: a Paid session is terminal, so the scheduled reconciler never re-polls it, and a
+		later notification only re-asserts the state we set here."""
+		if not self.psl:
+			return
+		fully_refunded = flt(self.doc.total_allocated_amount) >= flt(self.psl.amount)
+		state = SessionStates.REFUNDED if fully_refunded else SessionStates.PARTIALLY_REFUNDED
+		# "user" — the refund was triggered from the desk; the message records that it was a refund.
+		self.psl.transition(state, source="user", message=_("Refund issued through {0}").format(self.gateway))
 
 	def generate_payments(self):
 		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
@@ -129,7 +203,7 @@ class PaymentRefund:
 					}
 				)
 			payment_entry.payment_request = self.doc.payment_request
-			payment_entry.reference_no = self.refund_doc.get("id")
+			payment_entry.reference_no = self.refund_reference
 			payment_entry.reference_date = nowdate()
 			payment_entry.insert()
 			payment_entry.submit()
