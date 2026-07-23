@@ -132,6 +132,20 @@ def _parse_fin(fin: dict, currency: str) -> dict:
 	return totals
 
 
+def _fee_totals(items: list[dict]) -> dict:
+	"""Sum the DETAIL lines into HT / VAT / TTC (major units) for cross-checking against FIN.
+
+	HT is the reported ``COMMISSION_AMOUNT`` per line, TTC is what was withheld (``BRUT - NET``), VAT is
+	their difference. Returned as ``Decimal`` so the reconciliation compares exact cent values.
+	"""
+	ttc = sum((Decimal(str(i["fee_amount"])) for i in items), Decimal("0"))
+	ht = sum(
+		(i["charges"]["commission"] for i in items if i["charges"]["commission"] is not None),
+		Decimal("0"),
+	)
+	return {"ttc": ttc, "ht": ht, "vat": ttc - ht}
+
+
 def parse_jrfi(text: str) -> dict:
 	"""Parse a JRFI settlement journal into the normalized payout dict create_payout_from_data expects.
 
@@ -172,21 +186,19 @@ def parse_jrfi(text: str) -> dict:
 
 	currency = (titre.get("CURRENCY") or "").upper()
 	items = [_build_item(d, currency) for d in details]
+	fin_totals = _parse_fin(fin, currency) if fin is not None else None
 
-	wire_amount = from_minor_units(_int_minor(titre.get("WIRE_AMOUNT")), currency)
-	items_net_total = sum((Decimal(str(i["net_amount"])) for i in items), Decimal("0"))
-
-	warnings: list[str] = []
-	discrepancy = (items_net_total - Decimal(str(wire_amount))).copy_abs() > _WIRE_TOLERANCE
-	if discrepancy:
-		warnings.append(
-			f"Wire total {wire_amount} {currency} does not match sum of item net {items_net_total} "
-			f"{currency} (delta {items_net_total - Decimal(str(wire_amount))})"
-		)
-	if fin is not None and fin.get("LINES_NUMBER") and _int_minor(fin.get("LINES_NUMBER")) != len(items):
-		warnings.append(
-			f"FIN.LINES_NUMBER {fin.get('LINES_NUMBER')} does not match parsed item count {len(items)}"
-		)
+	# The FIN block is the source of truth for the settlement fees: the booking splits the withheld fee
+	# into HT + VAT from these figures, never a locally configured rate. Carried on the payout
+	# (raw_payload) so book_payout_journal_entry can read them. ``assert_settlement_reconciles`` first
+	# refuses to book any file whose FIN does not agree with its DETAIL lines.
+	settlement_fees = None
+	if fin_totals is not None:
+		settlement_fees = {
+			"ht": abs(fin_totals.get("fees_ht_amount") or 0.0),
+			"vat": abs(fin_totals.get("fees_vat_amount") or 0.0),
+			"ttc": abs(fin_totals.get("fees_ttc_amount") or 0.0),
+		}
 
 	return {
 		# --- consumed by create_payout_from_data ---
@@ -194,11 +206,80 @@ def parse_jrfi(text: str) -> dict:
 		"payout_date": _clean(titre.get("WIRE_EXECUTION_DATE")),
 		"currency": currency,
 		"items": items,
-		"raw": {"titre": titre, "fin": fin, "detail_count": len(details)},
-		# --- extra context for the sync_payouts glue ---
-		"wire_amount": wire_amount,
+		"raw": {
+			"titre": titre,
+			"fin": fin,
+			"detail_count": len(details),
+			"settlement_fees": settlement_fees,
+		},
+		# --- reconciliation inputs (assert_settlement_reconciles) + sync_payouts glue ---
+		"wire_amount": from_minor_units(_int_minor(titre.get("WIRE_AMOUNT")), currency),
 		"wire_iban": _clean(titre.get("WIRE_IBAN")),
-		"fin": _parse_fin(fin, currency) if fin is not None else None,
-		"discrepancy": discrepancy,
-		"warnings": warnings,
+		"fin": fin_totals,
+		"fee_totals": _fee_totals(items),
+		"settlement_fees": settlement_fees,
+		"lines_number": fin_totals.get("lines_number") if fin_totals is not None else None,
 	}
+
+
+def assert_settlement_reconciles(data: dict) -> None:
+	"""Raise a detailed error unless the JRFI's FIN totals reconcile with its DETAIL lines.
+
+	The JRFI is the source of truth for settlement fees, so the HT/VAT booked to the ledger come
+	straight from its FIN block — never a locally configured tax rate, which can be misconfigured. This
+	refuses to book when the file is internally inconsistent (FIN fee columns transposed, items that do
+	not sum to the wire, a wrong line count), failing loudly with a per-field breakdown instead of
+	silently posting a wrong split.
+	"""
+	ref = data.get("gateway_payout_id") or "?"
+	currency = data.get("currency") or ""
+	fin = data.get("fin")
+	if fin is None:
+		raise ValueError(f"JRFI {ref}: no FIN (totals) block — cannot determine the settlement fees to book.")
+
+	fee = data["fee_totals"]
+	problems: list[str] = []
+
+	def check(label: str, fin_value, detail_value) -> None:
+		expected = Decimal(str(abs(fin_value or 0.0)))
+		actual = Decimal(str(detail_value))
+		if (expected - actual).copy_abs() > _WIRE_TOLERANCE:
+			problems.append(
+				f"  - {label}: FIN reports {expected} {currency}, but the DETAIL lines give {actual} "
+				f"{currency} (off by {expected - actual} {currency})"
+			)
+
+	check("Fee total (TTC)", fin.get("fees_ttc_amount"), fee["ttc"])
+	check("Fee ex-VAT (HT)", fin.get("fees_ht_amount"), fee["ht"])
+	check("Fee VAT", fin.get("fees_vat_amount"), fee["vat"])
+
+	fin_ht = Decimal(str(abs(fin.get("fees_ht_amount") or 0.0)))
+	fin_vat = Decimal(str(abs(fin.get("fees_vat_amount") or 0.0)))
+	fin_ttc = Decimal(str(abs(fin.get("fees_ttc_amount") or 0.0)))
+	if (fin_ht + fin_vat - fin_ttc).copy_abs() > _WIRE_TOLERANCE:
+		problems.append(
+			f"  - FIN internal: FEES_HT ({fin_ht}) + FEES_VAT ({fin_vat}) = {fin_ht + fin_vat} {currency}, "
+			f"but FEES_TTC is {fin_ttc} {currency}"
+		)
+
+	wire = Decimal(str(data.get("wire_amount") or 0.0))
+	net_total = sum((Decimal(str(i["net_amount"])) for i in data["items"]), Decimal("0"))
+	if (net_total - wire).copy_abs() > _WIRE_TOLERANCE:
+		problems.append(
+			f"  - Wire total: WIRE_AMOUNT is {wire} {currency}, but the item net amounts sum to "
+			f"{net_total} {currency} (off by {net_total - wire} {currency})"
+		)
+
+	lines_number = data.get("lines_number")
+	if lines_number is not None and lines_number != len(data["items"]):
+		problems.append(
+			f"  - Line count: FIN LINES_NUMBER is {lines_number}, but {len(data['items'])} DETAIL "
+			f"lines were parsed"
+		)
+
+	if problems:
+		raise ValueError(
+			f"JRFI {ref} does not reconcile — refusing to book. The settlement file is the source of "
+			f"truth for fees, so a mismatch means it is malformed (e.g. its FIN HT/VAT columns are "
+			f"transposed) and booking it would post a wrong VAT split:\n" + "\n".join(problems)
+		)
