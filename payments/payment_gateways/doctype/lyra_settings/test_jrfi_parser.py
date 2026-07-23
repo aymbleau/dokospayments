@@ -11,7 +11,10 @@ from decimal import Decimal
 
 from frappe.tests.utils import FrappeTestCase
 
-from payments.payment_gateways.doctype.lyra_settings.jrfi_parser import parse_jrfi
+from payments.payment_gateways.doctype.lyra_settings.jrfi_parser import (
+	assert_settlement_reconciles,
+	parse_jrfi,
+)
 
 _FIXTURE = os.path.join(os.path.dirname(__file__), "test_data", "jrfi_sample.csv")
 
@@ -95,11 +98,55 @@ class TestJrfiParser(FrappeTestCase):
 		self.assertEqual(item["gateway_reference"], "000001252")
 		self.assertEqual(item["original_transaction_uuid"], "8aa191426f336ef8016fa9e130830856")
 
-	# ---- the wire-total invariant (synthetic sample) ---------------------
-	def test_discrepancy_is_flagged_not_raised(self):
-		# Sum of item net (89.72) != WIRE_AMOUNT (16.89): warn + mark Discrepancy, never throw.
-		self.assertTrue(self.payout["discrepancy"])
-		self.assertTrue(self.payout["warnings"])
+	# ---- reconciliation guard (JRFI is the source of truth) --------------
+	def test_malformed_sample_fails_reconciliation(self):
+		# The demo file's FIN HT/VAT are transposed (FEES_HT 0.18 / FEES_VAT 0.92 vs. real 0.92 / 0.18)
+		# and its wire total is nonsense: booking must fail loudly, not post a wrong split.
+		with self.assertRaises(ValueError) as ctx:
+			assert_settlement_reconciles(self.payout)
+		message = str(ctx.exception)
+		self.assertIn("does not reconcile", message)
+		self.assertIn("Fee ex-VAT (HT)", message)
+		self.assertIn("Fee VAT", message)
+		self.assertIn("Wire total", message)
+
+	def test_reconciling_file_passes_and_exposes_settlement_fees(self):
+		text = (
+			"RECORD_CODE;CURRENCY;WIRE_REFERENCE;WIRE_AMOUNT;WIRE_EXECUTION_DATE\n"
+			"TITRE;EUR;WIRE-OK;4900;2020-01-16\n"
+			"RECORD_CODE;TYPE_OPERATION;ORDER_ID;BRUT_AMOUNT;NET_AMOUNT;COMMISSION_AMOUNT\n"
+			"DETAIL;DEBIT;ORD-1;5000;4900;83\n"  # TTC 1.00, HT 0.83, VAT 0.17
+			"RECORD_CODE;LINES_NUMBER;FEES_TTC_AMOUNT;FEES_HT_AMOUNT;FEES_VAT_AMOUNT\n"
+			"FIN;1;100;83;17\n"
+		)
+		data = parse_jrfi(text)
+		assert_settlement_reconciles(data)  # must not raise
+		self.assertAlmostEqual(data["settlement_fees"]["ttc"], 1.00, places=2)
+		self.assertAlmostEqual(data["settlement_fees"]["ht"], 0.83, places=2)
+		self.assertAlmostEqual(data["settlement_fees"]["vat"], 0.17, places=2)
+
+	def test_transposed_fin_fees_fail_reconciliation(self):
+		# Same file with FEES_HT and FEES_VAT swapped -> reconciliation must catch it and throw.
+		text = (
+			"RECORD_CODE;CURRENCY;WIRE_REFERENCE;WIRE_AMOUNT;WIRE_EXECUTION_DATE\n"
+			"TITRE;EUR;WIRE-BAD;4900;2020-01-16\n"
+			"RECORD_CODE;TYPE_OPERATION;ORDER_ID;BRUT_AMOUNT;NET_AMOUNT;COMMISSION_AMOUNT\n"
+			"DETAIL;DEBIT;ORD-1;5000;4900;83\n"
+			"RECORD_CODE;LINES_NUMBER;FEES_TTC_AMOUNT;FEES_HT_AMOUNT;FEES_VAT_AMOUNT\n"
+			"FIN;1;100;17;83\n"  # HT/VAT transposed
+		)
+		with self.assertRaises(ValueError):
+			assert_settlement_reconciles(parse_jrfi(text))
+
+	def test_missing_fin_block_fails_reconciliation(self):
+		text = (
+			"RECORD_CODE;CURRENCY;WIRE_REFERENCE;WIRE_AMOUNT;WIRE_EXECUTION_DATE\n"
+			"TITRE;EUR;WIRE-NOFIN;4900;2020-01-16\n"
+			"RECORD_CODE;TYPE_OPERATION;ORDER_ID;BRUT_AMOUNT;NET_AMOUNT;COMMISSION_AMOUNT\n"
+			"DETAIL;DEBIT;ORD-1;5000;4900;83\n"
+		)
+		with self.assertRaises(ValueError):
+			assert_settlement_reconciles(parse_jrfi(text))
 
 	# ---- robustness ------------------------------------------------------
 	def test_columns_are_resolved_by_name_not_position(self):
