@@ -38,18 +38,30 @@ def book_payout_journal_entry(payout):
 		row["debit"] += flt(debit)
 		row["credit"] += flt(credit)
 
+	settlement_fees = _settlement_fees(payout)
+
 	for item in payout.items:
 		defaults = _mode_defaults(item, company)
-		rate = flt(defaults.get("fee_tax_rate")) / 100.0
+		add(defaults.get("clearing_account"), defaults.get("cost_center"), credit=flt(item.gross_amount))
 
-		gross = flt(item.gross_amount)
-		fee = flt(item.fee_amount)  # gross fee, VAT-inclusive
-		tax = (fee - fee / (1 + rate)) if rate else 0.0
-		fee_ex_tax = fee - tax
+		if settlement_fees is None:
+			# No settlement file (e.g. Stripe/PayPal): split each item's fee via the configured tax rate.
+			rate = flt(defaults.get("fee_tax_rate")) / 100.0
+			fee = flt(item.fee_amount)  # gross fee, VAT-inclusive
+			tax = (fee - fee / (1 + rate)) if rate else 0.0
+			add(defaults.get("fee_account"), defaults.get("cost_center"), debit=fee - tax)
+			add(defaults.get("tax_account"), defaults.get("cost_center"), debit=tax)
 
-		add(defaults.get("clearing_account"), defaults.get("cost_center"), credit=gross)
-		add(defaults.get("fee_account"), defaults.get("cost_center"), debit=fee_ex_tax)
-		add(defaults.get("tax_account"), defaults.get("cost_center"), debit=tax)
+	if settlement_fees is not None:
+		# JRFI payouts: book the fee HT + VAT straight from the settlement file's FIN block (the source
+		# of truth, already validated to reconcile with the lines) — never a local rate.
+		fee_accounts = _settlement_fee_accounts(payout, company)
+		ht = flt(settlement_fees.get("ht"))
+		vat = flt(settlement_fees.get("vat"))
+		if ht:
+			add(fee_accounts.get("fee_account"), fee_accounts.get("cost_center"), debit=ht)
+		if vat:
+			add(fee_accounts.get("tax_account"), fee_accounts.get("cost_center"), debit=vat)
 
 	# Debit the bank with the net amount that actually landed.
 	add(_bank_gl_account(payout), None, debit=flt(payout.net_amount))
@@ -177,6 +189,25 @@ def _mode_defaults(item, company):
 		)
 		or {}
 	)
+
+
+def _settlement_fees(payout):
+	"""Fee HT/VAT carried from a settlement file (JRFI), or None for gateways that book fees per item."""
+	raw = frappe.parse_json(payout.raw_payload or "{}")
+	return raw.get("settlement_fees") if isinstance(raw, dict) else None
+
+
+def _settlement_fee_accounts(payout, company):
+	"""The Mode of Payment Account whose fee/VAT/cost-center the file-level fees post to.
+
+	A settlement file is one wire for one gateway, so its items share a single mode; the first item that
+	resolves fee accounts carries them for the whole payout.
+	"""
+	for item in payout.items:
+		defaults = _mode_defaults(item, company)
+		if defaults.get("fee_account") or defaults.get("tax_account"):
+			return defaults
+	return {}
 
 
 def _bank_gl_account(payout):
