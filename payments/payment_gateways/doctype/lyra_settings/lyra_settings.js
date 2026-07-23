@@ -75,22 +75,15 @@ function show_jrfi_result(result) {
       indicator: "blue",
     });
   } else {
-    const lines = [
-      __("Payout {0} created — {1} items, {2} matched, {3} unmatched.", [
+    frappe.msgprint({
+      title: __("JRFI imported"),
+      message: __("Payout {0} created — {1} items, {2} matched, {3} unmatched.", [
         result.payout,
         result.items,
         result.matched,
         result.unmatched,
       ]),
-    ];
-    if (result.discrepancy) {
-      lines.push(__("Flagged as Discrepancy — review the amounts before booking."));
-    }
-    (result.warnings || []).forEach((warning) => lines.push(frappe.utils.escape_html(warning)));
-    frappe.msgprint({
-      title: __("JRFI imported"),
-      message: lines.join("<br>"),
-      indicator: result.discrepancy ? "orange" : "green",
+      indicator: "green",
     });
   }
 
