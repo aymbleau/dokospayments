@@ -10,19 +10,22 @@ from urllib.parse import urlencode
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError
 from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
 	_REDIRECT_TIMEOUT_SECONDS,
 	LyraController,
+	_payment_request_party,
 )
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	parse_ipn_body,
 	to_minor_units,
 	verify_kr_hash,
 )
-from payments.types import RemoteServerInitiationPayload, SessionStates, TxData
+from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates, TxData
 
 GATEWAY = "_Test Lyra V2"
 PASSWORD = "testpassword_DEMOPRIVATEKEY"
+_MODULE = "payments.payment_gateways.doctype.lyra_settings.lyra_controller"
 
 
 def _payment_answer(order_id, transactions, order_status="PAID"):
@@ -35,6 +38,27 @@ def _payment_answer(order_id, transactions, order_status="PAID"):
 		"transactions": transactions,
 		"_type": "V4\\/Payment",
 	}
+
+
+def _debit(**overrides) -> dict:
+	"""A settled DEBIT transaction, the shape every paid Lyra answer carries."""
+	return {
+		"uuid": "txn-uuid",
+		"operationType": "DEBIT",
+		"status": "PAID",
+		"detailedStatus": "AUTHORISED",
+		"amount": 5000,
+	} | overrides
+
+
+def _test_customer() -> str:
+	"""A customer to hang a stored card on, with no gateway reference of its own yet."""
+	name = "_Test Lyra Card Customer"
+	if not frappe.db.exists("Customer", name):
+		frappe.get_doc({"doctype": "Customer", "customer_name": name}).insert(ignore_permissions=True)
+	frappe.db.delete("Payment Gateways References", {"parenttype": "Customer", "parent": name})
+	frappe.clear_document_cache("Customer", name)
+	return name
 
 
 def _signed_ipn(answer: dict, password: str, fmt: str = "json") -> str:
@@ -407,6 +431,230 @@ class TestLyraController(FrappeTestCase):
 
 		self.assertEqual(refund_api.cancel_or_refund.call_args.args[1], 2000)  # 20.00, not the full 5000
 
+	# ---- card on file: registration --------------------------------------
+	def _initiate_for(self, payer):
+		"""Run _initiate against a payer, and return the body sent to Lyra."""
+		controller = self._controller()
+		controller.settings.get_charges_api.return_value.create_payment_order.return_value = {
+			"paymentURL": "https://lyra.test/pay/xyz"
+		}
+		tx = TxData(
+			amount=50.00,
+			currency="EUR",
+			reference_doctype="Payment Request",
+			reference_docname="PREQ-0001",
+		)
+		with (
+			patch(f"{_MODULE}.get_url", side_effect=lambda u: "https://site.test" + u),
+			patch(f"{_MODULE}._payment_request_party", return_value=payer),
+		):
+			controller._initiate(self._psl(), tx)
+		return controller.settings.get_charges_api.return_value.create_payment_order.call_args.args[0]
+
+	def test_initiate_registers_the_card_of_a_subscription_payment(self):
+		body = self._initiate_for(
+			frappe._dict(party_type="Customer", party="_Test Customer", subscription="SUB-0001")
+		)
+		self.assertEqual(body["formAction"], "REGISTER_PAY")
+		# The alias is bound to this reference, which is what identifies the card later.
+		self.assertEqual(body["customer"]["reference"], "_Test Customer")
+
+	def test_initiate_leaves_no_token_behind_on_a_one_off_payment(self):
+		body = self._initiate_for(frappe._dict(party_type="Customer", party="_Test Customer"))
+		self.assertNotIn("formAction", body)
+		self.assertNotIn("reference", body.get("customer") or {})
+
+	def test_capture_records_the_card_token_on_the_session_and_the_customer(self):
+		psl = self._psl()
+		controller = self._controller()
+		payload = {"kr-answer": _payment_answer("ord1", [_debit(paymentMethodToken="tok_abc")])}
+		payer = frappe._dict(party_type="Customer", party="_Test Customer", subscription="SUB-0001")
+
+		with patch(f"{_MODULE}._payment_request_party", return_value=payer):
+			controller._capture_gateway_ids(psl, payload)
+
+		psl.reload()
+		self.assertEqual(psl.gateway_mandate_id, "tok_abc")
+		self.assertEqual(psl.gateway_charge_id, "txn-uuid")
+		controller.settings.register_card_token.assert_called_once_with("_Test Customer", GATEWAY, "tok_abc")
+
+	def test_capture_ignores_a_replayed_token(self):
+		"""A webhook and a poll deliver the same token; the Customer must not be re-saved for each."""
+		psl = self._psl()
+		controller = self._controller()
+		payload = {"kr-answer": _payment_answer("ord1", [_debit(paymentMethodToken="tok_abc")])}
+		payer = frappe._dict(party_type="Customer", party="_Test Customer", subscription="SUB-0001")
+
+		with patch(f"{_MODULE}._payment_request_party", return_value=payer):
+			controller._capture_gateway_ids(psl, payload)
+			psl.reload()
+			controller._capture_gateway_ids(psl, payload)
+
+		self.assertEqual(controller.settings.register_card_token.call_count, 1)
+
+	def test_capture_without_a_token_touches_nothing(self):
+		psl = self._psl()
+		controller = self._controller()
+
+		controller._capture_gateway_ids(psl, {"kr-answer": _payment_answer("ord1", [_debit()])})
+
+		psl.reload()
+		self.assertFalse(psl.gateway_mandate_id)
+		controller.settings.register_card_token.assert_not_called()
+
+	def test_capture_keeps_no_token_from_a_one_off_payment(self):
+		"""A shop set to register systematically hands a token back on one-off payments too. Keeping it
+		would enable automatic payments for a customer who never subscribed."""
+		psl = self._psl()
+		controller = self._controller()
+		payload = {"kr-answer": _payment_answer("ord1", [_debit(paymentMethodToken="tok_abc")])}
+		payer = frappe._dict(party_type="Customer", party="_Test Customer")
+
+		with patch(f"{_MODULE}._payment_request_party", return_value=payer):
+			controller._capture_gateway_ids(psl, payload)
+
+		psl.reload()
+		self.assertFalse(psl.gateway_mandate_id)
+		controller.settings.register_card_token.assert_not_called()
+
+	def test_payment_request_party_ignores_anything_that_is_not_one(self):
+		"""Web-form and portal sessions reference other doctypes; card-on-file must skip them."""
+		self.assertEqual(_payment_request_party("User", "Administrator"), {})
+		self.assertEqual(_payment_request_party("Payment Request", None), {})
+
+	# ---- card on file: the customer's stored card ------------------------
+	def test_register_card_token_upserts_and_is_readable_again(self):
+		customer = _test_customer()
+		settings = frappe.new_doc("Lyra Settings")
+
+		settings.register_card_token(customer, GATEWAY, "tok_first")
+		self.assertEqual(settings.get_registered_card_token(customer, GATEWAY), "tok_first")
+
+		# A replacement card updates the row in place rather than adding a second one.
+		settings.register_card_token(customer, GATEWAY, "tok_second")
+		self.assertEqual(settings.get_registered_card_token(customer, GATEWAY), "tok_second")
+		self.assertEqual(
+			frappe.db.count(
+				"Payment Gateways References",
+				{"parenttype": "Customer", "parent": customer, "payment_gateway": GATEWAY},
+			),
+			1,
+		)
+
+	def test_registered_card_makes_the_payment_immediate(self):
+		"""The stored row is what ERPNext reads to decide a payment can be taken without the buyer."""
+		from payments.utils.utils import can_make_immediate_payment
+
+		customer = _test_customer()
+		frappe.new_doc("Lyra Settings").register_card_token(customer, GATEWAY, "tok_abc")
+
+		payment_request = MagicMock()
+		payment_request.payment_gateway = GATEWAY
+		payment_request.get_customer.return_value = customer
+
+		self.assertTrue(can_make_immediate_payment(payment_request, frappe.new_doc("Lyra Settings")))
+
+	# ---- card on file: off-session charge --------------------------------
+	def _charge(self, controller, transactions, order_status="PAID"):
+		controller.settings.get_charges_api.return_value.create_payment.return_value = _payment_answer(
+			"ord-renewal", transactions, order_status=order_status
+		)
+		tx = TxData(amount=50.00, currency="EUR", reference_doctype="User", reference_docname="Administrator")
+		with patch.object(controller, "_reference_document", return_value=None):
+			return controller.charge_saved_token(tx, "tok_abc")
+
+	def test_charge_saved_token_asks_lyra_for_a_silent_payment(self):
+		controller = self._controller()
+
+		reference = self._charge(controller, [_debit(uuid="renewal-uuid")])
+
+		body = controller.settings.get_charges_api.return_value.create_payment.call_args.args[0]
+		self.assertEqual(body["formAction"], "SILENT")
+		self.assertEqual(body["paymentMethodToken"], "tok_abc")
+		self.assertEqual(body["amount"], 5000)
+		self.assertEqual(body["currency"], "EUR")
+		self.assertEqual(body["orderId"], controller.psl.correlation_id)
+		self.assertEqual(reference, "ord-renewal")
+
+	def test_charge_saved_token_settles_the_session_before_returning(self):
+		"""Lyra answers with the transaction, so the renewal is booked in the same call — no waiting on
+		the IPN or the poller for the Payment Entry."""
+		controller = self._controller()
+
+		self._charge(controller, [_debit(uuid="renewal-uuid")])
+
+		controller.psl.reload()
+		self.assertEqual(controller.psl.status, SessionStates.PAID.value)
+		self.assertTrue(controller.psl.terminal)
+		self.assertEqual(controller.psl.flow_type, FlowType.MANDATED_CHARGE.value)
+		self.assertEqual(controller.psl.gateway_mandate_id, "tok_abc")
+		# A refund acts on this, and a payout item matches a session by it.
+		self.assertEqual(controller.psl.gateway_charge_id, "renewal-uuid")
+
+	def test_charge_saved_token_settles_a_decline_as_failed(self):
+		"""No buyer is present to re-authenticate, so a refusal is final."""
+		controller = self._controller()
+
+		self._charge(controller, [_debit(status="UNPAID", detailedStatus="REFUSED")], order_status="UNPAID")
+
+		controller.psl.reload()
+		self.assertEqual(controller.psl.status, SessionStates.FAILED.value)
+		self.assertTrue(controller.psl.terminal)
+
+	def test_charge_saved_token_owns_the_session_before_asking_for_money(self):
+		"""A session left in Created would be swept to Abandoned within 30 minutes if the call timed out
+		after Lyra had accepted the charge — writing off a payment that went through."""
+		controller = self._controller()
+		controller.settings.get_charges_api.return_value.create_payment.side_effect = TimeoutError
+
+		tx = TxData(amount=50.00, currency="EUR", reference_doctype="User", reference_docname="Administrator")
+		with self.assertRaises(TimeoutError):
+			controller.charge_saved_token(tx, "tok_abc")
+
+		controller.psl.reload()
+		self.assertEqual(controller.psl.status, SessionStates.PROCESSING.value)
+		self.assertTrue(controller.psl.next_poll_at)
+
+	def test_charge_saved_token_fails_the_session_when_lyra_rejects_it(self):
+		"""Lyra answered, and answered no: there is no transaction to chase, so end it here."""
+		controller = self._controller()
+		controller.settings.get_charges_api.return_value.create_payment.side_effect = LyraAPIError(
+			"Charge/CreatePayment", "PSP_010", "Invalid token"
+		)
+
+		tx = TxData(amount=50.00, currency="EUR", reference_doctype="User", reference_docname="Administrator")
+		with self.assertRaises(LyraAPIError):
+			controller.charge_saved_token(tx, "tok_abc")
+
+		controller.psl.reload()
+		self.assertEqual(controller.psl.status, SessionStates.FAILED.value)
+
+	def test_a_second_charge_never_orphans_one_in_flight(self):
+		"""Creating a session abandons other open attempts for the reference. For a charge that may
+		already have taken money, that would make its notification unbookable."""
+		controller = self._controller()
+		self._psl(
+			flow_type=FlowType.MANDATED_CHARGE.value,
+			reference_doctype="User",
+			reference_docname="Administrator",
+		)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._charge(controller, [_debit()])
+
+	def test_a_mandated_charge_is_never_abandoned_for_want_of_a_transaction(self):
+		"""The money may already have moved, so an empty order lookup must escalate, not close it."""
+		psl = self._psl(gateway_reference="ord-renewal", flow_type=FlowType.MANDATED_CHARGE.value)
+		# insert() stamps `creation` itself, so age it afterwards or the abandon branch is never reached.
+		psl.db_set("creation", "2020-01-01 00:00:00")
+		psl.reload()
+		controller = self._controller()
+		controller.settings.get_orders_api.return_value.get.return_value = {"transactions": []}
+
+		state, _payload = controller._fetch_remote_state(psl)
+
+		self.assertEqual(state, SessionStates.PROCESSING)
+
 	def test_refund_without_a_captured_transaction_is_rejected(self):
 		psl = self._psl(amount=50.00, currency="EUR")  # no gateway_charge_id
 		controller = self._controller()
@@ -430,6 +678,10 @@ class TestLyraController(FrappeTestCase):
 
 		if not frappe.db.exists("Payment Gateway", "_Test Stripe V2"):
 			frappe.get_doc(
-				{"doctype": "Payment Gateway", "gateway": "_Test Stripe V2", "gateway_settings": "Stripe Settings"}
+				{
+					"doctype": "Payment Gateway",
+					"gateway": "_Test Stripe V2",
+					"gateway_settings": "Stripe Settings",
+				}
 			).insert(ignore_permissions=True)
 		self.assertFalse(_controller_supports_refund("_Test Stripe V2"))
