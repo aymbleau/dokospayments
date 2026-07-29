@@ -210,6 +210,27 @@ def _settlement_fee_accounts(payout, company):
 	return {}
 
 
+def fee_tax_totals(payout, company):
+	"""Return ``(fee ex-VAT, VAT)`` for the whole payout — the same split the Journal Entry books.
+
+	From the settlement file's FIN block when present (JRFI, the source of truth), otherwise the
+	per-item fee split via each mode's configured tax rate. Keeps ``Payout.total_fees`` / ``total_tax``
+	in step with the booked ``Dr Gateway Fees`` / ``Dr Input VAT`` lines.
+	"""
+	settlement = _settlement_fees(payout)
+	if settlement is not None:
+		return flt(settlement.get("ht")), flt(settlement.get("vat"))
+
+	fee_ex_vat = tax = 0.0
+	for item in payout.items:
+		rate = flt(_mode_defaults(item, company).get("fee_tax_rate")) / 100.0
+		fee = flt(item.fee_amount)  # gross fee, VAT-inclusive
+		item_tax = (fee - fee / (1 + rate)) if rate else 0.0
+		tax += item_tax
+		fee_ex_vat += fee - item_tax
+	return fee_ex_vat, tax
+
+
 def _bank_gl_account(payout):
 	if payout.bank_account:
 		return frappe.db.get_value("Bank Account", payout.bank_account, "account")

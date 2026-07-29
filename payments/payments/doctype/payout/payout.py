@@ -11,9 +11,12 @@ class Payout(Document):
 		self.compute_totals()
 
 	def compute_totals(self):
+		from payments.payouts import fee_tax_totals
+
 		self.gross_amount = sum(flt(i.gross_amount) for i in self.items)
-		self.total_fees = sum(flt(i.fee_amount) for i in self.items)
 		self.net_amount = sum(flt(i.net_amount) for i in self.items)
+		# total_fees is ex-VAT and total_tax is the VAT, mirroring the booked Dr Fees / Dr VAT lines.
+		self.total_fees, self.total_tax = fee_tax_totals(self, self.company)
 
 	def on_submit(self):
 		from payments.payouts import book_payout_journal_entry
