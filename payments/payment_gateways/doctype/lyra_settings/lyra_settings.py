@@ -183,3 +183,88 @@ class LyraSettings(PaymentGatewayController):
 		from payments.payment_gateways.doctype.lyra_settings.lyra_controller import ingest_jrfi
 
 		return ingest_jrfi("Lyra-" + self.gateway_name, content, submit=False)
+
+	# ---- card on file ----------------------------------------------------
+	def get_registered_card_token(self, customer: str, payment_gateway: str) -> str | None:
+		"""The card alias registered for ``customer`` on ``payment_gateway``, if there is one."""
+		if not customer:
+			return None
+
+		references = frappe.get_cached_doc("Customer", customer).get(
+			"payment_gateways_references", {"payment_gateway": payment_gateway}, limit=1
+		)
+		return references[0].payment_method_id if references else None
+
+	def register_card_token(self, customer: str, payment_gateway: str, token: str) -> None:
+		"""Upsert a customer's card alias for this gateway.
+
+		Idempotent on purpose: the token is captured from whichever payload settles the session, and a
+		webhook and a poll routinely deliver the same one.
+
+		The child row is written directly rather than through the parent, as Stripe does: this runs
+		while a payment is settling, and a full ``Customer.save()`` would put that customer's own
+		validation — or a timestamp clash with a concurrent webhook — between us and booking the money.
+
+		Lyra keeps no customer object of its own — the alias is bound to the ``customer.reference`` the
+		order carried, which is the Customer name — so that is what ``customer_id`` holds.
+		"""
+		values = {"customer_id": customer, "payment_method": "card", "payment_method_id": token}
+		existing = frappe.db.get_value(
+			"Payment Gateways References",
+			{"parenttype": "Customer", "parent": customer, "payment_gateway": payment_gateway},
+			["name", "payment_method_id"],
+			as_dict=True,
+		)
+
+		if existing:
+			if existing.payment_method_id == token:
+				return
+			frappe.db.set_value("Payment Gateways References", existing.name, values)
+		else:
+			reference = frappe.new_doc("Payment Gateways References")
+			reference.update(
+				{
+					"parenttype": "Customer",
+					"parentfield": "payment_gateways_references",
+					"parent": customer,
+					"payment_gateway": payment_gateway,
+					**values,
+				}
+			)
+			reference.insert(ignore_permissions=True)
+
+		# The row went straight to the database, so the parent's cached document — which is what
+		# get_registered_card_token and can_make_immediate_payment read — is now stale.
+		frappe.clear_document_cache("Customer", customer)
+
+	def immediate_payment_processing(
+		self, reference, customer, amount, currency, description, metadata, transaction_date=None
+	):
+		"""Charge a customer's registered card without them — ERPNext's off-session entry point.
+
+		Called by ``PaymentRequest.get_immediate_payment_for_gateway`` once
+		``can_make_immediate_payment`` has seen a registered card, which is how a Subscription renews
+		itself. The work is delegated to the v2 controller so the charge produces a Payment Session Log
+		like every other Lyra payment, and is reconciled by the same machinery.
+		"""
+		from payments.controllers import PaymentController
+
+		payment_request = frappe.get_doc("Payment Request", reference)
+		token = self.get_registered_card_token(customer, payment_request.payment_gateway)
+		if not token:
+			frappe.throw(
+				_(
+					"{0} has no card registered with {1}, so this payment cannot be charged automatically."
+				).format(customer, payment_request.payment_gateway)
+			)
+
+		# The session is built from the request, like a hosted checkout, but charges the amount the
+		# caller asked for rather than re-deriving it.
+		tx_data = payment_request.get_tx_data()
+		tx_data.update({"amount": flt(amount), "currency": currency})
+
+		controller = PaymentController.for_gateway(payment_request.payment_gateway)
+		gateway_reference = controller.charge_saved_token(tx_data, token)
+		if payment_request.meta.has_field("payment_session_log"):
+			payment_request.db_set("payment_session_log", controller.psl.name)
+		return gateway_reference

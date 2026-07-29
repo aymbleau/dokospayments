@@ -12,6 +12,9 @@ Settlement never trusts the browser: the return URL lands on ``/payment-return?p
 ``Order/Get``, and the scheduled reconciler polls it too. The IPN (configured once in the Lyra Back
 Office Expert — Lyra has no API to register it and discourages the per-request ``ipnTargetUrl`` for
 payment orders) is a signed fast-path on top of that, verified with the shop password.
+
+A subscription payment additionally registers the buyer's card (``formAction: REGISTER_PAY``), so the
+renewals that follow can be charged with nobody at the keyboard — see ``charge_saved_token``.
 """
 
 import frappe
@@ -19,12 +22,13 @@ from frappe import _
 from frappe.utils import add_to_date, cint, flt, get_datetime, get_url, now_datetime
 
 from payments.controllers.payment_controller import PaymentController
+from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	parse_ipn_body,
 	to_minor_units,
 	verify_kr_hash,
 )
-from payments.types import RemoteServerInitiationPayload, SessionStates
+from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates
 
 # Lyra transaction status → session state, keyed on the detailed status (the simplified `status` is the
 # fallback). AUTHORISED_TO_VALIDATE stays Processing on purpose: the funds move only once the merchant
@@ -60,6 +64,17 @@ _ABANDON_AFTER_MINUTES = 60
 # authoritative state. Range accepted by Lyra: 0-300.
 _REDIRECT_TIMEOUT_SECONDS = 3
 
+# Pay *and* register the card, with no opt-out offered on the hosted page. Reserved for subscription
+# payments: the buyer is signing up for recurring billing, so a card the renewals can be charged
+# against is the point of the transaction, not a side effect. Lyra's ASK_REGISTER_PAY (consent
+# checkbox) is deliberately not used here — a buyer who declined would leave a subscription that can
+# never renew, which is worse than not offering the choice at this step.
+_REGISTER_AND_PAY = "REGISTER_PAY"
+
+# Merchant-initiated charge against a registered card: no buyer, no hosted page, no strong
+# authentication. Lyra answers with the transaction itself rather than a form token.
+_OFF_SESSION = "SILENT"
+
 
 class LyraController(PaymentController):
 	def _idempotency_key(self, psl):
@@ -86,6 +101,13 @@ class LyraController(PaymentController):
 		}
 		if customer := self._build_customer(tx_data):
 			body["customer"] = customer
+
+		payer = _payment_request_party(tx_data.reference_doctype, tx_data.reference_docname)
+		if payer.subscription:
+			body["formAction"] = _REGISTER_AND_PAY
+			# Lyra has no customer object: the alias it creates is bound to whatever reference the order
+			# carried, so the Customer name is what later identifies the card.
+			body.setdefault("customer", {})["reference"] = payer.party
 
 		answer = self.settings.get_charges_api().create_payment_order(body)
 		return RemoteServerInitiationPayload(
@@ -159,6 +181,14 @@ class LyraController(PaymentController):
 		transactions = answer.get("transactions") or []
 
 		if not transactions:
+			# An off-session charge was created server-to-server, so a transaction exists at Lyra whatever
+			# the order lookup says. Never write one off as abandoned — let it run to its deadline and
+			# escalate to a human, rather than quietly close a session that may have taken money.
+			if psl.flow_type == FlowType.MANDATED_CHARGE.value:
+				return SessionStates.PROCESSING, {
+					"_polled": True,
+					"reason": "no transaction on the order yet",
+				}
 			if _older_than_minutes(psl.creation, _ABANDON_AFTER_MINUTES):
 				return SessionStates.ABANDONED, {"_polled": True, "reason": "no transaction after 60 minutes"}
 			return SessionStates.PROCESSING, {"_polled": True}
@@ -167,11 +197,46 @@ class LyraController(PaymentController):
 		return state, {"_polled": True, "transactions": transactions}
 
 	def _capture_gateway_ids(self, psl, payload) -> None:
-		"""Record the first DEBIT transaction's uuid — that is what a refund acts on."""
-		if psl.get("gateway_charge_id"):
+		"""Record the first DEBIT transaction's uuid — that is what a refund acts on — and its card alias."""
+		if not psl.get("gateway_charge_id"):
+			if uuid := _first_debit_uuid(payload):
+				psl.db_set("gateway_charge_id", uuid)
+		self._capture_card_token(psl, payload)
+
+	def _capture_card_token(self, psl, payload) -> None:
+		"""Persist the card alias Lyra created, so later renewals can be charged off-session.
+
+		Lyra returns it as ``paymentMethodToken`` on the transaction of a ``REGISTER_PAY`` order. It is
+		kept on the session for audit and on the Customer in ``Payment Gateways References`` — the same
+		table Stripe and Stancer write to, and the one ``can_make_immediate_payment`` reads to decide
+		whether a payment can be taken without the buyer.
+
+		Runs on every webhook and every poll, which re-deliver the same token, so it must stay idempotent.
+		"""
+		if psl.get("gateway_mandate_id"):
 			return
-		if uuid := _first_debit_uuid(payload):
-			psl.db_set("gateway_charge_id", uuid)
+		token = _card_token(payload)
+		if not token:
+			return
+
+		# Only a subscription payment asked for registration. A shop configured for systematic
+		# registration in the Back Office would hand a token back on one-off payments too, and keeping
+		# that would quietly enable automatic payments for a customer who never signed up for them.
+		payer = _payment_request_party(psl.reference_doctype, psl.reference_docname)
+		if not payer.subscription:
+			return
+
+		psl.db_set("gateway_mandate_id", token)
+		try:
+			self.settings.register_card_token(payer.party, psl.payment_gateway, token)
+		except Exception:
+			# This runs inside settlement, before the session transitions. Losing the card costs the
+			# customer a renewal; letting it abort here would cost us the Payment Entry for money Lyra
+			# has already taken. The token stays on the session, so it can be replayed by hand.
+			frappe.log_error(
+				title=_("Lyra: could not register the card of {0}").format(payer.party),
+				message=frappe.get_traceback(),
+			)
 
 	# ---- refunds ---------------------------------------------------------
 	def _refund(self, psl, amount=None) -> dict:
@@ -197,6 +262,88 @@ class LyraController(PaymentController):
 			psl.currency,
 			comment=_("Refund of {0}").format(psl.reference_docname or psl.name),
 		)
+
+	# ---- off-session charge (card on file) -------------------------------
+	def charge_saved_token(self, tx_data, token: str) -> str:
+		"""Charge a registered card with nobody at the keyboard, and settle it in the same breath.
+
+		``Charge/CreatePayment`` with a ``paymentMethodToken`` and ``formAction: SILENT`` is a
+		merchant-initiated transaction: no hosted page, no strong authentication, and Lyra answers with
+		the transaction itself rather than a form token. Because the outcome is therefore already known
+		here, the answer goes straight through the ordinary ``process_response`` path — so a successful
+		renewal has its Payment Entry booked, and its Sales Invoice marked paid, before this returns.
+
+		The fee is not part of that: as with Stripe and Stancer, a v2 Payment Entry is booked gross and
+		the commission is taken out later by the payout, never at payment time.
+
+		Returns the gateway reference, which the Payment Request records as its transaction reference.
+		"""
+		transaction = self._tx_data_obj(tx_data)
+		self._guard_no_charge_in_flight(transaction)
+
+		psl = self._create_psl(tx_data, self.gateway)
+		self.psl = psl
+		psl.db_set({"flow_type": FlowType.MANDATED_CHARGE.value, "gateway_mandate_id": token})
+
+		# Take ownership of the session before asking for the money. Were the call to time out after
+		# Lyra had accepted the charge, a session still sitting in Created would be swept to Abandoned
+		# within 30 minutes (reconcile.sweep_stale_sessions) — writing off a payment that went through.
+		psl.transition(SessionStates.PROCESSING, source="system", message=_("Off-session payment requested"))
+		psl.schedule_poll(now_datetime())
+
+		try:
+			answer = self.settings.get_charges_api().create_payment(
+				{
+					"amount": to_minor_units(transaction.amount, transaction.currency),
+					"currency": transaction.currency,
+					"orderId": psl.correlation_id,
+					"formAction": _OFF_SESSION,
+					"paymentMethodToken": token,
+					"metadata": {
+						"psl": psl.correlation_id,
+						"reference_doctype": transaction.reference_doctype,
+						"reference_name": transaction.reference_docname,
+					},
+				}
+			)
+		except LyraAPIError:
+			# Lyra answered, and it answered no — so no transaction exists to chase. End the session here
+			# rather than leave the reconciler polling for one until its deadline, and tell the request
+			# the same way a declined card would, so it is not left looking like it is still waiting.
+			psl.transition(SessionStates.FAILED, source="system", message=_("Lyra rejected the payment"))
+			self.on_failed(psl)
+			raise
+
+		gateway_reference = _order_id(answer) or psl.correlation_id
+		psl.db_set({"initiation_payload": frappe.as_json(answer), "gateway_reference": gateway_reference})
+
+		# Charge/CreatePayment answers with a bare Payment object, while the mapping helpers read the
+		# notification shape — where that same object sits under "kr-answer".
+		self.process_response(psl, {"kr-answer": answer}, source="system")
+		return gateway_reference
+
+	def _guard_no_charge_in_flight(self, transaction) -> None:
+		"""Refuse a second off-session charge while one is still running for the same request.
+
+		Creating a session abandons every other open attempt for the reference
+		(``PaymentSessionLog._close_prior_open_attempts``), which is right for a hosted checkout the
+		buyer restarted. It is not right here: the attempt being abandoned may already have taken money,
+		and ``Abandoned`` is terminal, so the notification settling it could never be booked.
+		"""
+		if frappe.db.exists(
+			"Payment Session Log",
+			{
+				"terminal": 0,
+				"flow_type": FlowType.MANDATED_CHARGE.value,
+				"reference_doctype": transaction.reference_doctype,
+				"reference_docname": transaction.reference_docname,
+			},
+		):
+			frappe.throw(
+				_("An automatic payment is already in progress for {0}.").format(
+					transaction.reference_docname
+				)
+			)
 
 	# ---- state mapping ---------------------------------------------------
 	def _state_from_answer(self, answer: dict) -> SessionStates:
@@ -324,14 +471,48 @@ def _synthesize_event_id(answer: dict, order_id: str | None) -> str | None:
 	return None
 
 
-def _first_debit_uuid(payload) -> str | None:
+def _payment_object(payload) -> dict:
+	"""The Lyra Payment object inside a payload, whether or not a notification envelope wraps it.
+
+	A poll and an off-session charge hand over the object itself; an IPN nests it under ``kr-answer``.
+	"""
 	if not isinstance(payload, dict):
-		return None
+		return {}
 	answer = payload.get("kr-answer") if "kr-answer" in payload else payload
-	for txn in (answer or {}).get("transactions") or []:
+	return answer if isinstance(answer, dict) else {}
+
+
+def _first_debit_uuid(payload) -> str | None:
+	for txn in _payment_object(payload).get("transactions") or []:
 		if not _is_credit(txn) and txn.get("uuid"):
 			return txn["uuid"]
 	return None
+
+
+def _card_token(payload) -> str | None:
+	"""The card alias carried by the payment's own (DEBIT) transaction, if the card was registered."""
+	for txn in _payment_object(payload).get("transactions") or []:
+		if not _is_credit(txn) and txn.get("paymentMethodToken"):
+			return txn["paymentMethodToken"]
+	return None
+
+
+def _payment_request_party(reference_doctype, reference_docname) -> frappe._dict:
+	"""The Customer and Subscription behind a Payment Request; empty for anything else.
+
+	A v2 session always references the Payment Request rather than the business document underneath
+	it (see ``PaymentRequest.get_tx_data``), so this one lookup answers both questions card-on-file
+	asks: whose card is this, and is the payment part of a subscription.
+	"""
+	if reference_doctype != "Payment Request" or not reference_docname:
+		return frappe._dict()
+
+	party = frappe.db.get_value(
+		"Payment Request", reference_docname, ["party_type", "party", "subscription"], as_dict=True
+	)
+	if not party or party.party_type != "Customer" or not party.party:
+		return frappe._dict()
+	return party
 
 
 def _country_code(country: str) -> str | None:
