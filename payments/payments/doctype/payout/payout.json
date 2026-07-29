@@ -98,19 +98,24 @@
    "fieldname": "gross_amount",
    "fieldtype": "Currency",
    "label": "Gross Amount",
-   "options": "currency"
+   "options": "currency",
+   "read_only": 1
   },
   {
    "fieldname": "total_fees",
    "fieldtype": "Currency",
    "label": "Total Fees",
-   "options": "currency"
+   "options": "currency",
+   "read_only": 1,
+   "description": "Gateway fees excluding VAT (the ex-VAT part of the withheld amount)."
   },
   {
    "fieldname": "total_tax",
    "fieldtype": "Currency",
    "label": "Total Tax",
-   "options": "currency"
+   "options": "currency",
+   "read_only": 1,
+   "description": "VAT charged on the gateway fees."
   },
   {
    "fieldname": "column_break_amounts",
@@ -126,7 +131,8 @@
    "fieldname": "net_amount",
    "fieldtype": "Currency",
    "label": "Net Amount",
-   "options": "currency"
+   "options": "currency",
+   "read_only": 1
   },
   {
    "fieldname": "links_section",
@@ -168,7 +174,8 @@
    "fieldname": "raw_payload",
    "fieldtype": "Code",
    "label": "Raw Payload",
-   "options": "JSON"
+   "options": "JSON",
+   "read_only": 1
   },
   {
    "fieldname": "amended_from",
