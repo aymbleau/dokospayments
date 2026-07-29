@@ -342,3 +342,43 @@ def _country_code(country: str) -> str | None:
 
 def _older_than_minutes(timestamp, minutes: int) -> bool:
 	return now_datetime() > add_to_date(get_datetime(timestamp), minutes=minutes)
+
+
+# ---- payout reconciliation (JRFI) --------------------------------------------------------------------
+def ingest_jrfi(gateway: str, content: str, submit: bool = False) -> dict:
+	"""Turn one JRFI settlement file into a Payout and report what happened.
+
+	The JRFI is the source of truth for the settlement fees, so a file whose FIN totals do not reconcile
+	with its DETAIL lines is rejected outright (``assert_settlement_reconciles`` throws a detailed,
+	itemised error) rather than booked with a wrong split. Otherwise it stages a draft Payout
+	(idempotent on the wire reference) and books it only when ``submit`` is set — through
+	``payout.submit()``, whose ``on_submit`` posts the single reconciliation Journal Entry; never the
+	explicit ``book_payout_journal_entry`` (which would double-book — see the shared payout bug).
+	"""
+	from payments.payment_gateways.doctype.lyra_settings.jrfi_parser import (
+		assert_settlement_reconciles,
+		parse_jrfi,
+	)
+	from payments.payouts import create_payout_from_data
+
+	try:
+		data = parse_jrfi(content)
+		assert_settlement_reconciles(data)
+	except ValueError as exc:
+		frappe.throw(str(exc).replace("\n", "<br>"), title=_("JRFI could not be imported"))
+
+	already_imported = bool(frappe.db.get_value("Payout", {"gateway_payout_id": data["gateway_payout_id"]}))
+	payout = frappe.get_doc("Payout", create_payout_from_data(gateway, data))
+
+	if not already_imported and submit and payout.docstatus == 0:
+		payout.submit()
+
+	matched = sum(1 for item in payout.items if item.payment_session_log)
+	return {
+		"payout": payout.name,
+		"already_imported": already_imported,
+		"booked": payout.docstatus == 1,
+		"items": len(payout.items),
+		"matched": matched,
+		"unmatched": len(payout.items) - matched,
+	}

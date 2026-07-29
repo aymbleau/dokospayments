@@ -171,3 +171,15 @@ class LyraSettings(PaymentGatewayController):
 		from payments.payment_gateways.doctype.lyra_settings.api import LyraTransactionsAPI
 
 		return LyraTransactionsAPI(self)
+
+	@frappe.whitelist()
+	def import_jrfi(self, content: str) -> dict:
+		"""Parse an uploaded Lyra JRFI settlement file into a draft Payout for review.
+
+		Staged as a draft, never auto-booked: booking a payout's Journal Entry needs the Mode of Payment
+		Account accounts configured and is an explicit submit. A wire-total mismatch is flagged as
+		``Discrepancy`` with the parser warnings recorded on the payout.
+		"""
+		from payments.payment_gateways.doctype.lyra_settings.lyra_controller import ingest_jrfi
+
+		return ingest_jrfi("Lyra-" + self.gateway_name, content, submit=False)
