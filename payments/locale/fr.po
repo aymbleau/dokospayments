@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-07-23 01:38+0000\n"
+"POT-Creation-Date: 2026-08-05 03:40+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -159,6 +159,10 @@ msgstr "Adresse ligne 2"
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Affiliate Code"
 msgstr "Code d'affiliation"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:73
+msgid "Already imported"
+msgstr "Déjà importé"
 
 #. Label of the amended_from (Link) field in DocType 'Payout'
 #: payments/payments/doctype/payout/payout.json
@@ -436,7 +440,7 @@ msgstr "Continuer"
 msgid "Controller method get_razorpay_order missing"
 msgstr "La méthode de contrôleur get_razorpay_order est manquante"
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:14
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:22
 msgid "Copy Notification URL"
 msgstr "Copier l'URL de notification"
 
@@ -464,6 +468,10 @@ msgstr "Impossible de générer l'URL de paiement Paymob"
 #: payments/payment_gateways/doctype/helloasso_settings/api.py:50
 msgid "Could not obtain a HelloAsso access token. Check the client ID and secret."
 msgstr "Impossible d'obtenir un jeton d'accès HelloAsso. Vérifiez l'ID client et le secret."
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:58
+msgid "Could not read the settlement file."
+msgstr "Impossible de lire le fichier de règlement."
 
 #: payments/public/js/gateway_settings_section.js:409
 msgid "Create New"
@@ -831,7 +839,12 @@ msgstr "Référence de la passerelle"
 msgid "Gateway Settings"
 msgstr "Paramètres de passerelle"
 
-#: payments/payouts.py:75
+#. Description of the 'Total Fees' (Currency) field in DocType 'Payout'
+#: payments/payments/doctype/payout/payout.json
+msgid "Gateway fees excluding VAT (the ex-VAT part of the withheld amount)."
+msgstr "Frais de passerelle hors taxes (partie HT du montant retenu)."
+
+#: payments/payouts.py:87
 #, python-brace-format
 msgid "Gateway payout {0}"
 msgstr "Versement de la passerelle {0}"
@@ -950,6 +963,26 @@ msgstr "Iframe"
 msgid "Ignored"
 msgstr "Ignoré"
 
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:42
+msgid "Import"
+msgstr "Importer"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:32
+msgid "Import a Lyra settlement file (JRFI)"
+msgstr "Importer un fichier de règlement Lyra (JRFI)"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:57
+msgid "Import failed"
+msgstr "Échec de l'import"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:11
+msgid "Import settlement file (JRFI)"
+msgstr "Importer le fichier de règlement (JRFI)"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:45
+msgid "Importing settlement file…"
+msgstr "Importation du fichier de règlement…"
+
 #: payments/payment_gateways/doctype/paypal_settings/paypal_settings.py:495
 msgid "In Valid Request"
 msgstr "Requête invalide"
@@ -1058,6 +1091,18 @@ msgstr "Erreur détectée dans votre configuration Mpesa, vérifiez le journal d
 #: payments/payments/doctype/payout/payout.json
 msgid "Items"
 msgstr "Articles"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:368
+msgid "JRFI could not be imported"
+msgstr "Impossible d'importer le fichier JRFI"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:36
+msgid "JRFI file"
+msgstr "Fichier JRFI"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:79
+msgid "JRFI imported"
+msgstr "Fichier JRFI importé"
 
 #. Label of the journal_entry (Link) field in DocType 'Payout'
 #: payments/payments/doctype/payout/payout.json
@@ -1359,7 +1404,7 @@ msgstr "URL de notification (IPN)"
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:24
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.js:43
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
-#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:18
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:26
 #: payments/payment_gateways/doctype/lyra_settings/lyra_settings.json
 msgid "Notifications"
 msgstr "Notifications"
@@ -1759,6 +1804,15 @@ msgstr "Date de versement"
 #: payments/payments/doctype/payout_item/payout_item.json
 msgid "Payout Item"
 msgstr "Article de versement"
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:80
+#, python-brace-format
+msgid "Payout {0} created — {1} items, {2} matched, {3} unmatched."
+msgstr "Paiement {0} créé — {1} éléments, {2} appariés, {3} non appariés."
+
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:13
+msgid "Payouts"
+msgstr "Paiements"
 
 #. Name of a DocType
 #. Label of a Workspace Sidebar Item
@@ -2553,6 +2607,10 @@ msgstr "Mot de passe Test"
 msgid "The HelloAsso checkout is not fully configured: no organization is selected. Open the HelloAsso Settings and set the Organization Slug."
 msgstr "Le processus de paiement HelloAsso n'est pas entièrement configuré : aucune organisation n'est sélectionnée. Ouvrez les Paramètres HelloAsso et définissez le Slug de l'organisation."
 
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:39
+msgid "The JRFI journal pulled from Lyra Collect for one bank wire."
+msgstr "Le journal JRFI extrait de Lyra Collect pour un virement bancaire."
+
 #. Description of the 'Webhook ID' (Data) field in DocType 'PayPal Settings'
 #: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "The PayPal webhook id, used to authenticate incoming events via verify-webhook-signature."
@@ -2713,6 +2771,11 @@ msgstr "Cette demande a déjà été complétée au cours des 24 dernières heur
 msgid "This type of event is not handled"
 msgstr "Ce type d'événement n'est pas géré"
 
+#: payments/payment_gateways/doctype/lyra_settings/lyra_settings.js:74
+#, python-brace-format
+msgid "This wire was already imported as {0}."
+msgstr "Ce virement a déjà été importé en tant que {0}."
+
 #. Label of the till_number (Data) field in DocType 'Mpesa Settings'
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_settings.json
 msgid "Till Number"
@@ -2805,6 +2868,11 @@ msgstr "Mettre à jour le statut du paiement"
 #: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "Use Sandbox"
 msgstr "Utiliser la sandbox"
+
+#. Description of the 'Total Tax' (Currency) field in DocType 'Payout'
+#: payments/payments/doctype/payout/payout.json
+msgid "VAT charged on the gateway fees."
+msgstr "TVA facturée sur les frais de passerelle."
 
 #: payments/templates/pages/payment-processing.html:11
 msgid "We have received your payment and are waiting for your bank to confirm it. This can take a few moments, and for a bank transfer it can take a few days."
