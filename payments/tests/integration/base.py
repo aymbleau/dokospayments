@@ -389,7 +389,12 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 		payment_request.flags.ignore_permissions = True
 		payment_request.insert()
 		payment_request.submit()
-		return payment_request
+
+		# Reload rather than hand back the in-memory doc. Every production caller that triggers an
+		# automatic payment reloads it first (see SubscriptionPaymentRequestGenerator), so `Date`
+		# fields come back as `datetime.date` instead of the strings set above. Returning the
+		# in-memory doc hid a TypeError in the GoCardless charge-date comparison for months.
+		return frappe.get_doc("Payment Request", payment_request.name)
 
 	def initiate(self, gateway_key: str, payment_request=None):
 		"""Run the real `PaymentController.initiate` for a gateway and return (controller, psl)."""
