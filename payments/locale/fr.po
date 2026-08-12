@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-08-05 03:40+0000\n"
+"POT-Creation-Date: 2026-08-12 03:10+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
@@ -436,7 +436,7 @@ msgstr "Secret client"
 msgid "Continue"
 msgstr "Continuer"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:575
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:632
 msgid "Controller method get_razorpay_order missing"
 msgstr "La méthode de contrôleur get_razorpay_order est manquante"
 
@@ -453,11 +453,11 @@ msgstr "ID de corrélation"
 msgid "Could not create Paymob order"
 msgstr "Impossible de créer la commande Paymob"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:576
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:633
 msgid "Could not create Razorpay order. Please contact Administrator"
 msgstr "La commande Razorpay n'a pas pu être créé. Veuillez contacter votre administrateur."
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:367
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:392
 msgid "Could not create razorpay order"
 msgstr "La commande Razorpay n'a pas pu être créé"
 
@@ -1037,7 +1037,7 @@ msgstr "HMAC invalide"
 msgid "Invalid Stripe plan or currency: {0} - {1}"
 msgstr "Plan ou devise Stripe invalide: {0} - {1}"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:679
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:736
 msgid "Invalid Subscription"
 msgstr "Abonnement invalide"
 
@@ -1424,6 +1424,10 @@ msgstr "ID client OAuth2 pour l'API REST PayPal. Requis pour le flux v2."
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.json
 msgid "Offer SEPA direct debit alongside card payment at the HelloAsso checkout."
 msgstr "Proposer le prélèvement SEPA en plus du paiement par carte dans le processus de paiement HelloAsso."
+
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:519
+msgid "Only captured payments can be refunded"
+msgstr "Seuls les paiements capturés peuvent être remboursés"
 
 #. Option for the 'Status' (Select) field in DocType 'Payment Reconciliation
 #. Issue'
@@ -1919,7 +1923,7 @@ msgstr "Veuillez choisir un autre mode de paiement. PayPal ne prend pas en charg
 msgid "Please select another payment method. Paytm does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Paytm ne prend pas en charge les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:243
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:268
 #, python-brace-format
 msgid "Please select another payment method. Razorpay does not support transactions in currency '{0}'"
 msgstr "Veuillez choisir un autre mode de paiement. Razorpay ne prend pas en charge les transactions en devise ‘{0}'"
@@ -2066,9 +2070,19 @@ msgstr "Charge utile brute"
 msgid "Razorpay Settings"
 msgstr "Paramètres Razorpay"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:498
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:555
 msgid "Razorpay Signature Verification Failed"
 msgstr "Echec de la vérification de la signature Razorpay"
+
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:100
+#, python-brace-format
+msgid "Razorpay could not process the {0} request. Check the Error Log."
+msgstr "Razorpay n'a pas pu traiter la demande de {0}. Vérifiez le journal des erreurs."
+
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:97
+#, python-brace-format
+msgid "Razorpay rejected the {0} request: {1}"
+msgstr "Razorpay a rejeté la demande de {0} : {1}"
 
 #: payments/payments/doctype/payment_session_log/payment_session_log.py:152
 msgid "Re-asserted"
@@ -2165,6 +2179,11 @@ msgstr "Référence : {0} {1}"
 #: payments/public/js/payment_entry.js:56
 msgid "Refund"
 msgstr "Remboursement"
+
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:526
+#, python-brace-format
+msgid "Refund amount must be greater than 0 and at most {0} {1}"
+msgstr "Le montant du remboursement doit être supérieur à 0 et au maximum de {0} {1}"
 
 #: payments/public/js/payment_entry.js:73
 msgid "Refund completed"
@@ -2283,11 +2302,11 @@ msgstr "Clé secrète"
 msgid "Security Credential"
 msgstr "Identifiants de sécurité"
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:237
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:262
 msgid "Seems API Key or API Secret is wrong !!!"
 msgstr "Il semble que la Clé API ou le Secret API soient incorrects."
 
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:383
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:408
 msgid "Seems issue with server's razorpay config. Don't worry, in case of failure amount will get refunded to your account."
 msgstr "Il semble y avoir un problème avec la configuration razorpay du serveur. Ne vous inquiétez pas, en cas d'échec le montant sera remboursé sur votre compte."
 
@@ -2316,9 +2335,13 @@ msgid "Sepa Mandates"
 msgstr "Mandats Sepa"
 
 #: payments/payment_gateways/doctype/braintree_settings/braintree_settings.py:220
-#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:381
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.py:406
 msgid "Server Error"
 msgstr "Erreur du Serveur"
+
+#: payments/payment_gateways/doctype/razorpay_settings/webhook.py:23
+msgid "Set a Webhook Secret in Razorpay Settings to accept webhooks"
+msgstr "Définissez un secret Webhook dans les paramètres Razorpay pour accepter les webhooks"
 
 #: payments/public/js/gateway_settings_section.js:320
 msgid "Set as Default"
@@ -2687,6 +2710,12 @@ msgstr "L'ID de la transaction/autorisation réglée, lorsque les données de ve
 msgid "The shop identifier, used as the REST API username (Back Office Expert > Paramétrage > Boutique > Clés d'API REST)."
 msgstr "Identifiant de la boutique, utilisé comme nom d'utilisateur de l'API REST (Back Office Expert > Paramétrage > Boutique > Clés d'API REST)."
 
+#. Description of the 'Webhook Secret' (Password) field in DocType 'Razorpay
+#. Settings'
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
+msgid "The signing secret from the Razorpay dashboard webhook settings. Required to accept refund webhooks."
+msgstr "Le secret de signature depuis les paramètres de webhook du tableau de bord Razorpay. Requis pour accepter les webhooks de remboursement."
+
 #: payments/templates/pages/payment-processing.html:12
 msgid "There is nothing more for you to do — you will be notified once the payment is confirmed."
 msgstr "Il n'y a plus rien à faire de votre côté — vous serez notifié une fois le paiement confirmé."
@@ -2882,6 +2911,11 @@ msgstr "Nous avons bien reçu votre paiement et attendons la confirmation de vot
 #: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "Webhook ID"
 msgstr "ID du webhook"
+
+#. Label of the webhook_secret (Password) field in DocType 'Razorpay Settings'
+#: payments/payment_gateways/doctype/razorpay_settings/razorpay_settings.json
+msgid "Webhook Secret"
+msgstr "Secret Webhook"
 
 #. Label of the webhook_secret_key (Password) field in DocType 'Stancer
 #. Settings'
