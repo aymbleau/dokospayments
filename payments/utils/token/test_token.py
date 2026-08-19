@@ -1,6 +1,8 @@
 import unittest
 from typing import Type
+from unittest.mock import patch
 
+from . import inference
 from .handler import _BaseTokenHandler
 from .methods import TokenMethodCompressed, TokenMethodJWT, _BaseTokenMethod
 from .validator import ValidatorForTests
@@ -125,3 +127,21 @@ class TestToken(unittest.TestCase):
 		decoded = th._decode_from_token(ctoken)
 		self.assertDictEqual(decoded, raw_data)
 	"""
+
+
+class TestStripeModeInference(unittest.TestCase):
+	def _infer(self, **data):
+		with patch.object(inference, "_is_linked_to_subscription", return_value=True):
+			return inference.infer_stripe_mode_from_data(
+				data={"reference_doctype": "Payment Request", "reference_docname": "_test-pr-0001", **data}
+			)
+
+	def test_subscription_with_amount_due_is_charged_and_saves_the_card(self):
+		self.assertEqual(self._infer(amount=46.8), "payment+setup")
+
+	def test_subscription_without_amount_only_registers_the_card(self):
+		self.assertEqual(self._infer(), "setup")
+		self.assertEqual(self._infer(amount=0), "setup")
+
+	def test_explicit_mode_wins_over_inference(self):
+		self.assertEqual(self._infer(amount=46.8, mode="setup"), "setup")
