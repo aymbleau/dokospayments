@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
 import frappe
+from frappe.utils import flt
 
 from payments.utils.token.exceptions import InvalidKeys, MissingKeys, MissingValues
 from payments.utils.token.handler import UnsafeTokenHandler
@@ -58,7 +59,9 @@ def infer_stripe_mode_from_data(*, data: dict, token_handler: "_BaseTokenHandler
 
 	ref_doc = (data.get("reference_doctype"), data.get("reference_docname"))
 	if all(ref_doc) and _is_linked_to_subscription(*ref_doc):
-		return "setup"
+		# An amount due must be collected during the checkout session: plain `setup` only
+		# registers the card, leaving the invoice open until an off-session charge succeeds.
+		return "payment+setup" if flt(data.get("amount")) > 0 else "setup"
 
 	# Legacy
 	if data.get("amount"):
