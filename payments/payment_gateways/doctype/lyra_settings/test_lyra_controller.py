@@ -779,7 +779,7 @@ class TestLyraController(FrappeTestCase):
 					"schedule_type": "Interval",
 				}
 			).insert(ignore_permissions=True)
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		return title
 
 	def _inbound_file(self, status: str = "Skipped", connection: str | None = None) -> str:
@@ -799,7 +799,7 @@ class TestLyraController(FrappeTestCase):
 				"status": status,
 			}
 		).insert(ignore_permissions=True)
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		self.addCleanup(self._purge_inbound_file, doc.name)
 		return doc.name
 
@@ -810,7 +810,7 @@ class TestLyraController(FrappeTestCase):
 			{"reference_doctype": "DDH Inbound File", "reference_docname": name},
 		)
 		frappe.db.delete("DDH Inbound File", {"name": name})
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 	def _payout(self, journal_entry: str | None = None) -> str:
 		"""Stands in for whatever ``ingest_jrfi`` created — the sweep only reads ``journal_entry`` back."""
@@ -825,13 +825,13 @@ class TestLyraController(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		if journal_entry:
 			payout.db_set("journal_entry", journal_entry)
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		self.addCleanup(self._purge, "Payout", payout.name)
 		return payout.name
 
 	def _purge(self, doctype: str, name: str) -> None:
 		frappe.db.delete(doctype, {"name": name})
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 	def _status_of(self, inbound_file: str) -> str:
 		return frappe.db.get_value("DDH Inbound File", inbound_file, "status")
@@ -919,7 +919,7 @@ class TestLyraController(FrappeTestCase):
 
 		# Repaired and retried: DDH puts the file back to Skipped, and the next sweep fails anew.
 		frappe.db.set_value("DDH Inbound File", inbound_file, "status", "Skipped")
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 		with (
 			_patch_file_stream(),

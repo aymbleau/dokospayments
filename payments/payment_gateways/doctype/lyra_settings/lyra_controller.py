@@ -492,7 +492,7 @@ class LyraController(PaymentController):
 
 		# Each file is committed on its own: a rollback on file N must not discard the payout booked
 		# from file N-1 in the same sweep.
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 	def _raise_settlement_issue(self, inbound, error: str) -> None:
 		self._open_reconciliation_issue(
