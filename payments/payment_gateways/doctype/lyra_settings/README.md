@@ -44,12 +44,18 @@ Per merchant, once the Lyra Collect contract is live:
    `default_account`. Until this is set, do not enable the pull — payouts will fail to book and every
    file will land as a Payment Reconciliation Issue.
 
-A `Failed` DDH Inbound File always has a Payment Reconciliation Issue behind it, auto-resolved once a
-later sweep books it. With no DDH Mapping, a `Skipped` file is never staged locally, so `Failed` must be
-repaired and retried inside Lyra's 21-day `/log` retention window — past that, re-import the file by hand
-with the manual "Import settlement file (JRFI)" button instead. The silent failure mode is the opposite
-one: nothing swept at all, which means DDH stopped producing `Skipped` files — check that no mapping was
-added to the connection.
+A file is only `Completed` once its Payout carries a reconciliation Journal Entry — a wire that submits
+without one (missing accounts at step 5, or a draft the manual import left behind) is a `Failed` file,
+not a settled one. Every `Failed` file has a Payment Reconciliation Issue behind it, whose details are
+refreshed on each new failure and which auto-resolves once a later sweep books the file. With no DDH
+Mapping a `Skipped` file is never staged locally, so `Failed` must be repaired and retried inside Lyra's
+21-day `/log` retention window — past that, re-import the file by hand with the manual "Import settlement
+file (JRFI)" button instead.
+
+A file the sweep could not read at all (SFTP down, credentials rotated) stays `Skipped` rather than going
+`Failed`: that is a transport problem, and the next nightly sweep retries it without anyone clicking
+Retry. The silent failure mode is the opposite one: nothing swept at all, which means DDH stopped
+producing `Skipped` files — check that no mapping was added to the connection.
 
 ## Per-merchant setup (Back Office Expert)
 
