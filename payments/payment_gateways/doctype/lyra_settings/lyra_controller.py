@@ -30,6 +30,7 @@ from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
 	PaymentReconciliationIssue,
 )
+from payments.payouts import settlement_accounts_ready
 from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates
 from payments.utils.currency import to_minor_units
 
@@ -406,6 +407,12 @@ class LyraController(PaymentController):
 		"""
 		connection = self.settings.get("ddh_connection")
 		if not connection or not frappe.db.exists("DocType", "DDH Inbound File"):
+			return
+
+		if not settlement_accounts_ready(self.gateway):
+			# Nowhere to book: every file would go Failed and raise its own issue. Left Skipped they
+			# queue inside Lyra's 21-day window, and the first sweep that has the accounts books the lot.
+			# This is why the connection can be created enabled before the accounts exist.
 			return
 
 		pending = frappe.get_all(
