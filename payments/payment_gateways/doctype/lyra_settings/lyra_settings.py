@@ -19,11 +19,51 @@ from urllib.parse import parse_qs, quote
 
 import frappe
 from frappe import _
-from frappe.utils import call_hook_method, flt, get_url
+from frappe.utils import (
+	call_hook_method,
+	flt,
+	get_url,
+	now_datetime,
+	pretty_date,
+	time_diff_in_hours,
+)
 
+from payments.payouts import settlement_accounts_ready
 from payments.utils import create_payment_gateway
 from payments.utils.utils import PaymentGatewayController
 
+# The SFTP server every Lyra Collect merchant is activated on. Only a hint: the field stays editable
+# because PayZen and Systempay merchants are activated elsewhere.
+_SETTLEMENT_SFTP_HOST = "vadftp-secure.sftp.lyra-network.com"
+
+# Everything the settlement connection needs beyond host / username / password. None of it is a form
+# field: each value is a property of Lyra's feed rather than a preference, and getting one of them
+# wrong breaks the pull silently weeks later.
+_SETTLEMENT_CONNECTION_DEFAULTS = {
+	"port": 22,
+	"auth_method": "Password",
+	# Lyra drops the JRFI journals in /log and the account is read-only, so nothing can be moved or
+	# deleted afterwards: no archive path, no error path, no auto-delete.
+	"remote_path": "/log",
+	"archive_path": None,
+	"error_path": None,
+	"s3_storage": None,
+	"auto_delete_files": 0,
+	# Never "*": /log keeps each file 7 days plain then 14 days gzipped, and a .gz aborts the whole
+	# poll on a connection with no S3 storage.
+	"file_pattern": "*_JRFI_*.csv",
+	# Files land from ~21:00 Lyra time; the daily `ingest_payouts` books them a few hours later.
+	"schedule_type": "Cron",
+	"cron_expression": "0 22 * * *",
+	# Enabled from the start: `settlement_accounts_ready` holds the sweep back until the accounts
+	# exist, so polling early only builds a backlog the first complete sweep books in one go.
+	"enabled": 1,
+}
+
+# One poll a night, plus room for a late scheduler run.
+_STALE_POLL_HOURS = 26
+# Poll at 22:00, book on the next daily run: a pending file is normally hours old, never days.
+_STALE_PENDING_HOURS = 48
 
 def verify_kr_hash(kr_answer_raw: str, kr_hash: str, key: str) -> bool:
 	"""Return True when ``kr_hash`` is the HMAC-SHA256 of ``kr_answer_raw`` under ``key``.
@@ -80,6 +120,15 @@ def parse_ipn_body(raw: str) -> dict:
 		"kr-answer-raw": answer_raw,
 		"kr-answer": answer,
 	}
+
+
+def _hours_since(timestamp) -> float:
+	return time_diff_in_hours(now_datetime(), timestamp)
+
+
+def _signal(label: str, ok, good: str, bad: str) -> dict:
+	"""One row of the settlement pull panel: what it checks, whether it holds, and what to do."""
+	return {"label": label, "ok": bool(ok), "detail": good if ok else bad}
 
 
 class LyraSettings(PaymentGatewayController):
@@ -209,3 +258,205 @@ class LyraSettings(PaymentGatewayController):
 		if payment_request.meta.has_field("payment_session_log"):
 			payment_request.db_set("payment_session_log", controller.psl.name)
 		return gateway_reference
+
+	# ---- settlement pull (Dokos Data Hub) --------------------------------
+	@frappe.whitelist(methods=["POST"])
+	def configure_settlement_pull(self, host: str, username: str, password: str | None = None) -> dict:
+		"""Create — or re-credential — the DDH Connection that pulls this gateway's JRFI files.
+
+		POST only: the password is an argument, and a GET would leave it in every access log between
+		the browser and the site. The SFTP login is proven before anything is written, so a typo leaves
+		no half-configured connection behind. An empty ``password`` on an existing connection keeps the
+		stored one.
+
+		Returns the same payload as :meth:`get_settlement_pull_status` so the panel re-renders from one
+		response.
+		"""
+		self._assert_ddh_installed()
+		linked = self._linked_connection()
+		frappe.has_permission("DDH Connection", "write" if linked else "create", throw=True)
+
+		if linked:
+			connection = frappe.get_doc("DDH Connection", linked)
+			self._assert_no_mapping(connection)
+		else:
+			connection = self._new_connection()
+			if not password:
+				frappe.throw(_("A password is required to open the SFTP session to {0}.").format(host))
+
+		# Only the credentials on an existing connection: the rest of it may have been set up by hand,
+		# which is the documented way out of a title collision.
+		connection.host = host
+		connection.username = username
+		if password:
+			connection.password = password
+
+		self._assert_sftp_reachable(connection)
+		connection.save(ignore_permissions=False)
+
+		if linked != connection.name:
+			# `update_modified=False` keeps the open form's copy valid, so the panel can re-render
+			# without a reload that would throw away whatever else the operator was editing.
+			self.db_set("ddh_connection", connection.name, update_modified=False)
+		return self.get_settlement_pull_status()
+
+	@frappe.whitelist()
+	def get_settlement_pull_status(self) -> dict:
+		"""Everything the Settlement pull panel renders, in one read-only call."""
+		ddh_installed = bool(frappe.db.exists("DocType", "DDH Connection"))
+		linked = self._linked_connection() if ddh_installed else None
+		connection = (
+			frappe.db.get_value(
+				"DDH Connection",
+				linked,
+				["name", "host", "username", "enabled", "last_polled_at"],
+				as_dict=True,
+			)
+			if linked
+			else None
+		)
+
+		return {
+			"ddh_installed": ddh_installed,
+			"can_configure": ddh_installed
+			and bool(frappe.has_permission("DDH Connection", "write" if linked else "create")),
+			"connection": connection.name if connection else None,
+			"host": connection.host if connection else _SETTLEMENT_SFTP_HOST,
+			"username": connection.username if connection else None,
+			"signals": self._settlement_signals(connection) if connection else [],
+		}
+
+	def _linked_connection(self) -> str | None:
+		"""The connection this gateway pulls from, or None when unset or left dangling by a deletion.
+
+		Read from the database rather than from ``self``: this runs as a whitelisted doc method, so
+		``self`` carries whatever the caller posted, not necessarily what is stored.
+		"""
+		linked = frappe.db.get_value(self.doctype, self.name, "ddh_connection")
+		return linked if linked and frappe.db.exists("DDH Connection", linked) else None
+
+	def _new_connection(self):
+		# Per gateway, since Lyra Settings is not a Single: one Collect contract, one SFTP feed.
+		title = f"Lyra settlement — {self.gateway_name}"
+		if frappe.db.exists("DDH Connection", title):
+			frappe.throw(
+				_(
+					"A DDH Connection named {0} already exists. If it is the one that pulls this gateway's "
+					"settlement files, select it in the DDH Connection field and save, then press this "
+					"button again; otherwise rename it."
+				).format(title)
+			)
+
+		connection = frappe.new_doc("DDH Connection")
+		connection.title = title
+		connection.update(_SETTLEMENT_CONNECTION_DEFAULTS)
+		return connection
+
+	def _assert_ddh_installed(self) -> None:
+		if not frappe.db.exists("DocType", "DDH Connection"):
+			frappe.throw(_("The settlement pull requires the Dokos Data Hub app on this site."))
+
+	def _assert_no_mapping(self, connection) -> None:
+		"""Refuse a connection whose files another mapping already consumes.
+
+		DDH leaves a file ``Skipped`` when no mapping matched, and ``Skipped`` is exactly what the
+		sweep books. An enabled mapping takes the file to ``Completed`` instead and settlement stops
+		with no error anywhere — and since an empty file name pattern matches everything, a catch-all
+		is the default shape of a lazily-configured mapping, not a hypothetical.
+		"""
+		mapping = frappe.db.get_value("DDH Mapping", {"ddh_connection": connection.name, "enabled": 1})
+		if mapping:
+			frappe.throw(
+				_(
+					"DDH Connection {0} has an enabled mapping ({1}), which would consume the settlement "
+					"files before they can be booked. The settlement pull needs a connection of its own, "
+					"with no mapping."
+				).format(connection.name, mapping)
+			)
+
+	def _assert_sftp_reachable(self, connection) -> None:
+		"""Prove the credentials before writing anything, so a failed attempt leaves nothing behind.
+
+		The underlying error is passed through verbatim — DDH surfaces paramiko's own exceptions and
+		translating those belongs upstream. Naming the host and user is what makes it actionable here.
+		"""
+		try:
+			connection.test_connection()
+		except Exception as exc:
+			frappe.throw(
+				_("Could not open an SFTP session to {0} as {1}: {2}").format(
+					connection.host, connection.username, exc
+				),
+				title=_("SFTP connection failed"),
+			)
+
+	def _settlement_signals(self, connection) -> list[dict]:
+		"""The health of the pull, one row per thing that silently stops it."""
+		gateway = "Lyra-" + self.gateway_name
+		mapping = frappe.db.get_value("DDH Mapping", {"ddh_connection": connection.name, "enabled": 1})
+		pending_filters = {"ddh_connection": connection.name, "status": "Skipped"}
+		pending = frappe.db.count("DDH Inbound File", pending_filters)
+		oldest_pending = frappe.db.get_value(
+			"DDH Inbound File", pending_filters, "fetched_at", order_by="fetched_at asc"
+		)
+		failed = frappe.db.count("DDH Inbound File", {"ddh_connection": connection.name, "status": "Failed"})
+		# Scoped to the settlement issues `_raise_settlement_issue` opens, so a chargeback on a payment
+		# session does not read as a settlement failure.
+		issues = frappe.db.count(
+			"Payment Reconciliation Issue",
+			{"payment_gateway": gateway, "reference_doctype": "DDH Inbound File", "status": "Open"},
+		)
+		accounts_ready = settlement_accounts_ready(gateway)
+
+		return [
+			_signal(
+				_("Connection enabled"),
+				connection.enabled,
+				_("Polling {0} every night at 22:00.").format(connection.host),
+				_("The connection is disabled — nothing is being pulled."),
+			),
+			_signal(
+				_("Last poll"),
+				connection.last_polled_at and _hours_since(connection.last_polled_at) <= _STALE_POLL_HOURS,
+				_("Last polled {0}.").format(pretty_date(connection.last_polled_at)),
+				_("Last polled {0} — the nightly poll is not running.").format(
+					pretty_date(connection.last_polled_at)
+				)
+				if connection.last_polled_at
+				else _("Never polled."),
+			),
+			_signal(
+				_("No mapping"),
+				not mapping,
+				_("No mapping consumes these files, so the sweep can book them."),
+				_("Mapping {0} is enabled on this connection and swallows the settlement files.").format(
+					mapping
+				),
+			),
+			_signal(
+				_("Files waiting"),
+				not oldest_pending or _hours_since(oldest_pending) <= _STALE_PENDING_HOURS,
+				_("{0} file(s) waiting to be booked.").format(pending) if pending else _("Nothing waiting."),
+				_("{0} file(s) waiting, the oldest fetched {1}.").format(
+					pending, pretty_date(oldest_pending)
+				),
+			),
+			_signal(
+				_("Accounts ready"),
+				accounts_ready,
+				_("The payout Journal Entry has its accounts."),
+				_(
+					"The Lyra Mode of Payment Account is incomplete, so the pull is paused and files "
+					"accumulate. Set the clearing, fee and tax accounts and the bank default account."
+				),
+			),
+			_signal(
+				_("Failed files"),
+				not failed and not issues,
+				_("No file failed to book."),
+				_(
+					"{0} failed file(s) and {1} open reconciliation issue(s). Repair and retry them within "
+					"Lyra's 21-day retention window, after which the file has to be imported by hand."
+				).format(failed, issues),
+			),
+		]
