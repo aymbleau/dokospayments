@@ -17,7 +17,9 @@
   "test_password",
   "production_password",
   "notifications_section",
-  "webhook_url"
+  "webhook_url",
+  "payouts_section",
+  "ddh_connection"
  ],
  "fields": [
   {
@@ -90,6 +92,18 @@
    "fieldtype": "Small Text",
    "label": "Notification (IPN) URL",
    "read_only": 1
+  },
+  {
+   "fieldname": "payouts_section",
+   "fieldtype": "Section Break",
+   "label": "Payouts"
+  },
+  {
+   "description": "Dokos Data Hub connection that pulls the JRFI settlement files from Lyra's SFTP server. Requires the Dokos Data Hub app.",
+   "fieldname": "ddh_connection",
+   "fieldtype": "Link",
+   "label": "DDH Connection",
+   "options": "DDH Connection"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -100,7 +114,7 @@
    "link_fieldname": "gateway_controller"
   }
  ],
- "modified": "2026-07-21 11:00:00.000000",
+ "modified": "2026-08-20 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "Lyra Settings",
