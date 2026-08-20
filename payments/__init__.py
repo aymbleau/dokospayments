@@ -1,3 +1,3 @@
 import frappe
 
-__version__ = "3.7.1"
+__version__ = "3.7.2"
