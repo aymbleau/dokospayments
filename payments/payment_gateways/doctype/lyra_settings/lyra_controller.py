@@ -64,11 +64,7 @@ _ABANDON_AFTER_MINUTES = 60
 # authoritative state. Range accepted by Lyra: 0-300.
 _REDIRECT_TIMEOUT_SECONDS = 3
 
-# Pay *and* register the card, with no opt-out offered on the hosted page. Reserved for subscription
-# payments: the buyer is signing up for recurring billing, so a card the renewals can be charged
-# against is the point of the transaction, not a side effect. Lyra's ASK_REGISTER_PAY (consent
-# checkbox) is deliberately not used here — a buyer who declined would leave a subscription that can
-# never renew, which is worse than not offering the choice at this step.
+# No opt-out: ASK_REGISTER_PAY's consent checkbox is skipped since a declined subscription could never renew.
 _REGISTER_AND_PAY = "REGISTER_PAY"
 
 # Merchant-initiated charge against a registered card: no buyer, no hosted page, no strong
@@ -204,14 +200,9 @@ class LyraController(PaymentController):
 		self._capture_card_token(psl, payload)
 
 	def _capture_card_token(self, psl, payload) -> None:
-		"""Persist the card alias Lyra created, so later renewals can be charged off-session.
+		"""Persist the paymentMethodToken from a REGISTER_PAY transaction, on the session and the Customer.
 
-		Lyra returns it as ``paymentMethodToken`` on the transaction of a ``REGISTER_PAY`` order. It is
-		kept on the session for audit and on the Customer in ``Payment Gateways References`` — the same
-		table Stripe and Stancer write to, and the one ``can_make_immediate_payment`` reads to decide
-		whether a payment can be taken without the buyer.
-
-		Runs on every webhook and every poll, which re-deliver the same token, so it must stay idempotent.
+		Idempotent: a webhook and a poll redeliver the same token.
 		"""
 		if psl.get("gateway_mandate_id"):
 			return
@@ -219,9 +210,8 @@ class LyraController(PaymentController):
 		if not token:
 			return
 
-		# Only a subscription payment asked for registration. A shop configured for systematic
-		# registration in the Back Office would hand a token back on one-off payments too, and keeping
-		# that would quietly enable automatic payments for a customer who never signed up for them.
+		# Only keep tokens from subscription payments — a systematic-registration shop could hand one back
+		# on a one-off payment too.
 		payer = _payment_request_party(psl.reference_doctype, psl.reference_docname)
 		if not payer.subscription:
 			return
@@ -230,9 +220,8 @@ class LyraController(PaymentController):
 		try:
 			self.settings.register_card_token(payer.party, psl.payment_gateway, token)
 		except Exception:
-			# This runs inside settlement, before the session transitions. Losing the card costs the
-			# customer a renewal; letting it abort here would cost us the Payment Entry for money Lyra
-			# has already taken. The token stays on the session, so it can be replayed by hand.
+			# Don't abort settlement over this — money is already taken. The token stays on the session
+			# for a manual retry.
 			frappe.log_error(
 				title=_("Lyra: could not register the card of {0}").format(payer.party),
 				message=frappe.get_traceback(),
@@ -265,18 +254,10 @@ class LyraController(PaymentController):
 
 	# ---- off-session charge (card on file) -------------------------------
 	def charge_saved_token(self, tx_data, token: str) -> str:
-		"""Charge a registered card with nobody at the keyboard, and settle it in the same breath.
+		"""Charge a registered card off-session and settle synchronously — Lyra answers with the
+		transaction itself, not a form token, so the answer goes straight through ``process_response``.
 
-		``Charge/CreatePayment`` with a ``paymentMethodToken`` and ``formAction: SILENT`` is a
-		merchant-initiated transaction: no hosted page, no strong authentication, and Lyra answers with
-		the transaction itself rather than a form token. Because the outcome is therefore already known
-		here, the answer goes straight through the ordinary ``process_response`` path — so a successful
-		renewal has its Payment Entry booked, and its Sales Invoice marked paid, before this returns.
-
-		The fee is not part of that: as with Stripe and Stancer, a v2 Payment Entry is booked gross and
-		the commission is taken out later by the payout, never at payment time.
-
-		Returns the gateway reference, which the Payment Request records as its transaction reference.
+		Fee stays at gross, like Stripe/Stancer — booked later at payout, not here.
 		"""
 		transaction = self._tx_data_obj(tx_data)
 		self._guard_no_charge_in_flight(transaction)
@@ -285,9 +266,8 @@ class LyraController(PaymentController):
 		self.psl = psl
 		psl.db_set({"flow_type": FlowType.MANDATED_CHARGE.value, "gateway_mandate_id": token})
 
-		# Take ownership of the session before asking for the money. Were the call to time out after
-		# Lyra had accepted the charge, a session still sitting in Created would be swept to Abandoned
-		# within 30 minutes (reconcile.sweep_stale_sessions) — writing off a payment that went through.
+		# Move off Created before the call, or a timeout leaves it to be swept to Abandoned despite Lyra
+		# having charged it.
 		psl.transition(SessionStates.PROCESSING, source="system", message=_("Off-session payment requested"))
 		psl.schedule_poll(now_datetime())
 
@@ -307,9 +287,8 @@ class LyraController(PaymentController):
 				}
 			)
 		except LyraAPIError:
-			# Lyra answered, and it answered no — so no transaction exists to chase. End the session here
-			# rather than leave the reconciler polling for one until its deadline, and tell the request
-			# the same way a declined card would, so it is not left looking like it is still waiting.
+			# Lyra refused outright — no transaction to chase, so fail now instead of leaving the
+			# reconciler polling for one.
 			psl.transition(SessionStates.FAILED, source="system", message=_("Lyra rejected the payment"))
 			self.on_failed(psl)
 			raise
@@ -323,13 +302,8 @@ class LyraController(PaymentController):
 		return gateway_reference
 
 	def _guard_no_charge_in_flight(self, transaction) -> None:
-		"""Refuse a second off-session charge while one is still running for the same request.
-
-		Creating a session abandons every other open attempt for the reference
-		(``PaymentSessionLog._close_prior_open_attempts``), which is right for a hosted checkout the
-		buyer restarted. It is not right here: the attempt being abandoned may already have taken money,
-		and ``Abandoned`` is terminal, so the notification settling it could never be booked.
-		"""
+		"""Refuse a second off-session charge in flight — abandoning the first, as a new session would,
+		could orphan money already taken."""
 		if frappe.db.exists(
 			"Payment Session Log",
 			{
@@ -498,12 +472,7 @@ def _card_token(payload) -> str | None:
 
 
 def _payment_request_party(reference_doctype, reference_docname) -> frappe._dict:
-	"""The Customer and Subscription behind a Payment Request; empty for anything else.
-
-	A v2 session always references the Payment Request rather than the business document underneath
-	it (see ``PaymentRequest.get_tx_data``), so this one lookup answers both questions card-on-file
-	asks: whose card is this, and is the payment part of a subscription.
-	"""
+	"""The Customer and Subscription behind a Payment Request; empty for anything else."""
 	if reference_doctype != "Payment Request" or not reference_docname:
 		return frappe._dict()
 

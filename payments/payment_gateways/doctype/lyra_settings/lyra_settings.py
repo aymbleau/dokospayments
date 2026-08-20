@@ -196,17 +196,11 @@ class LyraSettings(PaymentGatewayController):
 		return references[0].payment_method_id if references else None
 
 	def register_card_token(self, customer: str, payment_gateway: str, token: str) -> None:
-		"""Upsert a customer's card alias for this gateway.
+		"""Upsert a customer's card alias for this gateway (idempotent — a webhook and a poll redeliver
+		the same token).
 
-		Idempotent on purpose: the token is captured from whichever payload settles the session, and a
-		webhook and a poll routinely deliver the same one.
-
-		The child row is written directly rather than through the parent, as Stripe does: this runs
-		while a payment is settling, and a full ``Customer.save()`` would put that customer's own
-		validation — or a timestamp clash with a concurrent webhook — between us and booking the money.
-
-		Lyra keeps no customer object of its own — the alias is bound to the ``customer.reference`` the
-		order carried, which is the Customer name — so that is what ``customer_id`` holds.
+		Writes the child row directly, as Stripe does, rather than through ``Customer.save()``, which
+		would put validation between us and booking a payment that is settling right now.
 		"""
 		values = {"customer_id": customer, "payment_method": "card", "payment_method_id": token}
 		existing = frappe.db.get_value(
@@ -233,20 +227,14 @@ class LyraSettings(PaymentGatewayController):
 			)
 			reference.insert(ignore_permissions=True)
 
-		# The row went straight to the database, so the parent's cached document — which is what
-		# get_registered_card_token and can_make_immediate_payment read — is now stale.
+		# Clear the cached Customer doc, now stale since the row was written straight to the database.
 		frappe.clear_document_cache("Customer", customer)
 
 	def immediate_payment_processing(
 		self, reference, customer, amount, currency, description, metadata, transaction_date=None
 	):
-		"""Charge a customer's registered card without them — ERPNext's off-session entry point.
-
-		Called by ``PaymentRequest.get_immediate_payment_for_gateway`` once
-		``can_make_immediate_payment`` has seen a registered card, which is how a Subscription renews
-		itself. The work is delegated to the v2 controller so the charge produces a Payment Session Log
-		like every other Lyra payment, and is reconciled by the same machinery.
-		"""
+		"""Charge a customer's registered card off-session — ERPNext's entry point for a Subscription
+		renewal, called once ``can_make_immediate_payment`` has seen a registered card."""
 		from payments.controllers import PaymentController
 
 		payment_request = frappe.get_doc("Payment Request", reference)
@@ -258,8 +246,7 @@ class LyraSettings(PaymentGatewayController):
 				).format(customer, payment_request.payment_gateway)
 			)
 
-		# The session is built from the request, like a hosted checkout, but charges the amount the
-		# caller asked for rather than re-deriving it.
+		# Charge the caller's amount, not a re-derived one.
 		tx_data = payment_request.get_tx_data()
 		tx_data.update({"amount": flt(amount), "currency": currency})
 
