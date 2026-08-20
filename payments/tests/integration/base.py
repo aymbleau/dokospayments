@@ -50,6 +50,11 @@ STRIPE_WEBHOOK_SECRET = "whsec_test_stripe"
 GOCARDLESS_WEBHOOK_SECRET = "gc_whsec_test"
 HELLOASSO_WEBHOOK_SECRET = "ha_whsec_test"
 
+# Unlike every other gateway here, Lyra has no separate webhook secret: the IPN is signed with the REST
+# API password itself (LyraSettings.get_api_password()), so one constant serves both the settings doc
+# and the signer.
+LYRA_SHOP_PASSWORD = "lyra_test_password_mock"
+
 HELLOASSO_SLUG = "mock-org"
 
 # A second HelloAsso gateway with **no** webhook signing key — the case the trust model exists for.
@@ -135,6 +140,18 @@ GATEWAY_FIXTURES = {
 		"can_sign": True,  # only for a *partner* account; a keyless one takes the unverified path
 		"redirect_return": True,
 		"payouts": False,
+		"mandate": False,
+		"sync_sale": False,
+	},
+	"Lyra": {
+		"gateway": "Lyra-mock",
+		"ok_ref": "ord_ok",
+		"failed_ref": "ord_failed",
+		"pending_ref": "ord_pending",
+		"webhooks": True,
+		"can_sign": True,
+		"redirect_return": True,
+		"payouts": False,  # the JRFI is an uploaded file (import_jrfi); no sync_payouts on the controller
 		"mandate": False,
 		"sync_sale": False,
 	},
@@ -525,6 +542,15 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 				"client_secret": "ha_secret_mock",
 				"organization_slug": HELLOASSO_SLUG,
 				"use_sandbox": 1,
+			},
+		)
+		cls._insert(
+			"Lyra Settings",
+			{
+				"gateway_name": "mock",
+				"shop_id": "12345678",
+				"mode": "Test",
+				"test_password": LYRA_SHOP_PASSWORD,
 			},
 		)
 
