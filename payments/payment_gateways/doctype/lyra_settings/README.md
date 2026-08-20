@@ -14,6 +14,43 @@ re-polls `Order/Get` for the authoritative result. The scheduled reconciler poll
 **Settlement therefore never trusts the browser and does not depend on the IPN** — polling is the
 primary path. The IPN is a signed fast-path on top of it.
 
+## Settlement pull (Dokos Data Hub)
+
+`sync_payouts` (called daily by `payments.payouts.ingest_payouts`) sweeps JRFI settlement files that
+[Dokos Data Hub](https://gitlab.com/dokos/dokos-data-hub) (DDH) fetched from Lyra's SFTP server. DDH is
+transport only here: no DDH Mapping is configured on the connection, so JRFI is multi-section
+(TITRE/DETAIL/FIN) and cannot be parsed by DDH's flat mapping, each fetched file stops at status
+`Skipped`, and this sweep is what turns it into a Payout through the same `ingest_jrfi` the manual
+import button uses. Sites without DDH installed keep that button as their only path — `ddh_connection`
+simply stays empty.
+
+Per merchant, once the Lyra Collect contract is live:
+
+1. Request SFTP activation from Lyra sales admin (one-time); credentials arrive by return.
+2. Install `dokos_data_hub` on the site (`paramiko` must be in the env — DDH imports it lazily but does
+   not declare it as a dependency).
+3. Create a **dedicated** DDH Connection — host `vadftp-secure.sftp.lyra-network.com`, port `22`,
+   credentials from the activation, remote path `/log`, schedule Cron `0 22 * * *` (files land from
+   ~21:00), archive/error paths blank, auto-delete off (the Lyra account is read-only), no S3 storage.
+   **Two warnings:**
+   - **No DDH Mapping on this connection.** That is what keeps files at `Skipped` instead of being
+     silently swallowed into `Completed` by a catch-all mapping elsewhere — hence "dedicated", not
+     shared with another feed.
+   - **`file_pattern` must exclude `.gz`.** Lyra keeps `/log` files 7 days plain, then 14 days gzipped.
+     A `.gz` file aborts the whole poll when no S3 storage is configured, so a pattern such as
+     `*_JRFI_*.csv` (never `*`) is required.
+4. Lyra Settings → `ddh_connection` → the connection above.
+5. Mode of Payment Account for the Lyra mode: clearing / fee / tax accounts, cost center, and the Bank
+   `default_account`. Until this is set, do not enable the pull — payouts will fail to book and every
+   file will land as a Payment Reconciliation Issue.
+
+A `Failed` DDH Inbound File always has a Payment Reconciliation Issue behind it, auto-resolved once a
+later sweep books it. With no DDH Mapping, a `Skipped` file is never staged locally, so `Failed` must be
+repaired and retried inside Lyra's 21-day `/log` retention window — past that, re-import the file by hand
+with the manual "Import settlement file (JRFI)" button instead. The silent failure mode is the opposite
+one: nothing swept at all, which means DDH stopped producing `Skipped` files — check that no mapping was
+added to the connection.
+
 ## Per-merchant setup (Back Office Expert)
 
 The "Back Office Expert" is Lyra's advanced merchant admin portal (from the Back Office Marchand:
