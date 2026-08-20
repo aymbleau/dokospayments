@@ -266,10 +266,12 @@ class LyraController(PaymentController):
 		self.psl = psl
 		psl.db_set({"flow_type": FlowType.MANDATED_CHARGE.value, "gateway_mandate_id": token})
 
-		# Move off Created before the call, or a timeout leaves it to be swept to Abandoned despite Lyra
-		# having charged it.
+		# Commit the session before asking for the money. An error other than a refusal (a timeout, most
+		# of all) propagates out of the caller's transaction and would roll the row back entirely,
+		# leaving a charge Lyra may have accepted with no trace of it at all.
 		psl.transition(SessionStates.PROCESSING, source="system", message=_("Off-session payment requested"))
 		psl.schedule_poll(now_datetime())
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 		try:
 			answer = self.settings.get_charges_api().create_payment(
@@ -302,21 +304,24 @@ class LyraController(PaymentController):
 		return gateway_reference
 
 	def _guard_no_charge_in_flight(self, transaction) -> None:
-		"""Refuse a second off-session charge in flight — abandoning the first, as a new session would,
-		could orphan money already taken."""
+		"""Refuse to charge while any attempt for the same reference is still open.
+
+		Creating a session abandons every other open attempt for the reference
+		(``PaymentSessionLog._close_prior_open_attempts``, which does not filter on flow type). That is
+		right for a buyer restarting a checkout, and wrong here: the attempt being abandoned may be a
+		hosted checkout the buyer is paying right now, or an earlier charge that already took money —
+		and ``Abandoned`` is terminal, so whatever settles it could never be booked.
+		"""
 		if frappe.db.exists(
 			"Payment Session Log",
 			{
 				"terminal": 0,
-				"flow_type": FlowType.MANDATED_CHARGE.value,
 				"reference_doctype": transaction.reference_doctype,
 				"reference_docname": transaction.reference_docname,
 			},
 		):
 			frappe.throw(
-				_("An automatic payment is already in progress for {0}.").format(
-					transaction.reference_docname
-				)
+				_("A payment is already in progress for {0}.").format(transaction.reference_docname)
 			)
 
 	# ---- state mapping ---------------------------------------------------
@@ -464,9 +469,13 @@ def _first_debit_uuid(payload) -> str | None:
 
 
 def _card_token(payload) -> str | None:
-	"""The card alias carried by the payment's own (DEBIT) transaction, if the card was registered."""
+	"""The card alias carried by the payment's own (DEBIT) transaction, once that transaction is paid.
+
+	A refused REGISTER_PAY can still carry a token; keeping it would offer the customer automatic
+	payments against a card that was never successfully charged.
+	"""
 	for txn in _payment_object(payload).get("transactions") or []:
-		if not _is_credit(txn) and txn.get("paymentMethodToken"):
+		if not _is_credit(txn) and txn.get("paymentMethodToken") and _txn_state(txn) == SessionStates.PAID:
 			return txn["paymentMethodToken"]
 	return None
 

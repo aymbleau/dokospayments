@@ -517,6 +517,27 @@ class TestLyraController(FrappeTestCase):
 		self.assertFalse(psl.gateway_mandate_id)
 		controller.settings.register_card_token.assert_not_called()
 
+	def test_capture_keeps_no_token_from_a_refused_payment(self):
+		"""_capture_gateway_ids runs before the state is mapped, so a refused REGISTER_PAY reaches it too.
+		Its token would offer automatic payments against a card that was never charged."""
+		psl = self._psl()
+		controller = self._controller()
+		payload = {
+			"kr-answer": _payment_answer(
+				"ord1",
+				[_debit(paymentMethodToken="tok_abc", status="UNPAID", detailedStatus="REFUSED")],
+				order_status="UNPAID",
+			)
+		}
+		payer = frappe._dict(party_type="Customer", party="_Test Customer", subscription="SUB-0001")
+
+		with patch(f"{_MODULE}._payment_request_party", return_value=payer):
+			controller._capture_gateway_ids(psl, payload)
+
+		psl.reload()
+		self.assertFalse(psl.gateway_mandate_id)
+		controller.settings.register_card_token.assert_not_called()
+
 	def test_payment_request_party_ignores_anything_that_is_not_one(self):
 		"""Web-form and portal sessions reference other doctypes; card-on-file must skip them."""
 		self.assertEqual(_payment_request_party("User", "Administrator"), {})
@@ -601,16 +622,24 @@ class TestLyraController(FrappeTestCase):
 		self.assertEqual(controller.psl.status, SessionStates.FAILED.value)
 		self.assertTrue(controller.psl.terminal)
 
-	def test_charge_saved_token_owns_the_session_before_asking_for_money(self):
-		"""A session left in Created would be swept to Abandoned within 30 minutes if the call timed out
-		after Lyra had accepted the charge — writing off a payment that went through."""
+	def test_charge_saved_token_commits_the_session_before_asking_for_money(self):
+		"""A timeout propagates out of the caller's transaction. Without a commit first, the session row
+		is rolled back with it and a charge Lyra accepted leaves no trace at all."""
 		controller = self._controller()
-		controller.settings.get_charges_api.return_value.create_payment.side_effect = TimeoutError
+		calls = []
+
+		def time_out(body):
+			calls.append("charge")
+			raise TimeoutError
+
+		controller.settings.get_charges_api.return_value.create_payment.side_effect = time_out
 
 		tx = TxData(amount=50.00, currency="EUR", reference_doctype="User", reference_docname="Administrator")
-		with self.assertRaises(TimeoutError):
-			controller.charge_saved_token(tx, "tok_abc")
+		with patch("frappe.db.commit", side_effect=lambda: calls.append("commit")):
+			with self.assertRaises(TimeoutError):
+				controller.charge_saved_token(tx, "tok_abc")
 
+		self.assertEqual(calls, ["commit", "charge"], "the session must be committed before the charge")
 		controller.psl.reload()
 		self.assertEqual(controller.psl.status, SessionStates.PROCESSING.value)
 		self.assertTrue(controller.psl.next_poll_at)
@@ -635,6 +664,19 @@ class TestLyraController(FrappeTestCase):
 		controller = self._controller()
 		self._psl(
 			flow_type=FlowType.MANDATED_CHARGE.value,
+			reference_doctype="User",
+			reference_docname="Administrator",
+		)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._charge(controller, [_debit()])
+
+	def test_a_charge_never_orphans_a_checkout_the_buyer_is_paying(self):
+		"""_close_prior_open_attempts does not filter on flow type, so a renewal fired while the buyer is
+		on the hosted page would abandon that session — and Abandoned is terminal."""
+		controller = self._controller()
+		self._psl(
+			flow_type=FlowType.CHECKOUT.value,
 			reference_doctype="User",
 			reference_docname="Administrator",
 		)

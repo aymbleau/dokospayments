@@ -52,7 +52,11 @@ and the commission is taken out later by the payout.
 
 This depends on ERPNext not overwriting the settled status: `get_immediate_payment_for_gateway` files
 the request as `Pending` once the charge returns, and only skips that when the request has already
-moved on.
+moved on — which a synchronous settle has.
+
+If the shop is configured to register cards systematically, Lyra hands a `paymentMethodToken` back on
+one-off payments too; only tokens from a subscription payment whose transaction is actually paid are
+kept, so no customer ends up chargeable without having subscribed.
 
 Managing saved cards from the customer portal (`Token/Get`, `Token/Cancel`) is not implemented yet.
 
