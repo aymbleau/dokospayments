@@ -31,6 +31,35 @@ The "Back Office Expert" is Lyra's advanced merchant admin portal (from the Back
 3. **Firewall** — if inbound traffic is filtered, allow Lyra's notification source range
    `194.50.38.0/24` (HTTPS/443).
 
+## Card on file (subscriptions)
+
+A Payment Request that belongs to a Subscription is sent with `formAction: REGISTER_PAY`, so paying it
+also registers the buyer's card. One-off checkouts are unaffected and never leave a token behind.
+
+Lyra returns the alias as `paymentMethodToken` on the transaction. It is recorded on the session
+(`gateway_mandate_id`) and on the Customer, in the shared `Payment Gateways References` table that
+Stripe and Stancer also use — which is what makes ERPNext offer an automatic payment.
+
+Renewals are then charged server-to-server through `Charge/CreatePayment` with the token and
+`formAction: SILENT`. These are merchant-initiated transactions: no hosted page, and no strong
+authentication to fall back on, so a decline is final.
+
+Lyra answers with the transaction itself, so a renewal settles in the same call: the Payment Entry is
+booked and the Sales Invoice marked paid before the charge returns, without waiting on the IPN or the
+reconciler. Each renewal still gets its own Payment Session Log and is refundable like any other Lyra
+payment. The fee is not touched here — as with Stripe and Stancer, a v2 Payment Entry is booked gross
+and the commission is taken out later by the payout.
+
+This depends on ERPNext not overwriting the settled status: `get_immediate_payment_for_gateway` files
+the request as `Pending` once the charge returns, and only skips that when the request has already
+moved on — which a synchronous settle has.
+
+If the shop is configured to register cards systematically, Lyra hands a `paymentMethodToken` back on
+one-off payments too; only tokens from a subscription payment whose transaction is actually paid are
+kept, so no customer ends up chargeable without having subscribed.
+
+Managing saved cards from the customer portal (`Token/Get`, `Token/Cancel`) is not implemented yet.
+
 ## Other krypton platforms
 
 The same integration serves PayZen and Systempay by changing **API Base URL**:

@@ -183,3 +183,75 @@ class LyraSettings(PaymentGatewayController):
 		from payments.payment_gateways.doctype.lyra_settings.lyra_controller import ingest_jrfi
 
 		return ingest_jrfi("Lyra-" + self.gateway_name, content, submit=False)
+
+	# ---- card on file ----------------------------------------------------
+	def get_registered_card_token(self, customer: str, payment_gateway: str) -> str | None:
+		"""The card alias registered for ``customer`` on ``payment_gateway``, if there is one."""
+		if not customer:
+			return None
+
+		references = frappe.get_cached_doc("Customer", customer).get(
+			"payment_gateways_references", {"payment_gateway": payment_gateway}, limit=1
+		)
+		return references[0].payment_method_id if references else None
+
+	def register_card_token(self, customer: str, payment_gateway: str, token: str) -> None:
+		"""Upsert a customer's card alias for this gateway (idempotent — a webhook and a poll redeliver
+		the same token).
+
+		Writes the child row directly, as Stripe does, rather than through ``Customer.save()``, which
+		would put validation between us and booking a payment that is settling right now.
+		"""
+		values = {"customer_id": customer, "payment_method": "card", "payment_method_id": token}
+		existing = frappe.db.get_value(
+			"Payment Gateways References",
+			{"parenttype": "Customer", "parent": customer, "payment_gateway": payment_gateway},
+			["name", "payment_method_id"],
+			as_dict=True,
+		)
+
+		if existing:
+			if existing.payment_method_id == token:
+				return
+			frappe.db.set_value("Payment Gateways References", existing.name, values)
+		else:
+			reference = frappe.new_doc("Payment Gateways References")
+			reference.update(
+				{
+					"parenttype": "Customer",
+					"parentfield": "payment_gateways_references",
+					"parent": customer,
+					"payment_gateway": payment_gateway,
+					**values,
+				}
+			)
+			reference.insert(ignore_permissions=True)
+
+		# Clear the cached Customer doc, now stale since the row was written straight to the database.
+		frappe.clear_document_cache("Customer", customer)
+
+	def immediate_payment_processing(
+		self, reference, customer, amount, currency, description, metadata, transaction_date=None
+	):
+		"""Charge a customer's registered card off-session — ERPNext's entry point for a Subscription
+		renewal, called once ``can_make_immediate_payment`` has seen a registered card."""
+		from payments.controllers import PaymentController
+
+		payment_request = frappe.get_doc("Payment Request", reference)
+		token = self.get_registered_card_token(customer, payment_request.payment_gateway)
+		if not token:
+			frappe.throw(
+				_(
+					"{0} has no card registered with {1}, so this payment cannot be charged automatically."
+				).format(customer, payment_request.payment_gateway)
+			)
+
+		# Charge the caller's amount, not a re-derived one.
+		tx_data = payment_request.get_tx_data()
+		tx_data.update({"amount": flt(amount), "currency": currency})
+
+		controller = PaymentController.for_gateway(payment_request.payment_gateway)
+		gateway_reference = controller.charge_saved_token(tx_data, token)
+		if payment_request.meta.has_field("payment_session_log"):
+			payment_request.db_set("payment_session_log", controller.psl.name)
+		return gateway_reference
