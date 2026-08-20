@@ -119,7 +119,17 @@ def helloasso_unsigned(payload: dict, *, from_helloasso: bool = True) -> tuple[b
 def tampered(body: bytes, headers: dict) -> tuple[bytes, dict]:
 	"""Keep a valid signature but change the body under it — the classic forgery."""
 	payload = json.loads(body)
-	payload["_tampered"] = True
+
+	# Lyra's signature covers only the `kr-answer` string, not the outer envelope. Tampering with the
+	# envelope (the `else` branch below) would leave those signed bytes untouched and the signature
+	# would still verify — so tamper with the answer itself, re-escaped exactly as Lyra transmits it.
+	if isinstance(payload.get("kr-answer"), str):
+		answer = json.loads(payload["kr-answer"])
+		answer["_tampered"] = True
+		payload["kr-answer"] = json.dumps(answer, separators=(",", ":")).replace("/", "\\/")
+	else:
+		payload["_tampered"] = True
+
 	return _body(payload), headers
 
 
