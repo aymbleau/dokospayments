@@ -384,30 +384,128 @@ class LyraController(PaymentController):
 			return parse_ipn_body(request_or_decoded.get_data(as_text=True))
 		return request_or_decoded or {}
 
-	def _raise_contested_issue(self):
-		psl = self.psl
-		if not psl:
-			return
-		if frappe.db.exists(
-			"Payment Reconciliation Issue", {"payment_session_log": psl.name, "status": "Open"}
-		):
+	def _open_reconciliation_issue(self, dedupe_filters: dict, details: str, **fields) -> None:
+		"""Open a Payment Reconciliation Issue, or refresh the details of the one already open.
+
+		Refreshing matters for the settlement sweep: a file that fails again for a different reason must
+		not keep showing the first traceback while the DDH Inbound File shows the second.
+		"""
+		existing = frappe.db.exists("Payment Reconciliation Issue", {**dedupe_filters, "status": "Open"})
+		if existing:
+			frappe.db.set_value("Payment Reconciliation Issue", existing, "details", details)
 			return
 		frappe.get_doc(
 			{
 				"doctype": "Payment Reconciliation Issue",
 				"issue_type": "Other",
 				"status": "Open",
-				"payment_gateway": psl.payment_gateway,
-				"payment_session_log": psl.name,
-				"reference_doctype": psl.reference_doctype,
-				"reference_docname": psl.reference_docname,
-				"amount": psl.amount,
-				"currency": psl.currency,
-				"details": _(
-					"Lyra reported a failure on an already-paid payment (chargeback or capture problem). Reconcile it by hand."
-				),
+				"details": details,
+				**dedupe_filters,
+				**fields,
 			}
 		).insert(ignore_permissions=True)
+
+	def _raise_contested_issue(self):
+		psl = self.psl
+		if not psl:
+			return
+		self._open_reconciliation_issue(
+			{"payment_session_log": psl.name},
+			_(
+				"Lyra reported a failure on an already-paid payment (chargeback or capture problem). Reconcile it by hand."
+			),
+			payment_gateway=psl.payment_gateway,
+			reference_doctype=psl.reference_doctype,
+			reference_docname=psl.reference_docname,
+			amount=psl.amount,
+			currency=psl.currency,
+		)
+
+	# ---- payout reconciliation (JRFI): scheduled pull via Dokos Data Hub -
+	def sync_payouts(self):
+		"""Book every JRFI file Dokos Data Hub fetched but did not map (status ``Skipped``).
+
+		DDH is transport only: no DDH Mapping is configured for the Lyra connection, so each fetched
+		file stops at ``Skipped`` and this sweep is what turns it into a Payout. Sites without DDH keep
+		the manual "Import settlement file (JRFI)" button as their path.
+		"""
+		connection = self.settings.get("ddh_connection")
+		if not connection or not frappe.db.exists("DocType", "DDH Inbound File"):
+			return
+
+		pending = frappe.get_all(
+			"DDH Inbound File",
+			filters={"ddh_connection": connection, "status": "Skipped"},
+			order_by="fetched_at asc",
+			pluck="name",
+			limit=_MAX_FILES_PER_SWEEP,
+		)
+		for inbound_file in pending:
+			try:
+				self._ingest_settlement_file(inbound_file)
+			except Exception:
+				# The per-file handler itself failed (stale doc, dropped connection). Keep the sweep
+				# going: an untouched file stays Skipped and the next sweep retries it.
+				frappe.db.rollback()
+				frappe.log_error(
+					"Lyra settlement sweep error",
+					reference_doctype="DDH Inbound File",
+					reference_name=inbound_file,
+				)
+
+	def _ingest_settlement_file(self, inbound_file: str) -> None:
+		inbound = frappe.get_doc("DDH Inbound File", inbound_file)
+		try:
+			with inbound.get_file_stream() as stream:
+				raw = stream.read()
+		except Exception:
+			# Transport failure, not a bad file: leave it Skipped so the next sweep picks it up, rather
+			# than parking it in Failed, which only a manual DDH retry clears.
+			frappe.log_error(
+				"Lyra settlement file unreadable",
+				reference_doctype="DDH Inbound File",
+				reference_name=inbound_file,
+			)
+			return
+
+		# ingest_payouts() sweeps every gateway in one call; a savepoint keeps a failure here from
+		# rolling back a Payout another gateway already submitted earlier in the same run.
+		frappe.db.savepoint("lyra_jrfi_sweep")
+		try:
+			payout = ingest_jrfi(self.gateway, raw.decode("utf-8-sig"), submit=True)["payout"]
+			_assert_payout_booked(payout)
+		except Exception:
+			error = frappe.get_traceback()
+			frappe.db.rollback(save_point="lyra_jrfi_sweep")
+			inbound.reload()
+			inbound.set_status("Failed", error_message=error)
+			self._raise_settlement_issue(inbound, error)
+		else:
+			inbound.reload()
+			inbound.set_status("Completed", error_message="")
+			frappe.db.set_value(
+				"Payment Reconciliation Issue",
+				{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name, "status": "Open"},
+				"status",
+				"Resolved",
+			)
+
+		# Each file is committed on its own: a rollback on file N must not discard the payout booked
+		# from file N-1 in the same sweep.
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+	def _raise_settlement_issue(self, inbound, error: str) -> None:
+		self._open_reconciliation_issue(
+			{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name},
+			_(
+				"Lyra settlement file {0} could not be booked. Fix the cause and retry the DDH Inbound "
+				"File within Lyra's 21-day retention window; after that, re-import the file by hand with "
+				'the manual "Import settlement file (JRFI)" button.'
+			).format(inbound.file_name)
+			+ "\n\n"
+			+ error,
+			payment_gateway=self.gateway,
+		)
 
 
 def _txn_state(txn: dict) -> SessionStates:
@@ -529,7 +627,9 @@ def ingest_jrfi(gateway: str, content: str, submit: bool = False) -> dict:
 	already_imported = bool(frappe.db.get_value("Payout", {"gateway_payout_id": data["gateway_payout_id"]}))
 	payout = frappe.get_doc("Payout", create_payout_from_data(gateway, data))
 
-	if not already_imported and submit and payout.docstatus == 0:
+	# docstatus alone carries the idempotency: a wire already booked stays booked, while a draft left
+	# behind by the manual import (submit=False) is exactly what the scheduled sweep is here to finish.
+	if submit and payout.docstatus == 0:
 		payout.submit()
 
 	matched = sum(1 for item in payout.items if item.payment_session_log)
@@ -541,3 +641,25 @@ def ingest_jrfi(gateway: str, content: str, submit: bool = False) -> dict:
 		"matched": matched,
 		"unmatched": len(payout.items) - matched,
 	}
+
+
+# Each file opens its own SFTP session, so an unbounded backlog could run the daily job past its
+# timeout. The per-file commit keeps the sweep resumable: a larger backlog finishes over more days.
+_MAX_FILES_PER_SWEEP = 50
+
+
+def _assert_payout_booked(payout: str) -> None:
+	"""Fail unless the wire really reached the ledger.
+
+	``Payout.on_submit`` stamps "Booked" even when ``book_payout_journal_entry`` finds no accounts to
+	post to. Run by hand that is visible; run unattended by the sweep it would settle a wire with no
+	ledger entry at all, so the Journal Entry is what counts as booked here.
+	"""
+	if not frappe.db.get_value("Payout", payout, "journal_entry"):
+		frappe.throw(
+			_(
+				"Payout {0} carries no reconciliation Journal Entry. Check the Lyra Mode of Payment "
+				"Account (clearing, fee and tax accounts, cost center) and the gateway Bank Account, "
+				"then retry the file."
+			).format(payout)
+		)

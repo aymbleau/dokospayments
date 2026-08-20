@@ -88,6 +88,10 @@ after_app_install = "payments.utils.utils.after_app_install"
 # ------------
 
 before_uninstall = "payments.utils.delete_custom_fields"
+
+# Fired when ANY app is uninstalled. Dokos Data Hub owns the doctype behind Lyra Settings'
+# ddh_connection field, so that field has to go with it.
+after_app_uninstall = "payments.utils.utils.after_app_uninstall"
 # after_uninstall = "pay.uninstall.after_uninstall"
 
 # Desk Notifications

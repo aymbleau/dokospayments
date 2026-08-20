@@ -2,7 +2,10 @@
 # For license information, please see license.txt
 
 import hmac
+import io
 import json
+import unittest
+from contextlib import contextmanager
 from hashlib import sha256
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
@@ -15,6 +18,7 @@ from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
 	_REDIRECT_TIMEOUT_SECONDS,
 	LyraController,
 	_payment_request_party,
+	ingest_jrfi,
 )
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	parse_ipn_body,
@@ -26,6 +30,51 @@ from payments.types import FlowType, RemoteServerInitiationPayload, SessionState
 GATEWAY = "_Test Lyra V2"
 PASSWORD = "testpassword_DEMOPRIVATEKEY"
 _MODULE = "payments.payment_gateways.doctype.lyra_settings.lyra_controller"
+_PARSER = "payments.payment_gateways.doctype.lyra_settings.jrfi_parser"
+# CI installs only payments + erpnext, so the DDH sweep tests skip there instead of erroring.
+_COMPANY = frappe.db.get_value("Company", {}, "name")
+_CAN_SWEEP = bool(frappe.db.exists("DocType", "DDH Inbound File")) and bool(_COMPANY)
+_SWEEP_REQUIREMENTS = "needs dokos_data_hub installed and a Company"
+_RAW_JRFI = b"raw-jrfi-bytes"
+# A dangling link on purpose: the sweep only ever asks whether a Journal Entry name is there.
+_STAND_IN_JE = "ACC-JV-TEST-00001"
+
+
+def _ddh_inbound_file_class():
+	from dokos_data_hub.dokos_data_hub.doctype.ddh_inbound_file.ddh_inbound_file import DDHInboundFile
+
+	return DDHInboundFile
+
+
+@contextmanager
+def _sweep_kept_in_the_test_transaction():
+	"""Keep the sweep's commit and full rollback from escaping the test transaction.
+
+	Savepoint rollbacks stay real — the failure tests rely on them to undo a half-booked payout.
+	"""
+	real_rollback = frappe.db.rollback
+
+	def rollback_savepoints_only(*args, save_point=None, **kwargs):
+		if save_point:
+			real_rollback(save_point=save_point)
+
+	with (
+		patch.object(frappe.db, "commit"),
+		patch.object(frappe.db, "rollback", rollback_savepoints_only),
+	):
+		yield
+
+
+def _patch_file_stream(content: bytes = _RAW_JRFI, error: Exception | None = None):
+	"""Stub DDH's transport boundary only; the query, status writes and issue linkage stay real."""
+
+	@contextmanager
+	def stream(self):
+		if error:
+			raise error
+		yield io.BytesIO(content)
+
+	return patch.object(_ddh_inbound_file_class(), "get_file_stream", stream)
 
 
 def _payment_answer(order_id, transactions, order_status="PAID"):
@@ -93,6 +142,8 @@ class TestLyraController(FrappeTestCase):
 	def _controller(self, **settings_attrs):
 		settings = MagicMock()
 		settings.get_api_password.return_value = PASSWORD
+		# Key-aware so a fieldname typo in the controller reads as unset rather than as a MagicMock.
+		settings.get.side_effect = lambda key, default=None: settings_attrs.get(key, default)
 		for key, value in settings_attrs.items():
 			setattr(settings, key, value)
 		return LyraController(GATEWAY, settings=settings)
@@ -727,3 +778,237 @@ class TestLyraController(FrappeTestCase):
 				}
 			).insert(ignore_permissions=True)
 		self.assertFalse(_controller_supports_refund("_Test Stripe V2"))
+
+	# ---- payout reconciliation (JRFI): scheduled pull via Dokos Data Hub -
+	def _ddh_connection(self, suffix: str = "own") -> str:
+		"""Named per test, so rows a previous run left behind cannot widen the sweep's file list."""
+		title = f"_Test SFTP {self.id().rsplit('.', 1)[-1][:60]} {suffix}"
+		if not frappe.db.exists("DDH Connection", title):
+			frappe.get_doc(
+				{
+					"doctype": "DDH Connection",
+					"title": title,
+					"host": "sftp.example.invalid",
+					"port": 22,
+					"username": "john.doe",
+					"auth_method": "Password",
+					"remote_path": "/log",
+					"schedule_type": "Interval",
+				}
+			).insert(ignore_permissions=True)
+		return title
+
+	def _inbound_file(self, status: str = "Skipped", connection: str | None = None) -> str:
+		"""A real DDH Inbound File row, as DDH's own poll would leave it."""
+		file_name = f"{frappe.generate_hash(length=8)}_JRFI_001.csv"
+		doc = frappe.get_doc(
+			{
+				"doctype": "DDH Inbound File",
+				"ddh_connection": connection or self._ddh_connection(),
+				"file_name": file_name,
+				"remote_file_path": f"/log/{file_name}",
+				"fetched_at": frappe.utils.now_datetime(),
+				"status": status,
+			}
+		).insert(ignore_permissions=True)
+		return doc.name
+
+	def _payout(self, journal_entry: str | None = None) -> str:
+		"""Stands in for whatever ``ingest_jrfi`` created — the sweep only reads ``journal_entry`` back."""
+		payout = frappe.get_doc(
+			{
+				"doctype": "Payout",
+				"payment_gateway": GATEWAY,
+				"gateway_payout_id": f"LYRA COLLECT {frappe.generate_hash(length=8)}",
+				"company": _COMPANY,
+				"currency": "EUR",
+			}
+		).insert(ignore_permissions=True)
+		if journal_entry:
+			payout.db_set("journal_entry", journal_entry)
+		return payout.name
+
+	def _status_of(self, inbound_file: str) -> str:
+		return frappe.db.get_value("DDH Inbound File", inbound_file, "status")
+
+	def _open_issues_for(self, inbound_file: str) -> list[str]:
+		return frappe.get_all(
+			"Payment Reconciliation Issue",
+			filters={
+				"reference_doctype": "DDH Inbound File",
+				"reference_docname": inbound_file,
+				"status": "Open",
+			},
+			pluck="name",
+		)
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_without_ddh_connection_leaves_files_alone(self):
+		inbound_file = self._inbound_file()
+
+		with _sweep_kept_in_the_test_transaction():
+			self._controller().sync_payouts()
+
+		self.assertEqual(self._status_of(inbound_file), "Skipped")
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_only_takes_skipped_files_of_its_own_connection(self):
+		pending = self._inbound_file()
+		someone_elses = self._inbound_file(connection=self._ddh_connection("other"))
+		already_mapped = self._inbound_file(status="Completed")
+		controller = self._controller(ddh_connection=self._ddh_connection())
+
+		with (
+			_patch_file_stream(),
+			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}) as ingest,
+		):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		self.assertEqual(ingest.call_count, 1)
+		self.assertEqual(self._status_of(pending), "Completed")
+		self.assertEqual(self._status_of(someone_elses), "Skipped")
+		self.assertEqual(self._status_of(already_mapped), "Completed")
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_books_a_pending_file_and_clears_its_last_error(self):
+		inbound_file = self._inbound_file()
+		frappe.db.set_value("DDH Inbound File", inbound_file, "error_message", "last night's traceback")
+		controller = self._controller(ddh_connection=self._ddh_connection())
+
+		with (
+			_patch_file_stream(),
+			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}) as ingest,
+		):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		ingest.assert_called_once_with(GATEWAY, "raw-jrfi-bytes", submit=True)
+		self.assertEqual(self._status_of(inbound_file), "Completed")
+		self.assertFalse(frappe.db.get_value("DDH Inbound File", inbound_file, "error_message"))
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_fails_a_payout_that_reached_no_journal_entry(self):
+		"""``Payout.on_submit`` stamps "Booked" even when ``book_payout_journal_entry`` finds no account
+		to post to. Run unattended that would settle a wire with no ledger entry at all, so the sweep
+		refuses to call the file done."""
+		inbound_file = self._inbound_file()
+		controller = self._controller(ddh_connection=self._ddh_connection())
+
+		with (
+			_patch_file_stream(),
+			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout()}),
+		):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		self.assertEqual(self._status_of(inbound_file), "Failed")
+		self.assertEqual(len(self._open_issues_for(inbound_file)), 1)
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_keeps_one_issue_and_refreshes_its_details(self):
+		inbound_file = self._inbound_file()
+		controller = self._controller(ddh_connection=self._ddh_connection())
+
+		with (
+			_patch_file_stream(),
+			patch(f"{_MODULE}.ingest_jrfi", side_effect=ValueError("JRFI does not reconcile")),
+		):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		# Repaired and retried: DDH puts the file back to Skipped, and the next sweep fails anew.
+		frappe.db.set_value("DDH Inbound File", inbound_file, "status", "Skipped")
+
+		with (
+			_patch_file_stream(),
+			patch(f"{_MODULE}.ingest_jrfi", side_effect=ValueError("unbalanced journal entry")),
+		):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		issues = self._open_issues_for(inbound_file)
+		self.assertEqual(len(issues), 1)
+		details = frappe.db.get_value("Payment Reconciliation Issue", issues[0], "details")
+		self.assertIn("unbalanced journal entry", details)
+		self.assertNotIn("JRFI does not reconcile", details)
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_leaves_an_unreadable_file_skipped(self):
+		"""An SFTP outage is not a bad file: parking it in Failed would take a manual DDH retry to
+		clear, while Skipped is picked up again by the next nightly sweep on its own."""
+		inbound_file = self._inbound_file()
+		controller = self._controller(ddh_connection=self._ddh_connection())
+
+		with _patch_file_stream(error=OSError("sftp host unreachable")):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		self.assertEqual(self._status_of(inbound_file), "Skipped")
+		self.assertEqual(self._open_issues_for(inbound_file), [])
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_carries_on_when_one_files_own_handler_blows_up(self):
+		"""A stale document or a dropped connection while recording the outcome must not silently end
+		the sweep for every file behind it."""
+		first = self._inbound_file()
+		second = self._inbound_file()
+		controller = self._controller(ddh_connection=self._ddh_connection())
+		inbound_class = _ddh_inbound_file_class()
+		real_set_status = inbound_class.set_status
+
+		def flaky_set_status(self, status, error_message=None):
+			if self.name == first:
+				raise RuntimeError("stale document")
+			return real_set_status(self, status, error_message)
+
+		with (
+			_patch_file_stream(),
+			patch.object(inbound_class, "set_status", flaky_set_status),
+			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}),
+		):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		self.assertEqual(self._status_of(first), "Skipped")
+		self.assertEqual(self._status_of(second), "Completed")
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_strips_a_utf8_byte_order_mark(self):
+		"""A BOM survives a plain utf-8 decode, and ``parse_jrfi`` then rejects the header row."""
+		self._inbound_file()
+		controller = self._controller(ddh_connection=self._ddh_connection())
+
+		with (
+			_patch_file_stream(content="﻿RECORD_CODE;ORDER_ID".encode()),
+			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}) as ingest,
+		):
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
+
+		ingest.assert_called_once_with(GATEWAY, "RECORD_CODE;ORDER_ID", submit=True)
+
+	@unittest.skipUnless(_COMPANY, "no Company on this site")
+	def test_ingest_jrfi_submits_a_draft_left_by_an_earlier_manual_import(self):
+		"""The manual button stages a draft (``submit=False``); the scheduled sweep has to finish it
+		rather than read the existing row as an already-settled wire."""
+		wire = f"LYRA COLLECT {frappe.generate_hash(length=8)}"
+		draft = frappe.get_doc(
+			{
+				"doctype": "Payout",
+				"payment_gateway": GATEWAY,
+				"gateway_payout_id": wire,
+				"company": _COMPANY,
+				"currency": "EUR",
+			}
+		).insert(ignore_permissions=True)
+
+		with (
+			patch(f"{_PARSER}.parse_jrfi", return_value={"gateway_payout_id": wire}),
+			patch(f"{_PARSER}.assert_settlement_reconciles"),
+			patch("payments.payouts.create_payout_from_data", return_value=draft.name),
+		):
+			ingest_jrfi(GATEWAY, "a file that parses", submit=True)
+
+		draft.reload()
+		self.assertEqual(draft.docstatus, 1)

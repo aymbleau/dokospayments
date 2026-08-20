@@ -311,6 +311,24 @@ def after_app_install(app_name: str):
 	make_custom_fields()
 
 
+def after_app_uninstall(app_name: str):
+	"""Drop the Dokos Data Hub fields when DDH leaves the site.
+
+	Frappe fires this after the departing app's doctypes are dropped, so a surviving Link to
+	``DDH Connection`` would be exactly the dangling reference these fields are custom in order to
+	avoid: the desk link search on a missing doctype throws.
+
+	"""
+	if app_name == "payments" or frappe.db.exists("DocType", "DDH Connection"):
+		return
+	click.secho("* Removing the Dokos Data Hub fields from Lyra Settings")
+	frappe.db.delete("Custom Field", {"dt": "Lyra Settings", "fieldname": ("in", _DDH_CUSTOM_FIELDS)})
+	# Frappe commits the uninstall *before* firing this hook, so without this the deletion is rolled
+	# back at the end of the request.
+	frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+	frappe.clear_cache(doctype="Lyra Settings")
+
+
 def make_custom_fields():
 	# Web Form is a Frappe framework doctype (always present); the other targets (Payment Request,
 	# Mode of Payment Account, …) belong to ERPNext, which is an OPTIONAL dependency. Apply an entry
@@ -338,7 +356,7 @@ def get_custom_fields():
 	__ = _("Button Label")
 	__ = _("Button Help")
 
-	return {
+	fields = {
 		"Web Form": [
 			{
 				"fieldname": "payments_tab",
@@ -490,6 +508,33 @@ def get_custom_fields():
 			},
 		],
 	}
+
+	# Lyra's settlement pull leans on Dokos Data Hub, an OPTIONAL app. These live here rather than in
+	# lyra_settings.json so a site without DDH never renders a Link to a doctype that is not there —
+	# the desk link search throws DoesNotExistError on it. The section break is gated with the link so
+	# the form does not grow an empty "Payouts" section either.
+	if frappe.db.exists("DocType", "DDH Connection"):
+		fields["Lyra Settings"] = [
+			{
+				"fieldname": "payouts_section",
+				"fieldtype": "Section Break",
+				"label": "Payouts",
+				"insert_after": "webhook_url",
+			},
+			{
+				"fieldname": "ddh_connection",
+				"fieldtype": "Link",
+				"label": "DDH Connection",
+				"options": "DDH Connection",
+				"insert_after": "payouts_section",
+				"description": "Dokos Data Hub connection that pulls the JRFI settlement files from Lyra's SFTP server.",
+			},
+		]
+
+	return fields
+
+
+_DDH_CUSTOM_FIELDS = ("payouts_section", "ddh_connection")
 
 
 def delete_custom_fields():
