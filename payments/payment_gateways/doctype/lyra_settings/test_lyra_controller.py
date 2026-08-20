@@ -31,13 +31,10 @@ GATEWAY = "_Test Lyra V2"
 PASSWORD = "testpassword_DEMOPRIVATEKEY"
 _MODULE = "payments.payment_gateways.doctype.lyra_settings.lyra_controller"
 _PARSER = "payments.payment_gateways.doctype.lyra_settings.jrfi_parser"
-# The DDH sweep tests run against real DDH Connection / DDH Inbound File rows; CI installs only
-# payments + erpnext, never dokos_data_hub, so those tests skip cleanly there instead of erroring.
+# CI installs only payments + erpnext, so the DDH sweep tests skip there instead of erroring.
 _COMPANY = frappe.db.get_value("Company", {}, "name")
 _CAN_SWEEP = bool(frappe.db.exists("DocType", "DDH Inbound File")) and bool(_COMPANY)
 _SWEEP_REQUIREMENTS = "needs dokos_data_hub installed and a Company"
-_DDH_CONNECTION = "_Test Lyra SFTP"
-_OTHER_DDH_CONNECTION = "_Test Unrelated SFTP"
 _RAW_JRFI = b"raw-jrfi-bytes"
 # A dangling link on purpose: the sweep only ever asks whether a Journal Entry name is there.
 _STAND_IN_JE = "ACC-JV-TEST-00001"
@@ -49,9 +46,27 @@ def _ddh_inbound_file_class():
 	return DDHInboundFile
 
 
+@contextmanager
+def _sweep_kept_in_the_test_transaction():
+	"""Keep the sweep's commit and full rollback from escaping the test transaction.
+
+	Savepoint rollbacks stay real — the failure tests rely on them to undo a half-booked payout.
+	"""
+	real_rollback = frappe.db.rollback
+
+	def rollback_savepoints_only(*args, save_point=None, **kwargs):
+		if save_point:
+			real_rollback(save_point=save_point)
+
+	with (
+		patch.object(frappe.db, "commit"),
+		patch.object(frappe.db, "rollback", rollback_savepoints_only),
+	):
+		yield
+
+
 def _patch_file_stream(content: bytes = _RAW_JRFI, error: Exception | None = None):
-	"""Stub DDH's transport boundary and nothing else — the pending-file query, the status writes and
-	the Payment Reconciliation Issue linkage all stay real."""
+	"""Stub DDH's transport boundary only; the query, status writes and issue linkage stay real."""
 
 	@contextmanager
 	def stream(self):
@@ -765,7 +780,9 @@ class TestLyraController(FrappeTestCase):
 		self.assertFalse(_controller_supports_refund("_Test Stripe V2"))
 
 	# ---- payout reconciliation (JRFI): scheduled pull via Dokos Data Hub -
-	def _ddh_connection(self, title: str = _DDH_CONNECTION) -> str:
+	def _ddh_connection(self, suffix: str = "own") -> str:
+		"""Named per test, so rows a previous run left behind cannot widen the sweep's file list."""
+		title = f"_Test SFTP {self.id().rsplit('.', 1)[-1][:60]} {suffix}"
 		if not frappe.db.exists("DDH Connection", title):
 			frappe.get_doc(
 				{
@@ -779,15 +796,10 @@ class TestLyraController(FrappeTestCase):
 					"schedule_type": "Interval",
 				}
 			).insert(ignore_permissions=True)
-			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		return title
 
 	def _inbound_file(self, status: str = "Skipped", connection: str | None = None) -> str:
-		"""A real DDH Inbound File row, committed the way DDH's own poll leaves it.
-
-		Committed on purpose: ``_ingest_settlement_file`` rolls back to its savepoint on failure, and
-		the fixture has to survive that the way a genuinely polled file would.
-		"""
+		"""A real DDH Inbound File row, as DDH's own poll would leave it."""
 		file_name = f"{frappe.generate_hash(length=8)}_JRFI_001.csv"
 		doc = frappe.get_doc(
 			{
@@ -799,18 +811,7 @@ class TestLyraController(FrappeTestCase):
 				"status": status,
 			}
 		).insert(ignore_permissions=True)
-		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
-		self.addCleanup(self._purge_inbound_file, doc.name)
 		return doc.name
-
-	def _purge_inbound_file(self, name: str) -> None:
-		"""Scoped to this test's own row: the sweep commits, so no rollback undoes it for us."""
-		frappe.db.delete(
-			"Payment Reconciliation Issue",
-			{"reference_doctype": "DDH Inbound File", "reference_docname": name},
-		)
-		frappe.db.delete("DDH Inbound File", {"name": name})
-		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 	def _payout(self, journal_entry: str | None = None) -> str:
 		"""Stands in for whatever ``ingest_jrfi`` created — the sweep only reads ``journal_entry`` back."""
@@ -825,13 +826,7 @@ class TestLyraController(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		if journal_entry:
 			payout.db_set("journal_entry", journal_entry)
-		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
-		self.addCleanup(self._purge, "Payout", payout.name)
 		return payout.name
-
-	def _purge(self, doctype: str, name: str) -> None:
-		frappe.db.delete(doctype, {"name": name})
-		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 	def _status_of(self, inbound_file: str) -> str:
 		return frappe.db.get_value("DDH Inbound File", inbound_file, "status")
@@ -851,22 +846,24 @@ class TestLyraController(FrappeTestCase):
 	def test_sync_payouts_without_ddh_connection_leaves_files_alone(self):
 		inbound_file = self._inbound_file()
 
-		self._controller().sync_payouts()
+		with _sweep_kept_in_the_test_transaction():
+			self._controller().sync_payouts()
 
 		self.assertEqual(self._status_of(inbound_file), "Skipped")
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_sync_payouts_only_takes_skipped_files_of_its_own_connection(self):
 		pending = self._inbound_file()
-		someone_elses = self._inbound_file(connection=self._ddh_connection(_OTHER_DDH_CONNECTION))
+		someone_elses = self._inbound_file(connection=self._ddh_connection("other"))
 		already_mapped = self._inbound_file(status="Completed")
-		controller = self._controller(ddh_connection=_DDH_CONNECTION)
+		controller = self._controller(ddh_connection=self._ddh_connection())
 
 		with (
 			_patch_file_stream(),
 			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}) as ingest,
 		):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		self.assertEqual(ingest.call_count, 1)
 		self.assertEqual(self._status_of(pending), "Completed")
@@ -877,13 +874,14 @@ class TestLyraController(FrappeTestCase):
 	def test_sync_payouts_books_a_pending_file_and_clears_its_last_error(self):
 		inbound_file = self._inbound_file()
 		frappe.db.set_value("DDH Inbound File", inbound_file, "error_message", "last night's traceback")
-		controller = self._controller(ddh_connection=_DDH_CONNECTION)
+		controller = self._controller(ddh_connection=self._ddh_connection())
 
 		with (
 			_patch_file_stream(),
 			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}) as ingest,
 		):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		ingest.assert_called_once_with(GATEWAY, "raw-jrfi-bytes", submit=True)
 		self.assertEqual(self._status_of(inbound_file), "Completed")
@@ -895,13 +893,14 @@ class TestLyraController(FrappeTestCase):
 		to post to. Run unattended that would settle a wire with no ledger entry at all, so the sweep
 		refuses to call the file done."""
 		inbound_file = self._inbound_file()
-		controller = self._controller(ddh_connection=_DDH_CONNECTION)
+		controller = self._controller(ddh_connection=self._ddh_connection())
 
 		with (
 			_patch_file_stream(),
 			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout()}),
 		):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		self.assertEqual(self._status_of(inbound_file), "Failed")
 		self.assertEqual(len(self._open_issues_for(inbound_file)), 1)
@@ -909,23 +908,24 @@ class TestLyraController(FrappeTestCase):
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_sync_payouts_keeps_one_issue_and_refreshes_its_details(self):
 		inbound_file = self._inbound_file()
-		controller = self._controller(ddh_connection=_DDH_CONNECTION)
+		controller = self._controller(ddh_connection=self._ddh_connection())
 
 		with (
 			_patch_file_stream(),
 			patch(f"{_MODULE}.ingest_jrfi", side_effect=ValueError("JRFI does not reconcile")),
 		):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		# Repaired and retried: DDH puts the file back to Skipped, and the next sweep fails anew.
 		frappe.db.set_value("DDH Inbound File", inbound_file, "status", "Skipped")
-		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 		with (
 			_patch_file_stream(),
 			patch(f"{_MODULE}.ingest_jrfi", side_effect=ValueError("unbalanced journal entry")),
 		):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		issues = self._open_issues_for(inbound_file)
 		self.assertEqual(len(issues), 1)
@@ -938,10 +938,11 @@ class TestLyraController(FrappeTestCase):
 		"""An SFTP outage is not a bad file: parking it in Failed would take a manual DDH retry to
 		clear, while Skipped is picked up again by the next nightly sweep on its own."""
 		inbound_file = self._inbound_file()
-		controller = self._controller(ddh_connection=_DDH_CONNECTION)
+		controller = self._controller(ddh_connection=self._ddh_connection())
 
 		with _patch_file_stream(error=OSError("sftp host unreachable")):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		self.assertEqual(self._status_of(inbound_file), "Skipped")
 		self.assertEqual(self._open_issues_for(inbound_file), [])
@@ -952,7 +953,7 @@ class TestLyraController(FrappeTestCase):
 		the sweep for every file behind it."""
 		first = self._inbound_file()
 		second = self._inbound_file()
-		controller = self._controller(ddh_connection=_DDH_CONNECTION)
+		controller = self._controller(ddh_connection=self._ddh_connection())
 		inbound_class = _ddh_inbound_file_class()
 		real_set_status = inbound_class.set_status
 
@@ -966,7 +967,8 @@ class TestLyraController(FrappeTestCase):
 			patch.object(inbound_class, "set_status", flaky_set_status),
 			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}),
 		):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		self.assertEqual(self._status_of(first), "Skipped")
 		self.assertEqual(self._status_of(second), "Completed")
@@ -975,13 +977,14 @@ class TestLyraController(FrappeTestCase):
 	def test_sync_payouts_strips_a_utf8_byte_order_mark(self):
 		"""A BOM survives a plain utf-8 decode, and ``parse_jrfi`` then rejects the header row."""
 		self._inbound_file()
-		controller = self._controller(ddh_connection=_DDH_CONNECTION)
+		controller = self._controller(ddh_connection=self._ddh_connection())
 
 		with (
 			_patch_file_stream(content="﻿RECORD_CODE;ORDER_ID".encode()),
 			patch(f"{_MODULE}.ingest_jrfi", return_value={"payout": self._payout(_STAND_IN_JE)}) as ingest,
 		):
-			controller.sync_payouts()
+			with _sweep_kept_in_the_test_transaction():
+				controller.sync_payouts()
 
 		ingest.assert_called_once_with(GATEWAY, "RECORD_CODE;ORDER_ID", submit=True)
 
