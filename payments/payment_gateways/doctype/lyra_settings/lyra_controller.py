@@ -409,6 +409,73 @@ class LyraController(PaymentController):
 			}
 		).insert(ignore_permissions=True)
 
+	# ---- payout reconciliation (JRFI): scheduled pull via Dokos Data Hub -
+	def sync_payouts(self):
+		"""Book every JRFI file Dokos Data Hub fetched but did not map (status ``Skipped``).
+
+		DDH is transport only: no DDH Mapping is configured for the Lyra connection, so each fetched
+		file stops at ``Skipped`` and this sweep is what turns it into a Payout. Sites without DDH keep
+		the manual "Import settlement file (JRFI)" button as their path.
+		"""
+		connection = self.settings.get("ddh_connection")
+		if not connection or not frappe.db.exists("DocType", "DDH Inbound File"):
+			return
+
+		for inbound_file in _pending_settlement_files(connection):
+			self._ingest_settlement_file(inbound_file)
+
+	def _ingest_settlement_file(self, inbound_file: str) -> None:
+		inbound = frappe.get_doc("DDH Inbound File", inbound_file)
+		# ingest_payouts() sweeps every gateway in one call; a savepoint keeps a failure here from
+		# rolling back a Payout another gateway already submitted earlier in the same run.
+		frappe.db.savepoint("lyra_jrfi_sweep")
+		try:
+			with inbound.get_file_stream() as stream:
+				content = _decode_settlement_file(stream.read())
+			ingest_jrfi(self.gateway, content, submit=True)
+		except Exception:
+			error = frappe.get_traceback()
+			frappe.db.rollback(save_point="lyra_jrfi_sweep")
+			inbound.reload()
+			inbound.set_status("Failed", error_message=error)
+			self._raise_settlement_issue(inbound, error)
+		else:
+			inbound.set_status("Completed")
+			frappe.db.set_value(
+				"Payment Reconciliation Issue",
+				{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name, "status": "Open"},
+				"status",
+				"Resolved",
+			)
+
+		# Each file is committed on its own: a rollback on file N must not discard the payout booked
+		# from file N-1 in the same sweep.
+		frappe.db.commit()
+
+	def _raise_settlement_issue(self, inbound, error: str) -> None:
+		if frappe.db.exists(
+			"Payment Reconciliation Issue",
+			{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name, "status": "Open"},
+		):
+			return
+		frappe.get_doc(
+			{
+				"doctype": "Payment Reconciliation Issue",
+				"issue_type": "Other",
+				"status": "Open",
+				"payment_gateway": self.gateway,
+				"reference_doctype": "DDH Inbound File",
+				"reference_docname": inbound.name,
+				"details": _(
+					"Lyra settlement file {0} could not be booked. Fix the cause and retry the DDH Inbound "
+					"File within Lyra's 21-day retention window; after that, re-import the file by hand with "
+					"the manual \"Import settlement file (JRFI)\" button."
+				).format(inbound.file_name)
+				+ "\n\n"
+				+ error,
+			}
+		).insert(ignore_permissions=True)
+
 
 def _txn_state(txn: dict) -> SessionStates:
 	detailed = (txn.get("detailedStatus") or "").upper()
@@ -541,3 +608,29 @@ def ingest_jrfi(gateway: str, content: str, submit: bool = False) -> dict:
 		"matched": matched,
 		"unmatched": len(payout.items) - matched,
 	}
+
+
+# Caps one sweep to a bounded number of files — each opens its own SFTP session (ddh_inbound_file.py's
+# get_file_stream re-opens the remote when nothing is staged locally), so an unbounded backlog could run
+# the daily scheduled job past its timeout. The per-file commit already makes the sweep resumable: a
+# backlog larger than this just finishes over more days.
+_MAX_FILES_PER_SWEEP = 50
+
+
+def _pending_settlement_files(connection: str) -> list[str]:
+	return frappe.get_all(
+		"DDH Inbound File",
+		filters={"ddh_connection": connection, "status": "Skipped"},
+		order_by="fetched_at asc",
+		pluck="name",
+		limit_page_length=_MAX_FILES_PER_SWEEP,
+	)
+
+
+def _decode_settlement_file(raw: bytes) -> str:
+	"""DDH yields bytes; ``ingest_jrfi`` wants text. Falls back to latin-1 for an accented merchant
+	label — the real sample is pure ASCII, so utf-8 is the common case."""
+	try:
+		return raw.decode("utf-8")
+	except UnicodeDecodeError:
+		return raw.decode("latin-1")
