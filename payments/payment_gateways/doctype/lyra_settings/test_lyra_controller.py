@@ -3,8 +3,9 @@
 
 import hmac
 import json
+import unittest
 from hashlib import sha256
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 from urllib.parse import urlencode
 
 import frappe
@@ -26,6 +27,9 @@ from payments.types import FlowType, RemoteServerInitiationPayload, SessionState
 GATEWAY = "_Test Lyra V2"
 PASSWORD = "testpassword_DEMOPRIVATEKEY"
 _MODULE = "payments.payment_gateways.doctype.lyra_settings.lyra_controller"
+# The M3b DDH sweep tests need a real DDH Inbound File row (see _real_inbound_name); CI installs only
+# payments + erpnext, never dokos_data_hub, so those tests skip cleanly there instead of erroring.
+_HAS_DDH = bool(frappe.db.exists("DocType", "DDH Inbound File"))
 
 
 def _payment_answer(order_id, transactions, order_status="PAID"):
@@ -81,6 +85,11 @@ class TestLyraController(FrappeTestCase):
 	def setUp(self):
 		frappe.db.delete("Payment Session Log Line")
 		frappe.db.delete("Payment Session Log")
+		if _HAS_DDH:
+			# sync_payouts commits per file (see _ingest_settlement_file), so leftovers from a previous
+			# run's explicit commit must be swept here rather than relying on FrappeTestCase's rollback.
+			frappe.db.delete("Payment Reconciliation Issue", {"reference_doctype": "DDH Inbound File"})
+			frappe.db.delete("DDH Inbound File", {"file_name": "jrfi.csv"})
 
 	def _psl(self, **kwargs):
 		psl = frappe.new_doc("Payment Session Log")
@@ -727,3 +736,109 @@ class TestLyraController(FrappeTestCase):
 				}
 			).insert(ignore_permissions=True)
 		self.assertFalse(_controller_supports_refund("_Test Stripe V2"))
+
+	# ---- payout reconciliation (JRFI): scheduled pull via Dokos Data Hub -
+	def _real_inbound_name(self) -> str:
+		"""A minimal, really-inserted DDH Inbound File: ``_raise_settlement_issue`` points a Payment
+		Reconciliation Issue's Dynamic Link at it, which validates the reference actually exists."""
+		doc = frappe.get_doc(
+			{
+				"doctype": "DDH Inbound File",
+				"file_name": "jrfi.csv",
+				"fetched_at": frappe.utils.now_datetime(),
+				"status": "Skipped",
+			}
+		)
+		doc.insert(ignore_permissions=True, ignore_mandatory=True)
+		# Committed like DDH's own poll would: _ingest_settlement_file rolls back on failure, which
+		# must not undo this fixture the way it would an in-flight Payout insert.
+		frappe.db.commit()
+		return doc.name
+
+	def _fake_inbound(self, name, content=b"raw-jrfi-bytes"):
+		"""A DDH Inbound File double exposing only what ``_ingest_settlement_file`` touches."""
+		inbound = MagicMock()
+		inbound.name = name
+		stream = MagicMock()
+		stream.read.return_value = content
+		inbound.get_file_stream.return_value.__enter__.return_value = stream
+		return inbound
+
+	def _patch_get_doc_for(self, inbound):
+		"""Route ``frappe.get_doc("DDH Inbound File", inbound.name)`` to the fake; pass everything
+		else through to the real ``frappe.get_doc`` (``_raise_settlement_issue`` also calls it)."""
+		real_get_doc = frappe.get_doc
+
+		def fake(doctype, *args, **kwargs):
+			if doctype == "DDH Inbound File" and args and args[0] == inbound.name:
+				return inbound
+			return real_get_doc(doctype, *args, **kwargs)
+
+		return patch(f"{_MODULE}.frappe.get_doc", side_effect=fake)
+
+	def test_sync_payouts_without_ddh_connection_does_nothing(self):
+		controller = self._controller()
+		controller.settings.get.return_value = None
+
+		with patch(f"{_MODULE}._pending_settlement_files") as pending:
+			controller.sync_payouts()
+
+		pending.assert_not_called()
+
+	@unittest.skipUnless(_HAS_DDH, "dokos_data_hub not installed")
+	def test_sync_payouts_books_a_pending_file(self):
+		controller = self._controller()
+		controller.settings.get.return_value = "DDH Lyra"
+		inbound = self._fake_inbound(self._real_inbound_name())
+
+		with (
+			patch(f"{_MODULE}._pending_settlement_files", return_value=[inbound.name]),
+			self._patch_get_doc_for(inbound),
+			patch(f"{_MODULE}.ingest_jrfi", return_value={"already_imported": False}) as mock_ingest,
+		):
+			controller.sync_payouts()
+
+		mock_ingest.assert_called_once_with(GATEWAY, "raw-jrfi-bytes", submit=True)
+		inbound.set_status.assert_called_once_with("Completed")
+
+	@unittest.skipUnless(_HAS_DDH, "dokos_data_hub not installed")
+	def test_sync_payouts_failure_opens_one_reconciliation_issue(self):
+		controller = self._controller()
+		controller.settings.get.return_value = "DDH Lyra"
+		inbound = self._fake_inbound(self._real_inbound_name())
+
+		with (
+			patch(f"{_MODULE}._pending_settlement_files", return_value=[inbound.name]),
+			self._patch_get_doc_for(inbound),
+			patch(f"{_MODULE}.ingest_jrfi", side_effect=ValueError("JRFI does not reconcile")),
+		):
+			controller.sync_payouts()
+			# A second sweep over the same still-Skipped file must not open a second issue.
+			controller.sync_payouts()
+
+		inbound.set_status.assert_called_with("Failed", error_message=ANY)
+		self.assertEqual(
+			frappe.db.count(
+				"Payment Reconciliation Issue",
+				{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name, "status": "Open"},
+			),
+			1,
+		)
+
+	@unittest.skipUnless(_HAS_DDH, "dokos_data_hub not installed")
+	def test_sync_payouts_already_booked_wire_settles_without_a_second_journal_entry(self):
+		"""``ingest_jrfi`` is idempotent on the wire reference; the sweep just has to trust its answer
+		and mark the file Completed rather than treat ``already_imported`` as a failure."""
+		controller = self._controller()
+		controller.settings.get.return_value = "DDH Lyra"
+		inbound = self._fake_inbound(self._real_inbound_name())
+
+		with (
+			patch(f"{_MODULE}._pending_settlement_files", return_value=[inbound.name]),
+			self._patch_get_doc_for(inbound),
+			patch(f"{_MODULE}.ingest_jrfi", return_value={"already_imported": True, "booked": True}) as mock_ingest,
+		):
+			controller.sync_payouts()
+
+		mock_ingest.assert_called_once()
+		inbound.set_status.assert_called_once_with("Completed")
