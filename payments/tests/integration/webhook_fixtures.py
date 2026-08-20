@@ -26,6 +26,7 @@ import hmac
 import json
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 # A HelloAsso notification is only accepted unsigned when it comes from HelloAsso's own egress IPs
 # (see HELLOASSO_IPS in helloasso_controller.py). Frappe reads the client address from the first
@@ -72,6 +73,35 @@ def helloasso_signed(payload: dict, secret: str) -> tuple[bytes, dict]:
 	body = _body(payload)
 	signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 	return body, {"X-HA-Signature": signature}
+
+
+def _lyra_envelope(payload: dict, secret: str) -> dict:
+	"""The fields a Lyra notification carries, whatever transport delivers them.
+
+	`kr-answer` is transmitted with its slashes escaped, but signed *unescaped* — which is exactly the
+	asymmetry `verify_kr_hash` undoes, so the fixture has to reproduce both halves.
+	"""
+	kr_answer = json.dumps(payload, separators=(",", ":")).replace("/", "\\/")
+	return {
+		"kr-answer": kr_answer,
+		"kr-hash": hmac.new(
+			secret.encode(), kr_answer.replace("\\/", "/").encode(), hashlib.sha256
+		).hexdigest(),
+		"kr-hash-key": "password",
+		"kr-hash-algorithm": "sha256_hmac",
+	}
+
+
+def lyra_signed(payload: dict, secret: str) -> tuple[bytes, dict]:
+	"""A Lyra REST notification — the envelope as JSON."""
+	return _body(_lyra_envelope(payload, secret)), {"Content-Type": "application/json"}
+
+
+def lyra_signed_form(payload: dict, secret: str) -> tuple[bytes, dict]:
+	"""The legacy form notification — the same fields urlencoded, and `_decode_webhook_body`'s reason
+	to exist: Lyra still delivers some notifications as `application/x-www-form-urlencoded`."""
+	body = urlencode(_lyra_envelope(payload, secret)).encode()
+	return body, {"Content-Type": "application/x-www-form-urlencoded"}
 
 
 def helloasso_unsigned(payload: dict, *, from_helloasso: bool = True) -> tuple[bytes, dict]:
@@ -144,6 +174,46 @@ def paypal_event(event_type: str, *, correlation_id: str, resource_id: str, even
 		"id": event_id,
 		"event_type": event_type,
 		"resource": {"id": resource_id, "custom_id": correlation_id},
+	}
+
+
+def lyra_payment(
+	*,
+	correlation_id: str,
+	uuid: str | None = None,
+	status: str = "PAID",
+	detailed_status: str = "AUTHORISED",
+	operation_type: str = "DEBIT",
+	amount: int = 10000,
+	currency: str = "EUR",
+) -> dict:
+	"""A Lyra Payment object, the payload behind `kr-answer`. `find_session_log` reads the correlation
+	id from `orderDetails.orderId` first, falling back to `orderDetails.metadata.psl`.
+
+	The ``_type`` fields are real Lyra fields, kept here on purpose: they are the payload's only
+	slashes, so without them `lyra_signed`'s `.replace("/", "\\/")` would be a no-op and the escaping
+	path — the thing `verify_kr_hash` exists to undo — would never be exercised.
+
+	The transaction ``uuid`` defaults to one derived from the correlation id, never a constant:
+	`_synthesize_event_id` builds the event id from `uuid:status:detailedStatus`, and the ingress dedups
+	on `(gateway, event_id)` — a constant uuid would make every session's event look like a replay of
+	the previous one.
+	"""
+	return {
+		"_type": "V4/Payment",
+		"orderStatus": status,
+		"orderDetails": {"orderId": correlation_id, "metadata": {"psl": correlation_id}},
+		"transactions": [
+			{
+				"_type": "V4/Transaction",
+				"uuid": uuid or f"txn_{correlation_id}",
+				"operationType": operation_type,
+				"status": status,
+				"detailedStatus": detailed_status,
+				"amount": amount,
+				"currency": currency,
+			}
+		],
 	}
 
 
