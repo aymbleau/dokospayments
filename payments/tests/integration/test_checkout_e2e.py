@@ -101,3 +101,20 @@ class TestCheckoutE2E(MicrocksPaymentTestCase):
 		self.assertTrue(first.terminal)
 		self.assertEqual(second.status, SessionStates.INITIATED.value)
 		self.assertNotEqual(first.name, second.name)
+
+	def test_a_refused_lyra_order_fails_the_session(self):
+		"""Lyra's outcome lives in the POST body, so this is the JSON_BODY dispatcher's only proof."""
+		from payments.controllers import PaymentController
+
+		_controller, psl = self.initiate("Lyra")
+		PaymentController.get_payment_url(psl.name)
+		psl.db_set("gateway_reference", GATEWAY_FIXTURES["Lyra"]["failed_ref"])
+		psl.reload()
+
+		controller = PaymentController.for_gateway(GATEWAY_FIXTURES["Lyra"]["gateway"])
+		controller.psl = psl
+		controller.reconcile(psl, source="redirect")
+
+		psl.reload()
+		self.assertEqual(psl.status, SessionStates.FAILED.value)
+		self.assertEqual(self.payment_entry_count(psl), 0)
