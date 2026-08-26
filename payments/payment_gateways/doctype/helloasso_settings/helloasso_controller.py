@@ -30,6 +30,9 @@ from payments.payment_gateways.doctype.helloasso_settings.helloasso_settings imp
 	get_iso_3166_1_country_code,
 	validate_first_last_name,
 )
+from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
+	PaymentReconciliationIssue,
+)
 from payments.types import RemoteServerInitiationPayload, SessionStates
 
 # HelloAsso payment state -> session state.
@@ -285,27 +288,12 @@ class HelloAssoController(PaymentController):
 		if not psl:
 			return
 
-		if frappe.db.exists(
-			"Payment Reconciliation Issue", {"payment_session_log": psl.name, "status": "Open"}
-		):
-			return
-
-		frappe.get_doc(
-			{
-				"doctype": "Payment Reconciliation Issue",
-				"issue_type": "Other",
-				"status": "Open",
-				"payment_gateway": psl.payment_gateway,
-				"payment_session_log": psl.name,
-				"reference_doctype": psl.reference_doctype,
-				"reference_docname": psl.reference_docname,
-				"amount": psl.amount,
-				"currency": psl.currency,
-				"details": _(
-					"The payer disputed this payment with their bank (HelloAsso state: Contested). The money will be taken back. Reconcile it by hand."
-				),
-			}
-		).insert(ignore_permissions=True)
+		PaymentReconciliationIssue.open_for_session(
+			psl,
+			_(
+				"The payer disputed this payment with their bank (HelloAsso state: Contested). The money will be taken back. Reconcile it by hand."
+			),
+		)
 
 
 def _to_cents(amount) -> int:

@@ -28,6 +28,9 @@ from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	to_minor_units,
 	verify_kr_hash,
 )
+from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
+	PaymentReconciliationIssue,
+)
 from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates
 
 # Lyra transaction status → session state, keyed on the detailed status (the simplified `status` is the
@@ -384,41 +387,15 @@ class LyraController(PaymentController):
 			return parse_ipn_body(request_or_decoded.get_data(as_text=True))
 		return request_or_decoded or {}
 
-	def _open_reconciliation_issue(self, dedupe_filters: dict, details: str, **fields) -> None:
-		"""Open a Payment Reconciliation Issue, or refresh the details of the one already open.
-
-		Refreshing matters for the settlement sweep: a file that fails again for a different reason must
-		not keep showing the first traceback while the DDH Inbound File shows the second.
-		"""
-		existing = frappe.db.exists("Payment Reconciliation Issue", {**dedupe_filters, "status": "Open"})
-		if existing:
-			frappe.db.set_value("Payment Reconciliation Issue", existing, "details", details)
-			return
-		frappe.get_doc(
-			{
-				"doctype": "Payment Reconciliation Issue",
-				"issue_type": "Other",
-				"status": "Open",
-				"details": details,
-				**dedupe_filters,
-				**fields,
-			}
-		).insert(ignore_permissions=True)
-
 	def _raise_contested_issue(self):
 		psl = self.psl
 		if not psl:
 			return
-		self._open_reconciliation_issue(
-			{"payment_session_log": psl.name},
+		PaymentReconciliationIssue.open_for_session(
+			psl,
 			_(
 				"Lyra reported a failure on an already-paid payment (chargeback or capture problem). Reconcile it by hand."
 			),
-			payment_gateway=psl.payment_gateway,
-			reference_doctype=psl.reference_doctype,
-			reference_docname=psl.reference_docname,
-			amount=psl.amount,
-			currency=psl.currency,
 		)
 
 	# ---- payout reconciliation (JRFI): scheduled pull via Dokos Data Hub -
@@ -495,7 +472,7 @@ class LyraController(PaymentController):
 		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 	def _raise_settlement_issue(self, inbound, error: str) -> None:
-		self._open_reconciliation_issue(
+		PaymentReconciliationIssue.open_once(
 			{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name},
 			_(
 				"Lyra settlement file {0} could not be booked. Fix the cause and retry the DDH Inbound "
