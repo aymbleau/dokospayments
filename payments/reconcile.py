@@ -29,6 +29,8 @@ ESCALATION_HOURS = {
 }
 DEFAULT_ESCALATION_HOURS = 72
 
+_SAVEPOINT = "reconcile_session"
+
 
 def poll_pending_sessions():
 	now = now_datetime()
@@ -37,7 +39,28 @@ def poll_pending_sessions():
 		filters={"terminal": 0, "next_poll_at": ["<=", now]},
 		pluck="name",
 	):
-		_reconcile_one(name)
+		# One unsalvageable session must not take the batch down with it. Only the gateway round-trip
+		# inside _reconcile_one is guarded; a row whose reload or escalation raises would otherwise
+		# abort the whole tick, and since rows come back newest-first, every older session behind it
+		# would go unreconciled for as long as the bad row kept failing.
+		#
+		# The savepoint is what makes swallowing safe: an escalation that dies partway through would
+		# otherwise leave its half-written session (terminal Error, escalated, no Issue raised) to be
+		# committed with the rest of the batch.
+		frappe.db.savepoint(_SAVEPOINT)
+		try:
+			_reconcile_one(name)
+		except Exception:
+			frappe.db.rollback(save_point=_SAVEPOINT)
+			# Nothing advanced this row's schedule (that is the last thing _reconcile_one does), so
+			# without backing it off here a deterministic failure is re-selected on every tick forever
+			# and never gets near its deadline to be escalated into a visible issue.
+			_schedule_next(name)
+			frappe.log_error(
+				"Payment reconciliation error",
+				reference_doctype="Payment Session Log",
+				reference_name=name,
+			)
 
 
 def _reconcile_one(name):
@@ -60,13 +83,20 @@ def _reconcile_one(name):
 	if _past_deadline(psl):
 		_escalate(psl)
 	else:
-		_schedule_next(psl)
+		_schedule_next(psl.name)
 
 
-def _schedule_next(psl):
-	attempts = cint(psl.poll_attempts)
+def _schedule_next(name):
+	"""Push a session's next poll out by its backoff step.
+
+	Takes a name rather than a document because the failure path calls this after rolling back to the
+	savepoint, where any document read inside the failed attempt is no longer trustworthy.
+	"""
+	attempts = cint(frappe.db.get_value("Payment Session Log", name, "poll_attempts"))
 	minutes = BACKOFF_MINUTES[min(attempts, len(BACKOFF_MINUTES) - 1)]
-	psl.db_set(
+	frappe.db.set_value(
+		"Payment Session Log",
+		name,
 		{"poll_attempts": attempts + 1, "next_poll_at": add_to_date(now_datetime(), minutes=minutes)},
 		update_modified=False,
 	)
