@@ -45,6 +45,9 @@ class TestHelloAssoController(FrappeTestCase):
 			).insert(ignore_permissions=True)
 
 	def setUp(self):
+		# Settling a session commits (see PaymentController._settle), so the previous run's rows
+		# outlive its rollback and have to be cleared rather than assumed gone.
+		frappe.db.delete("Payment Reconciliation Issue")
 		frappe.db.delete("Payment Session Log Line")
 		frappe.db.delete("Payment Session Log")
 

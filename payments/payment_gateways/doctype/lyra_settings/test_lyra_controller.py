@@ -25,6 +25,7 @@ from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	to_minor_units,
 	verify_kr_hash,
 )
+from payments.tests.utils import settlement_in_transaction
 from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates, TxData
 
 GATEWAY = "_Test Lyra V2"
@@ -128,6 +129,9 @@ class TestLyraController(FrappeTestCase):
 			).insert(ignore_permissions=True)
 
 	def setUp(self):
+		# Settling a session commits (see PaymentController._settle), so the previous run's rows
+		# outlive its rollback and have to be cleared rather than assumed gone.
+		frappe.db.delete("Payment Reconciliation Issue")
 		frappe.db.delete("Payment Session Log Line")
 		frappe.db.delete("Payment Session Log")
 
@@ -457,6 +461,36 @@ class TestLyraController(FrappeTestCase):
 		self.assertTrue(psl.terminal)
 		# The DEBIT transaction uuid is captured for refunds.
 		self.assertEqual(psl.gateway_charge_id, "txn-uuid")
+
+	def test_a_booking_failure_opens_an_issue_through_the_lyra_controller(self):
+		"""Drives the base-class settlement guard through a *concrete* controller.
+
+		The guard's helper lives next to Lyra's own ``_raise_settlement_issue`` (about a settlement
+		file, not a session). A name collision there would shadow the guard and put every Lyra
+		payment back into the swallowed-failure bug, invisibly to the base-class tests.
+		"""
+		psl = self._psl(gateway_reference="ord1", amount=50, currency="EUR")
+		psl.transition(SessionStates.PAID, source="webhook")
+		controller = self._controller()
+
+		class _Ref:
+			def on_payment_paid(self, _psl):
+				raise frappe.ValidationError("Accounting Journal is missing")
+
+		with settlement_in_transaction(), patch.object(
+			controller, "_reference_document", return_value=_Ref()
+		):
+			controller.on_paid(psl)
+
+		psl.reload()
+		self.assertEqual(psl.status, SessionStates.PAID.value)
+		self.assertFalse(psl.payment_entry)
+		self.assertTrue(
+			frappe.db.exists(
+				"Payment Reconciliation Issue",
+				{"payment_session_log": psl.name, "issue_type": "Booking Failure", "status": "Open"},
+			)
+		)
 
 	# ---- refunds ---------------------------------------------------------
 	def test_refund_defaults_to_the_full_session_amount(self):
