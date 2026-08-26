@@ -20,6 +20,9 @@ import dataclasses
 import frappe
 from frappe import _
 
+from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
+	PaymentReconciliationIssue,
+)
 from payments.types import (
 	FlowType,
 	Proceeded,
@@ -153,12 +156,102 @@ class PaymentController:
 		return Processed(psl_name=psl.name, new_state=SessionStates(psl.status), changed=changed)
 
 	def on_paid(self, psl) -> Proceeded:
+		self._settle(
+			psl,
+			self._book_payment,
+			issue_type="Booking Failure",
+			details=_(
+				"The payment settled at the gateway but could not be booked: no Payment Entry exists "
+				"for it. Fix the cause below, then book it by hand."
+			),
+		)
+		return self._proceeded(psl)
+
+	def on_failed(self, psl) -> Proceeded:
+		self._settle(
+			psl,
+			self._notify_failure,
+			# Its own type, not the "Other" bucket the gateways raise chargebacks under: these dedupe
+			# and auto-resolve per type, and folding two unrelated causes together would let one
+			# overwrite — or close — the other.
+			issue_type="Notification Failure",
+			details=_(
+				"The payment failed at the gateway, but the document it belongs to could not be told "
+				"so. Check that document still reflects an unpaid state."
+			),
+		)
+		return self._proceeded(psl)
+
+	def _settle(self, psl, side_effect, *, issue_type: str, details: str) -> None:
+		"""Run a settlement side-effect where it cannot undo the state that triggered it.
+
+		The session's money state is the PSP's truth, so it is committed *before* the side-effect
+		runs. A downstream failure — a closed accounting period, a missing account, any validation
+		error in the ``set_as_paid`` → Payment Entry chain — then neither rolls that state back nor
+		disappears into an Error Log nobody reads. It surfaces as a Payment Reconciliation Issue,
+		which is the queue an operator actually watches, and the session stays ``Paid`` with
+		``payment_entry`` NULL — correctly saying "the money arrived, nothing was booked for it".
+
+		The exception is deliberately not re-raised: re-raising is what *loses* the money state, and
+		by this point the event genuinely has been processed. A savepoint would not do the job
+		either, because ``PaymentRequest.set_as_paid`` commits partway through, which destroys one.
+		"""
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		try:
+			side_effect(psl)
+		except Exception as exception:
+			frappe.db.rollback()
+			psl.reload()
+			self._open_settlement_issue(psl, issue_type, f"{details}\n\n{exception}")
+		else:
+			# A later delivery of the same event can succeed where the first failed. Close the issue it
+			# opened, or an operator books by hand a payment that is already in the books.
+			frappe.db.set_value(
+				"Payment Reconciliation Issue",
+				{"payment_session_log": psl.name, "issue_type": issue_type, "status": "Open"},
+				"status",
+				"Resolved",
+			)
+
+	def _open_settlement_issue(self, psl, issue_type: str, details: str) -> None:
+		"""Record a failed side-effect. This is a last-resort handler, so nothing here may raise.
+
+		The money state is already durable by the time this runs and has to stay that way. A site that
+		cannot store the issue — one running this code before its migrate, most of all — must still
+		end up with the traceback in the Error Log rather than propagate and undo the caller.
+
+		Named for the *session*, not "settlement issue" alone: ``LyraController`` already owns a
+		``_raise_settlement_issue`` about a settlement *file*, and a subclass silently shadowing this
+		one would put every Lyra payment straight back into the bug this method exists to fix.
+		"""
+		error_log = frappe.log_error(
+			"Payment settlement error",
+			reference_doctype="Payment Session Log",
+			reference_name=psl.name,
+		)
+		try:
+			PaymentReconciliationIssue.open_for_session(
+				psl, details, issue_type=issue_type, error_log=getattr(error_log, "name", None)
+			)
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				"Payment Reconciliation Issue could not be raised",
+				f"{details}\n\n{frappe.get_traceback()}",
+				reference_doctype="Payment Session Log",
+				reference_name=psl.name,
+			)
+		# Durable on its own: the caller may still fail (or re-raise) after this, and this is the only
+		# remaining trace that money arrived.
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+	def _book_payment(self, psl) -> None:
 		"""Create the downstream Payment Entry exactly once (the single-PE guard)."""
 		# Lock the row and re-read: a concurrent redirect + webhook must not both create a PE.
 		frappe.db.get_value("Payment Session Log", psl.name, "payment_entry", for_update=True)
 		psl.reload()
 		if psl.payment_entry:
-			return self._proceeded(psl)
+			return
 
 		ref = self._reference_document(psl)
 		payment_entry = None
@@ -176,8 +269,6 @@ class PaymentController:
 			name = payment_entry if isinstance(payment_entry, str) else getattr(payment_entry, "name", None)
 			if name:
 				psl.db_set("payment_entry", name)
-
-		return self._proceeded(psl)
 
 	def _find_payment_entry(self, psl) -> str | None:
 		"""Find the Payment Entry the v1 bridge just created, by the reference it was booked against.
@@ -197,11 +288,10 @@ class PaymentController:
 			return None
 		return frappe.db.get_value("Payment Entry", {"docstatus": 1, "reference_no": psl.gateway_reference})
 
-	def on_failed(self, psl) -> Proceeded:
+	def _notify_failure(self, psl) -> None:
 		ref = self._reference_document(psl)
 		if ref is not None and hasattr(ref, "on_payment_failed"):
 			ref.on_payment_failed(psl)
-		return self._proceeded(psl)
 
 	def reconcile(self, psl, source: str = "poller") -> Processed:
 		"""Poll the gateway for the authoritative state (driven by the scheduled reconciler).
