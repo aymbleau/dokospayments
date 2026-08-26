@@ -95,10 +95,12 @@ Two gateways are exceptions, and both matter:
 
 - **PayPal** verifies by *calling PayPal*
   (`POST /v1/notifications/verify-webhook-signature`), so the verdict comes back
-  from the mock rather than from a local HMAC. Microcks cannot dispatch a POST on
-  its request body, so that operation can only answer `SUCCESS`; the
-  "bad signature → Rejected" case patches `PayPalAPI.verify_webhook_signature`
-  for that one assertion, and every other PayPal cell runs on real HTTP.
+  from the mock rather than from a local HMAC. That operation only ever answers
+  `SUCCESS`, so the "bad signature → Rejected" case patches
+  `PayPalAPI.verify_webhook_signature` for that one assertion, and every other
+  PayPal cell runs on real HTTP. (A `JSON_BODY` dispatcher — see "Choosing an
+  outcome" — could now drive that verdict from the mock instead and retire the
+  patch; nobody has done it yet.)
 - **Braintree** has no webhooks at all (`HAS_WEBHOOKS = False`), so the only
   thing to assert is that anything posted for it is rejected.
 
@@ -133,8 +135,8 @@ what makes a run after an unhealthy one clean.
 
 ## Choosing an outcome
 
-Microcks dispatches on **path and query parameters, never on a POST body**. So a
-test forces success or failure one of two ways:
+Microcks dispatches on **path and query parameters, or (for one gateway) the POST body**.
+So a test forces success or failure one of three ways:
 
 - **Steer the reference.** After `initiate()`, `db_set` the session's
   `gateway_reference` to the fixture's `failed_ref` (`cs_failed`, `pi_failed`,
@@ -145,10 +147,14 @@ test forces success or failure one of two ways:
   second gateway seeded with `mock_fail` gets a declined sale. This is the only
   way to fail a *synchronous* charge, since it is a POST with nothing else to
   dispatch on.
+- **Steer the body.** Lyra's every web service is a POST to a fixed path with the
+  discriminator — `orderId` — in the JSON body, not the URL. `Order/Get` in
+  [`lyra-mock.yaml`](../mocks/lyra-mock.yaml) uses Microcks' `x-microcks-operation`
+  extension with a `JSON_BODY` dispatcher to select the response by that field.
 
 Webhook-driven outcomes need no mock at all — the test authors the body.
 
-## Notes for whoever adds the seventh gateway
+## Notes for whoever adds the eighth gateway
 
 1. Drop a `<gateway>-mock.yaml` into `payments/tests/mocks/` (the up-script and
    CI both glob, so nothing else to edit) and add it to `_MICROCKS_SERVICES`.
@@ -159,3 +165,6 @@ Webhook-driven outcomes need no mock at all — the test authors the body.
    ids and capability flags. Every shared test body then covers it, and the
    flags mark the cells that genuinely do not apply — rather than omitting them
    silently.
+4. If the outcome cannot be selected from the URL (Lyra's case), reach for the
+   `JSON_BODY` dispatcher rather than patching around it — see "Choosing an
+   outcome" above.

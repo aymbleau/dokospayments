@@ -1,0 +1,101 @@
+openapi: 3.0.3
+info:
+  title: Lyra API
+  version: 4.0.0
+  description: >-
+    Microcks mock of the Lyra REST API V4 ("krypton"), used by the payments integration tests to drive
+    the `Lyra` v2 controller over real HTTP. The seam is `lyra_base_url()` (see `payments/_microcks.py`),
+    which returns the bare Microcks service root — `LyraAPI.post` appends the `/api-payment/V4/...`
+    prefix itself, hence the paths below carrying it in full.
+
+    Every Lyra web service is a POST to a fixed path with the discriminator — `orderId` — in the JSON
+    body, not the URL: this is the one gateway in the matrix Microcks cannot dispatch on path or query
+    parameters alone, so `Order/Get` uses the `JSON_BODY` dispatcher extension instead.
+
+    Every response carries Lyra's envelope (`status`, `answer`): `LyraAPI._unwrap` raises `LyraAPIError`
+    on anything whose `status` is not `SUCCESS`.
+
+    Scenario selection on `Order/Get` is by **request body** `orderId`:
+      ord_ok      -> orderStatus PAID,    one DEBIT PAID/AUTHORISED    -> Paid
+      ord_failed  -> orderStatus UNPAID,  one DEBIT UNPAID/REFUSED     -> Failed
+      ord_pending -> orderStatus RUNNING, no transactions              -> Processing
+    (Statuses are drawn from `_STATUS`/`_PAID_DETAILED`/`_FAILED_DETAILED` in `lyra_controller.py`.)
+
+    There is deliberately **no** `default` case: mapping one would make an unrecognised `orderId` —
+    a typo'd fixture, a reference the code never meant to send — answer as a fully paid order, and a
+    test asserting settlement would pass for the wrong reason. Without it an unmapped id cannot come
+    back PAID, so the mistake surfaces as a failure instead.
+
+    `Charge/CreatePaymentOrder` always answers with the same `orderId` (`ord_ok`) — Lyra's hosted
+    payment page has no request-side outcome to select, so every session's checkout intent is `ord_ok`
+    until steered onto another scenario via `Order/Get`.
+paths:
+  /api-payment/V4/Charge/CreatePaymentOrder:
+    post:
+      operationId: createPaymentOrder
+      summary: Create a hosted payment link (LyraController._initiate)
+      responses:
+        "200":
+          description: payment order
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    status: SUCCESS
+                    answer:
+                      orderId: ord_ok
+                      paymentOrderId: po_mock
+                      paymentURL: https://secure.lyra.mock/ord_ok
+
+  /api-payment/V4/Order/Get:
+    post:
+      operationId: getOrder
+      summary: Poll the authoritative order state (LyraController._fetch_remote_state)
+      x-microcks-operation:
+        dispatcher: JSON_BODY
+        dispatcherRules: |
+          {"exp": "/orderId", "operator": "equals",
+           "cases": {"ord_ok": "ok", "ord_failed": "failed", "ord_pending": "pending"}}
+      responses:
+        "200":
+          description: order
+          content:
+            application/json:
+              examples:
+                ok:
+                  value:
+                    status: SUCCESS
+                    answer:
+                      orderStatus: PAID
+                      orderDetails:
+                        orderId: ord_ok
+                      transactions:
+                        - uuid: txn_ord_ok
+                          operationType: DEBIT
+                          status: PAID
+                          detailedStatus: AUTHORISED
+                          amount: 10000
+                          currency: EUR
+                failed:
+                  value:
+                    status: SUCCESS
+                    answer:
+                      orderStatus: UNPAID
+                      orderDetails:
+                        orderId: ord_failed
+                      transactions:
+                        - uuid: txn_ord_failed
+                          operationType: DEBIT
+                          status: UNPAID
+                          detailedStatus: REFUSED
+                          amount: 10000
+                          currency: EUR
+                pending:
+                  value:
+                    status: SUCCESS
+                    answer:
+                      orderStatus: RUNNING
+                      orderDetails:
+                        orderId: ord_pending
+                      transactions: []

@@ -26,6 +26,7 @@ from payments.tests.integration.base import (
 	HELLOASSO_KEYLESS_GATEWAY,
 	HELLOASSO_KEYLESS_MOP,
 	HELLOASSO_WEBHOOK_SECRET,
+	LYRA_SHOP_PASSWORD,
 	STANCER_WEBHOOK_SECRET,
 	STRIPE_WEBHOOK_SECRET,
 	MicrocksPaymentTestCase,
@@ -64,13 +65,16 @@ def _paid_event(key, psl):
 			correlation_id=psl.correlation_id, payment_id=700001, state="Authorized"
 		)
 		return fx.helloasso_signed(body, HELLOASSO_WEBHOOK_SECRET)
+	if key == "Lyra":
+		body = fx.lyra_payment(correlation_id=psl.correlation_id)
+		return fx.lyra_signed(body, LYRA_SHOP_PASSWORD)
 	raise AssertionError(f"no paid-event fixture for {key}")
 
 
 # PayPal is excluded from the signed rows: it verifies by *calling PayPal*, so there is no local HMAC
-# to compute and the verdict comes from the mock (which can only answer SUCCESS — Microcks cannot
-# dispatch a POST on its body). Braintree has no webhooks at all.
-SIGNED_GATEWAYS = ["Stripe", "Stancer", "GoCardless", "HelloAsso"]
+# to compute and the verdict comes from the mock, whose verify-webhook-signature operation only ever
+# answers SUCCESS. Braintree has no webhooks at all.
+SIGNED_GATEWAYS = ["Stripe", "Stancer", "GoCardless", "HelloAsso", "Lyra"]
 
 
 class TestWebhookIngressE2E(MicrocksPaymentTestCase):
@@ -183,7 +187,10 @@ class TestWebhookIngressE2E(MicrocksPaymentTestCase):
 		"""
 		from payments.controllers import PaymentController
 
-		for key in ("Stripe", "Stancer"):
+		# Lyra earns its place here beyond the race itself: the redirect leg re-polls `Order/Get`, which
+		# is the only test that drives the JSON_BODY dispatcher's *ok* case (the refused case is covered
+		# in test_checkout_e2e). Without it a dispatcher with its cases mis-mapped would still go green.
+		for key in ("Stripe", "Stancer", "Lyra"):
 			with self.subTest(gateway=key):
 				psl = self._started_session(key)
 				body, headers = _paid_event(key, psl)
@@ -203,6 +210,19 @@ class TestWebhookIngressE2E(MicrocksPaymentTestCase):
 					1,
 					f"{key}: the redirect and the webhook each booked a Payment Entry",
 				)
+
+	def test_lyra_settles_on_a_form_encoded_ipn(self):
+		"""The legacy notification format, through the real ingress: _decode_webhook_body's whole point."""
+		psl = self._started_session("Lyra")
+		body, headers = fx.lyra_signed_form(
+			fx.lyra_payment(correlation_id=psl.correlation_id), LYRA_SHOP_PASSWORD
+		)
+		result, _calls = self.post_webhook(GATEWAY_FIXTURES["Lyra"]["gateway"], body, headers)
+
+		self.assertEqual(result["status"], "queued")
+		psl.reload()
+		self.assertEqual(psl.status, SessionStates.PAID.value)
+		self.assertTrue(psl.payment_entry)
 
 
 class TestWebhookTrustModel(MicrocksPaymentTestCase):
