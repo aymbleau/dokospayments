@@ -11,7 +11,7 @@ Stancer's timestamped HMAC.
 import hmac
 from datetime import datetime, timezone
 
-from frappe.utils import flt, get_url
+from frappe.utils import get_url
 
 from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.stancer_settings.api import StancerPaymentIntent
@@ -23,6 +23,7 @@ from payments.payment_gateways.doctype.stancer_settings.stancer_settings import 
 	validate_stancer_return_url,
 )
 from payments.types import RemoteServerInitiationPayload, SessionStates
+from payments.utils.currency import to_minor_units
 
 
 class StancerController(PaymentController):
@@ -33,7 +34,7 @@ class StancerController(PaymentController):
 	def _initiate(self, psl, tx_data) -> RemoteServerInitiationPayload:
 		intent = StancerPaymentIntent(
 			description=sanitize_stancer_description(tx_data.reference_docname),
-			amount=round(flt(tx_data.amount) * 100),
+			amount=to_minor_units(tx_data.amount, tx_data.currency),
 			currency=validate_stancer_currency(tx_data.currency),
 			order_id=sanitize_stancer_order_id(psl.correlation_id),
 			return_url=validate_stancer_return_url(get_url(f"/payment-return?psl={psl.correlation_id}")),

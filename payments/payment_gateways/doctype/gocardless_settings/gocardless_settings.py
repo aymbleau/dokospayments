@@ -22,11 +22,12 @@ from payments.payment_gateways.doctype.gocardless_settings.webhook_events import
 	GoCardlessWebhookHandler,
 )
 from payments.utils import create_payment_gateway
+from payments.utils.currency import to_minor_units
 from payments.utils.utils import PaymentGatewayController
 
 
 class GoCardlessSettings(PaymentGatewayController):
-	supported_currencies = ["AUD", "CAD", "DKK", "EUR", "GBP", "NZD", "SEK", "USD"]
+	supported_currencies = ["AUD", "CAD", "DKK", "EUR", "GBP", "NZD", "SEK", "USD"]  # noqa: RUF012
 
 	def __init__(self, *args, **kwargs):
 		super().__init__(*args, **kwargs)
@@ -68,7 +69,7 @@ class GoCardlessSettings(PaymentGatewayController):
 	):
 		try:
 			processed_data: dict = dict(
-				amount=round(flt(amount) * 100.0),
+				amount=to_minor_units(amount, currency),
 				currency=currency,
 				description=description,
 				reference=reference,
@@ -156,9 +157,10 @@ class GoCardlessSettings(PaymentGatewayController):
 		if not amount:
 			frappe.throw(_("Cannot determine payment amount from {0}").format(reference_document.name))
 
+		currency = reference_document.get("currency")
 		payment = GoCardlessPayments(self, reference_document.name).create(
-			amount=round(amount * 100),
-			currency=reference_document.get("currency"),
+			amount=to_minor_units(amount, currency),
+			currency=currency,
 			description=reference_document.get("subject") or reference_document.get("description"),
 			reference=reference_document.name,
 			links={"mandate": redirect_flow.links.mandate},
@@ -176,7 +178,7 @@ class GoCardlessSettings(PaymentGatewayController):
 
 		gc_payments = GoCardlessPayments(self).get(payments)
 		gc_payment_links = getattr(gc_payments, "links", {})
-		gc_payout = getattr(gc_payment_links, "payout")
+		gc_payout = gc_payment_links.payout
 
 		if not gc_payout:
 			frappe.throw(_("This payment has not been paid out yet"))
