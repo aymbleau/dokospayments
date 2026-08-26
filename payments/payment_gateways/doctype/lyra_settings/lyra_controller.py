@@ -25,10 +25,10 @@ from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	parse_ipn_body,
-	to_minor_units,
 	verify_kr_hash,
 )
 from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates
+from payments.utils.currency import to_minor_units
 
 # Lyra transaction status → session state, keyed on the detailed status (the simplified `status` is the
 # fallback). AUTHORISED_TO_VALIDATE stays Processing on purpose: the funds move only once the merchant
@@ -320,9 +320,7 @@ class LyraController(PaymentController):
 				"reference_docname": transaction.reference_docname,
 			},
 		):
-			frappe.throw(
-				_("A payment is already in progress for {0}.").format(transaction.reference_docname)
-			)
+			frappe.throw(_("A payment is already in progress for {0}.").format(transaction.reference_docname))
 
 	# ---- state mapping ---------------------------------------------------
 	def _state_from_answer(self, answer: dict) -> SessionStates:
@@ -485,7 +483,11 @@ class LyraController(PaymentController):
 			inbound.set_status("Completed", error_message="")
 			frappe.db.set_value(
 				"Payment Reconciliation Issue",
-				{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name, "status": "Open"},
+				{
+					"reference_doctype": "DDH Inbound File",
+					"reference_docname": inbound.name,
+					"status": "Open",
+				},
 				"status",
 				"Resolved",
 			)

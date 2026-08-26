@@ -4,27 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 import razorpay
-from frappe.tests import IntegrationTestCase, UnitTestCase
+from frappe.tests import IntegrationTestCase
 
-from payments.payment_gateways.doctype.razorpay_settings.razorpay_settings import (
-	RazorpaySettings,
-	from_paise,
-	to_paise,
-)
-
-
-class TestRazorpayMoney(UnitTestCase):
-	def test_to_paise_converts_major_units_to_integer_paise(self):
-		self.assertEqual(to_paise(100), 10000)
-		self.assertEqual(to_paise(99.99), 9999)
-
-	def test_to_paise_rounds_instead_of_truncating(self):
-		# 8.35 * 100 is 834.9999999999999, and truncating refunds a paise short.
-		self.assertEqual(to_paise(8.35), 835)
-
-	def test_from_paise_converts_integer_paise_to_major_units(self):
-		self.assertEqual(from_paise(10000), 100.0)
-		self.assertEqual(from_paise(9999), 99.99)
+from payments.payment_gateways.doctype.razorpay_settings.razorpay_settings import RazorpaySettings
 
 
 class TestRazorpayFetch(IntegrationTestCase):

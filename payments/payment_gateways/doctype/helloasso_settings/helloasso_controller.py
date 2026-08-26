@@ -31,6 +31,7 @@ from payments.payment_gateways.doctype.helloasso_settings.helloasso_settings imp
 	validate_first_last_name,
 )
 from payments.types import RemoteServerInitiationPayload, SessionStates
+from payments.utils.currency import to_minor_units
 
 # HelloAsso payment state -> session state.
 #
@@ -97,7 +98,7 @@ class HelloAssoController(PaymentController):
 
 	# ---- initiate / start ------------------------------------------------
 	def _initiate(self, psl, tx_data) -> RemoteServerInitiationPayload:
-		total = _to_cents(tx_data.amount)
+		total = to_minor_units(tx_data.amount, tx_data.currency)
 		terms = self._build_terms(total)
 		# The first term is charged immediately; the rest are scheduled by HelloAsso.
 		initial = total - sum(t["amount"] for t in terms)
@@ -306,10 +307,6 @@ class HelloAssoController(PaymentController):
 				),
 			}
 		).insert(ignore_permissions=True)
-
-
-def _to_cents(amount) -> int:
-	return int(round(flt(amount) * 100))
 
 
 def _item_name(tx_data) -> str:

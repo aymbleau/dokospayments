@@ -7,7 +7,6 @@ Lyra is the PSP behind the krypton platform shared with PayZen and Systempay, so
 serves all three by changing ``api_base_url``. This module holds the settings doctype controller plus
 the pure, framework-light helpers the v2 controller relies on:
 
-- ``to_minor_units`` / ``from_minor_units`` — Lyra amounts are in the currency's smallest unit.
 - ``verify_kr_hash`` — HMAC-SHA256 verification of a signed ``kr-answer`` (IPN / browser return).
 - ``parse_ipn_body`` — decode a notification body into one canonical shape, whether it arrived as
   JSON (REST notification) or ``application/x-www-form-urlencoded`` (form notification).
@@ -24,51 +23,6 @@ from frappe.utils import call_hook_method, flt, get_url
 
 from payments.utils import create_payment_gateway
 from payments.utils.utils import PaymentGatewayController
-
-# ISO 4217 currencies whose minor unit is not the usual 1/100. Everything else is exponent 2.
-_ZERO_DECIMAL_CURRENCIES = frozenset(
-	{
-		"BIF",
-		"CLP",
-		"DJF",
-		"GNF",
-		"ISK",
-		"JPY",
-		"KMF",
-		"KRW",
-		"PYG",
-		"RWF",
-		"UGX",
-		"VND",
-		"VUV",
-		"XAF",
-		"XOF",
-		"XPF",
-	}
-)
-_THREE_DECIMAL_CURRENCIES = frozenset({"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"})
-
-
-def currency_exponent(currency: str) -> int:
-	"""Number of decimal places in ``currency``'s smallest unit (2 for EUR/USD, 0 for JPY, 3 for KWD)."""
-	code = (currency or "").upper()
-	if code in _ZERO_DECIMAL_CURRENCIES:
-		return 0
-	if code in _THREE_DECIMAL_CURRENCIES:
-		return 3
-	return 2
-
-
-def to_minor_units(amount, currency: str) -> int:
-	"""Convert a decimal amount to Lyra's integer minor units (EUR 50.00 → 5000, JPY 500 → 500)."""
-	factor = 10 ** currency_exponent(currency)
-	return int(round(flt(amount) * factor))
-
-
-def from_minor_units(value, currency: str) -> float:
-	"""Inverse of :func:`to_minor_units`."""
-	factor = 10 ** currency_exponent(currency)
-	return flt(value) / factor
 
 
 def verify_kr_hash(kr_answer_raw: str, kr_hash: str, key: str) -> bool:

@@ -77,15 +77,7 @@ from frappe.model.document import Document
 from frappe.utils import call_hook_method, cint, flt, get_timestamp, get_url
 
 from payments.utils import create_payment_gateway
-
-
-def to_paise(amount: float) -> int:
-	"""Razorpay takes amounts as integer paise."""
-	return cint(round(flt(amount) * 100))
-
-
-def from_paise(amount: int) -> float:
-	return flt(amount) / 100
+from payments.utils.currency import from_minor_units, to_minor_units
 
 
 @contextmanager
@@ -362,8 +354,7 @@ class RazorpaySettings(Document):
 	def create_order(self, **kwargs):
 		# Creating Orders https://razorpay.com/docs/api/orders/
 
-		# convert rupees to paisa
-		kwargs["amount"] = int(kwargs["amount"] * 100)
+		kwargs["amount"] = to_minor_units(kwargs["amount"], kwargs.get("currency", "INR"))
 
 		# Create integration log
 		integration_request = create_request_log(kwargs, service_name="Razorpay")
@@ -508,7 +499,7 @@ class RazorpaySettings(Document):
 			return self.get_client().refund.fetch(refund_id)
 
 	def fetch_refunds(self, payment_id: str) -> list[dict]:
-		"""Every refund Razorpay holds against a payment. Amounts are in paise."""
+		"""Every refund Razorpay holds against a payment. Amounts are in minor units."""
 		with razorpay_api_call("refund list"):
 			return self.get_client().payment.fetch_multiple_refund(payment_id).get("items", [])
 
@@ -523,18 +514,21 @@ class RazorpaySettings(Document):
 		if payment.get("status") != "captured":
 			frappe.throw(_("Only captured payments can be refunded"))
 
-		refundable = from_paise(cint(payment.get("amount")) - cint(payment.get("amount_refunded")))
+		currency = payment.get("currency")
+		refundable = from_minor_units(
+			cint(payment.get("amount")) - cint(payment.get("amount_refunded")), currency
+		)
 		amount = refundable if amount is None else flt(amount)
 
 		if amount <= 0 or amount > refundable:
 			frappe.throw(
 				_("Refund amount must be greater than 0 and at most {0} {1}").format(
-					refundable, payment.get("currency") or ""
+					refundable, currency or ""
 				)
 			)
 
 		with razorpay_api_call("refund"):
-			return self.get_client().payment.refund(payment_id, to_paise(amount))
+			return self.get_client().payment.refund(payment_id, to_minor_units(amount, currency))
 
 	def cancel_subscription(self, subscription_id):
 		settings = self.get_settings({})

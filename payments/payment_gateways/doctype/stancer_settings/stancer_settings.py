@@ -25,6 +25,7 @@ from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerWebhooksAPI,
 )
 from payments.utils import create_payment_gateway
+from payments.utils.currency import from_minor_units, to_minor_units
 from payments.utils.utils import PaymentGatewayController
 
 if TYPE_CHECKING:
@@ -243,7 +244,7 @@ class StancerSettings(PaymentGatewayController):
 		payment_intent_api = self.get_payment_intents_api()
 		payment_intent = StancerPaymentIntent(
 			description=sanitize_stancer_description(data.get("description") or data.get("title")),
-			amount=round(flt(data.get("amount")) * 100),
+			amount=to_minor_units(data.get("amount"), data.get("currency")),
 			currency=validate_stancer_currency(data.get("currency")),
 			order_id=sanitize_stancer_order_id(data.get("order_id")),
 			return_url=validate_stancer_return_url(
@@ -301,7 +302,7 @@ class StancerSettings(PaymentGatewayController):
 		payment_api = self.get_payments_api()
 		payment = StancerPayment(
 			description=sanitize_stancer_description(data.get("description") or data.get("title")),
-			amount=round(flt(data.get("amount")) * 100),
+			amount=to_minor_units(data.get("amount"), data.get("currency")),
 			currency=validate_stancer_currency(data.get("currency")),
 			order_id=sanitize_stancer_order_id(data.get("order_id")),
 			return_url=validate_stancer_return_url(
@@ -502,12 +503,13 @@ class StancerSettings(PaymentGatewayController):
 
 		payments_api = self.get_payments_api()
 		stancer_payment = payments_api.get_one(payment)
-		fee_amount = flt(stancer_payment.get("fee")) / 100.0
+		currency = stancer_payment.get("currency")
+		fee_amount = from_minor_units(stancer_payment.get("fee"), currency)
 		vat_amount = (
 			fee_amount * 0.2
 		)  # TODO: Hardcoded VAT on fees until we can change it after receiving the payout
 		return frappe._dict(
-			base_amount=(flt(stancer_payment.get("amount")) / 100.0),
+			base_amount=from_minor_units(stancer_payment.get("amount"), currency),
 			fee_amount=fee_amount,
 			tax_amount=vat_amount,
 			exchange_rate=1,

@@ -14,6 +14,7 @@ from payments.payment_gateways.paymob.accept_api import AcceptAPI
 from payments.payment_gateways.paymob.hmac_validator import HMACValidator
 from payments.payment_gateways.paymob.paymob_urls import PaymobUrls
 from payments.payment_gateways.paymob.response_codes import SUCCESS
+from payments.utils.currency import to_minor_units
 
 
 class PaymobSettings(Document):
@@ -87,7 +88,7 @@ class PaymobSettings(Document):
 
 			payment_key_payload = {
 				"auth_token": self.get_valid_token(),
-				"amount_cents": str(int(float(kwargs.get("amount")) * 100)),
+				"amount_cents": str(to_minor_units(kwargs.get("amount"), kwargs.get("currency", "EGP"))),
 				"expiration": 3600,
 				"order_id": kwargs.get("order_id"),
 				"currency": kwargs.get("currency", "EGP"),
@@ -117,8 +118,8 @@ class PaymobSettings(Document):
 
 		token = self.get_valid_token()
 
-		amount_cents = int(kwargs.get("amount")) * 100  # Paymob uses cents
 		currency = kwargs.get("currency", "EGP")
+		amount_cents = to_minor_units(kwargs.get("amount"), currency)
 		delivery_needed = kwargs.get("delivery_needed", False)
 		items = kwargs.get("items", [])
 

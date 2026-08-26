@@ -22,10 +22,7 @@ import csv
 import io
 from decimal import Decimal
 
-from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
-	currency_exponent,
-	from_minor_units,
-)
+from payments.utils.currency import currency_exponent, from_minor_units
 
 # --- block markers ---------------------------------------------------------------------------------
 _HEADER = "RECORD_CODE"
