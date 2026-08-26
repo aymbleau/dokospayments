@@ -148,7 +148,7 @@ payments._build_mop_section = function (data) {
 						? `<span class="gws-mop-account">${acc.default_account}</span>`
 						: `<span class="gws-pill gws-pill-red">${__("Account not set")}</span>`;
 					const feeChip = acc.fee_account
-						? `<span class="gws-pill gws-pill-gray" title="${__("Fee account")}">${frappe.utils.icon("percentage", "xs")} ${acc.fee_account}</span>`
+						? `<span class="gws-pill gws-pill-gray" title="${__("Fee account")}">${frappe.utils.icon("percent", "xs")} ${acc.fee_account}</span>`
 						: `<span class="gws-pill gws-pill-orange" title="${__("Fee account not set")}">${__("No fee account")}</span>`;
 					const taxChip = acc.tax_account
 						? `<span class="gws-pill gws-pill-gray" title="${__("Tax account")}">${frappe.utils.icon("file", "xs")} ${acc.tax_account}</span>`
