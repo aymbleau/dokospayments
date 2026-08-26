@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_datetime, now_datetime
 
 from payments.controllers import PaymentController
 from payments.types import RemoteServerInitiationPayload, SessionStates
@@ -41,6 +42,13 @@ class _FormBodyController(_FakeController):
 	def find_session_log(self, decoded):
 		type(self).seen_decoded = decoded
 		return None
+
+
+class _SettledController(_FakeController):
+	"""A gateway that answers 'paid' when polled, without ever sending a webhook."""
+
+	def _fetch_remote_state(self, psl):
+		return SessionStates.PAID, {"state": "Paid"}
 
 
 def _fake_for_gateway(gateway):
@@ -114,6 +122,87 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 		self.assertEqual(url, "https://example.test/checkout")
 		psl.reload()
 		self.assertEqual(psl.status, "Started")
+
+	# ---- reconciler pickup ----------------------------------------------
+	def test_never_polled_session_is_due_immediately(self):
+		"""A hosted-redirect session settles on the poller alone, with no next_poll_at ever set.
+
+		The buyer never comes back (Lyra leaves them on its own confirmation page behind a manual
+		'return to shop' button) and no webhook arrives, so the reconciler is the only thing left that
+		can settle it — and nothing seeds ``next_poll_at`` before it first runs.
+
+		What makes that safe is not obvious and is worth pinning: ``poll_pending_sessions`` filters
+		through ``frappe.get_all``, which wraps a Datetime comparison in ``IFNULL(field, '0001-01-01')``,
+		so a session that has never been polled reads as due rather than being skipped. A rewrite of
+		that filter onto raw ``frappe.qb`` would silently drop every un-polled session — which means
+		losing exactly the payments the reconciler exists to catch.
+		"""
+		from payments.reconcile import poll_pending_sessions
+
+		tx_data = frappe._dict(
+			{"amount": 100.0, "currency": "EUR", "reference_doctype": None, "reference_docname": None}
+		)
+		with patch.object(
+			PaymentController, "for_gateway", staticmethod(lambda gw: _SettledController(gw, settings=None))
+		):
+			_, psl_name = PaymentController.initiate(tx_data, TEST_GATEWAY)
+			PaymentController.get_payment_url(psl_name)
+
+			self.assertIsNone(frappe.db.get_value("Payment Session Log", psl_name, "next_poll_at"))
+			poll_pending_sessions()
+
+		psl = frappe.get_doc("Payment Session Log", psl_name)
+		self.assertEqual(psl.status, "Paid")
+		self.assertTrue(psl.terminal)
+
+	def test_one_failing_session_does_not_abort_the_batch(self):
+		"""A session that blows up must not stop the reconciler from settling the rest.
+
+		Only the gateway round-trip inside ``_reconcile_one`` is guarded, so a row that raises anywhere
+		else used to propagate out of the loop. Sessions come back newest-first, which puts every older
+		session behind the failure — they would go unreconciled for as long as the bad row kept failing.
+
+		The failure must also leave nothing half-written behind and must back the bad row off its
+		schedule, or it is re-selected on every tick forever.
+		"""
+		from payments import reconcile
+
+		tx_data = frappe._dict(
+			{"amount": 100.0, "currency": "EUR", "reference_doctype": None, "reference_docname": None}
+		)
+		with patch.object(
+			PaymentController, "for_gateway", staticmethod(lambda gw: _SettledController(gw, settings=None))
+		):
+			names = []
+			for _ in range(2):
+				_, psl_name = PaymentController.initiate(tx_data, TEST_GATEWAY)
+				PaymentController.get_payment_url(psl_name)
+				names.append(psl_name)
+
+			attempted = []
+			real_reconcile_one = reconcile._reconcile_one
+
+			def _write_then_explode(name):
+				attempted.append(name)
+				if len(attempted) == 1:
+					# Stand in for an escalation that dies partway through, after its first write.
+					frappe.db.set_value("Payment Session Log", name, "escalated", 1)
+					raise RuntimeError("this session cannot be read")
+				real_reconcile_one(name)
+
+			with patch.object(reconcile, "_reconcile_one", _write_then_explode):
+				reconcile.poll_pending_sessions()
+
+		self.assertEqual(len(attempted), 2)
+
+		failed, settled = attempted
+		self.assertEqual(frappe.db.get_value("Payment Session Log", settled, "status"), "Paid")
+		self.assertNotEqual(frappe.db.get_value("Payment Session Log", failed, "status"), "Paid")
+		# The partial write is gone, and the row is off the schedule rather than due again immediately.
+		self.assertEqual(frappe.db.get_value("Payment Session Log", failed, "escalated"), 0)
+		self.assertGreater(
+			get_datetime(frappe.db.get_value("Payment Session Log", failed, "next_poll_at")), now_datetime()
+		)
 
 	# ---- single Payment Entry guard ------------------------------------
 	def test_on_paid_creates_payment_entry_only_once(self):
