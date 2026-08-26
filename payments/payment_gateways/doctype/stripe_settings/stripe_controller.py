@@ -19,6 +19,7 @@ from frappe.utils import get_url
 from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.stripe_settings.stripe_settings import PAYMENT_STATUSES
 from payments.types import RemoteServerInitiationPayload, SessionStates
+from payments.utils.currency import from_minor_units, to_minor_units
 
 # Stripe event type → session state. Anything unmapped is treated as still-processing.
 _EVENT_STATE = {
@@ -62,7 +63,7 @@ class StripeController(PaymentController):
 					"price_data": {
 						"currency": (tx_data.currency or "").lower(),
 						"product_data": {"name": tx_data.reference_docname or _("Payment")},
-						"unit_amount": int(round((tx_data.amount or 0) * 100)),
+						"unit_amount": to_minor_units(tx_data.amount, tx_data.currency),
 					},
 					"quantity": 1,
 				}
@@ -156,10 +157,9 @@ class StripeController(PaymentController):
 		Each balance transaction in the payout carries the real fee and net (payout-level numbers, not
 		the callback-time estimate), and its ``source`` is the charge that maps back to a payment.
 		"""
-		from frappe.utils import flt
-
 		self.settings.run_method("configure_stripe")
 		payout = self.settings.stripe.Payout.retrieve(gateway_payout_id)
+		currency = (payout.get("currency") or "").upper()
 		txns = self.settings.stripe.BalanceTransaction.list(
 			payout=gateway_payout_id, expand=["data.source"], limit=100
 		)
@@ -171,9 +171,9 @@ class StripeController(PaymentController):
 			source = bt.get("source")
 			charge_id = source.get("id") if isinstance(source, dict) else source
 			amount, fee, bt_net = (
-				flt(bt.get("amount")) / 100,
-				flt(bt.get("fee")) / 100,
-				flt(bt.get("net")) / 100,
+				from_minor_units(bt.get("amount"), currency),
+				from_minor_units(bt.get("fee"), currency),
+				from_minor_units(bt.get("net"), currency),
 			)
 			items.append(
 				{
@@ -187,7 +187,7 @@ class StripeController(PaymentController):
 
 		return {
 			"gateway_payout_id": gateway_payout_id,
-			"currency": (payout.get("currency") or "").upper(),
+			"currency": currency,
 			"payout_date": _arrival_date(payout),
 			"gross_amount": gross,
 			"total_fees": fees,

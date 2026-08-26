@@ -78,6 +78,24 @@ class TestStripeController(FrappeTestCase):
 		self.assertEqual(kwargs["payment_intent_data"]["metadata"]["psl"], psl.correlation_id)
 		self.assertEqual(kwargs["line_items"][0]["price_data"]["unit_amount"], 5000)
 
+	def test_initiate_scales_the_amount_by_the_currency_exponent(self):
+		# The yen has no minor unit, so a hardcoded × 100 would bill the payer a hundredfold.
+		settings = MagicMock()
+		settings.stripe.checkout.Session.create.return_value = {
+			"id": "cs_test_2",
+			"url": "https://checkout.stripe.test/y",
+		}
+		settings.get.return_value = None
+		controller = StripeController(GATEWAY, settings=settings)
+
+		tx = TxData(
+			amount=500, currency="JPY", reference_doctype="User", reference_docname="Administrator"
+		)
+		controller._initiate(self._psl(), tx)
+
+		kwargs = settings.stripe.checkout.Session.create.call_args.kwargs
+		self.assertEqual(kwargs["line_items"][0]["price_data"]["unit_amount"], 500)
+
 	def test_verify_webhook_signature(self):
 		settings = MagicMock()
 		settings.get_password.return_value = "whsec_x"
@@ -124,6 +142,21 @@ class TestStripeController(FrappeTestCase):
 		self.assertAlmostEqual(data["gross_amount"], 100.0)
 		self.assertAlmostEqual(data["total_fees"], 3.0)
 		self.assertAlmostEqual(data["net_amount"], 97.0)
+
+	def test_fetch_payout_reads_amounts_in_the_payout_currency(self):
+		# Dividing a zero-decimal payout by 100 would book a hundredth of what actually landed.
+		settings = MagicMock()
+		settings.stripe.Payout.retrieve.return_value = {"currency": "jpy"}
+		settings.stripe.BalanceTransaction.list.return_value = {
+			"data": [{"type": "charge", "amount": 10000, "fee": 300, "net": 9700, "source": {"id": "ch_1"}}]
+		}
+		controller = StripeController(GATEWAY, settings=settings)
+		data = controller._fetch_payout("po_test")
+
+		self.assertEqual(data["currency"], "JPY")
+		self.assertAlmostEqual(data["gross_amount"], 10000.0)
+		self.assertAlmostEqual(data["total_fees"], 300.0)
+		self.assertAlmostEqual(data["net_amount"], 9700.0)
 
 	def test_process_response_drives_session_to_paid(self):
 		psl = self._psl(gateway_reference="cs_test_1")

@@ -6,7 +6,7 @@ from typing import NoReturn
 import frappe
 import stripe
 from frappe import _
-from frappe.utils import check_format, flt
+from frappe.utils import check_format
 
 from payments.payment_gateways.doctype.stripe_settings.api import (
 	StripeCustomer,
@@ -15,6 +15,7 @@ from payments.payment_gateways.doctype.stripe_settings.api import (
 	StripePaymentMethod,
 )
 from payments.payment_gateways.doctype.stripe_settings.stripe_data_handler import StripeDataHandler
+from payments.utils.currency import to_minor_units
 from payments.utils.utils import get_gateway_controller
 
 
@@ -149,6 +150,7 @@ def get_api_key(gateway_controller):
 # def get_header_image(doc, gateway_controller): @dokos
 # 	return frappe.db.get_value("Stripe Settings", gateway_controller, "header_img")
 
+
 @frappe.whitelist(allow_guest=True)
 def make_payment_intent(
 	payment_key,
@@ -190,7 +192,7 @@ def make_payment_intent(
 		payment_intent_object.update(dict(customer=customer))
 
 	payment_intent = StripePaymentIntent(gateway_controller, payment_request).create(
-		amount=round(flt(payment_request.grand_total) * 100),
+		amount=to_minor_units(payment_request.grand_total, payment_request.currency),
 		currency=payment_request.currency,
 		**payment_intent_object,
 	)

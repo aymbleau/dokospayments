@@ -22,6 +22,7 @@ from payments.payment_gateways.doctype.stripe_settings.webhook_events import (
 	StripeWebhooksController,
 )
 from payments.utils import create_payment_gateway
+from payments.utils.currency import from_minor_units, to_minor_units
 from payments.utils.utils import PaymentGatewayController
 
 WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stripe_settings.webhooks?account="
@@ -241,7 +242,7 @@ class StripeSettings(PaymentGatewayController):
 
 		payment_intent = (
 			StripePaymentIntent(self, reference).create(
-				amount=round(flt(amount) * 100.0),
+				amount=to_minor_units(amount, currency),
 				description=description,
 				currency=currency,
 				customer=customer,
@@ -270,7 +271,7 @@ class StripeSettings(PaymentGatewayController):
 				"product_data": {
 					"name": description,
 				},
-				"unit_amount": round(flt(amount) * 100.0),
+				"unit_amount": to_minor_units(amount, currency),
 			},
 			"quantity": 1,
 		}
@@ -415,10 +416,15 @@ class StripeSettings(PaymentGatewayController):
 		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(
 			payment_intent, expand=["latest_charge.balance_transaction"]
 		)
-		balance_transaction = stripe_payment_intent_object.latest_charge.balance_transaction or {}
+		charge = stripe_payment_intent_object.latest_charge
+		balance_transaction = charge.balance_transaction or {}
 		return frappe._dict(
-			base_amount=flt(stripe_payment_intent_object.latest_charge.amount) / 100.0,
-			fee_amount=flt(balance_transaction.fee) / 100.0 if balance_transaction.get("fee") else 0.0,
+			base_amount=from_minor_units(charge.amount, charge.currency),
+			# The fee is settled in the balance transaction's currency, which is the Stripe account's
+			# payout currency and need not match the charge's.
+			fee_amount=from_minor_units(balance_transaction.fee, balance_transaction.currency)
+			if balance_transaction.get("fee")
+			else 0.0,
 			exchange_rate=flt(stripe_payment_intent_object.latest_charge.balance_transaction.exchange_rate)
 			if balance_transaction.get("exchange_rate")
 			else 1.0,
