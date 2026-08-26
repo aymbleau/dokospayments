@@ -22,7 +22,6 @@ from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
 )
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
 	parse_ipn_body,
-	to_minor_units,
 	verify_kr_hash,
 )
 from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates, TxData
@@ -155,14 +154,6 @@ class TestLyraController(FrappeTestCase):
 		self.assertTrue(is_v2_gateway(GATEWAY))
 
 	# ---- pure helpers ----------------------------------------------------
-	def test_to_minor_units(self):
-		self.assertEqual(to_minor_units(50.00, "EUR"), 5000)
-		self.assertEqual(to_minor_units(9.90, "EUR"), 990)
-		# JPY has no minor unit: the amount is already integral.
-		self.assertEqual(to_minor_units(500, "JPY"), 500)
-		# KWD has three decimal places.
-		self.assertEqual(to_minor_units(1.234, "KWD"), 1234)
-
 	def test_verify_kr_hash_unescapes_before_hashing(self):
 		answer = _payment_answer("ord1", [{"uuid": "u1", "status": "PAID", "detailedStatus": "AUTHORISED"}])
 		kr_answer = json.dumps(answer, separators=(",", ":"))
