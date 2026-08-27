@@ -58,6 +58,15 @@ class TestPayout(FrappeTestCase):
 
 		if not frappe.db.exists("Bank", "_Test PSP Bank"):
 			frappe.get_doc({"doctype": "Bank", "bank_name": "_Test PSP Bank"}).insert(ignore_permissions=True)
+		cls.gateway = frappe.db.get_value("Payment Gateway", {}, "name")
+		# An item that matches no session falls back to the gateway's own Mode of Payment Account.
+		frappe.db.set_value(
+			"Mode of Payment Account",
+			{"parent": MODE, "company": COMPANY},
+			"payment_gateway",
+			cls.gateway,
+		)
+
 		cls.bank_account = frappe.db.get_value("Bank Account", {"account": cls.bank_gl})
 		if not cls.bank_account:
 			cls.bank_account = (
@@ -76,16 +85,13 @@ class TestPayout(FrappeTestCase):
 
 	def _make_payout(self, gateway_payout_id, items):
 		payout = frappe.new_doc("Payout")
-		payout.payment_gateway = None
+		payout.payment_gateway = self.gateway
 		payout.gateway_payout_id = gateway_payout_id
 		payout.company = COMPANY
 		payout.currency = "INR"
 		payout.bank_account = self.bank_account
 		for it in items:
 			payout.append("items", {"mode_of_payment": MODE, **it})
-		# payment_gateway is reqd; use any existing gateway
-		gw = frappe.db.get_value("Payment Gateway", {}, "name")
-		payout.payment_gateway = gw
 		payout.insert(ignore_permissions=True)
 		return payout
 
@@ -116,6 +122,38 @@ class TestPayout(FrappeTestCase):
 		self.assertAlmostEqual(by_account[self.bank_gl]["debit"], 97.0)
 		self.assertAlmostEqual(by_account[self.fee]["debit"], 2.5)
 		self.assertAlmostEqual(by_account[self.tax]["debit"], 0.5)
+
+	def test_unmatched_item_credits_the_gateway_clearing_account(self):
+		"""A payout item that matches no Payment Session Log must still balance.
+
+		Its gateway reference finds no session, so it resolves no Mode of Payment and no clearing account —
+		and real settlement files carry such lines routinely. A Lyra JRFI ``OTHER_OPERATIONS`` row is a
+		wire-level adjustment, not a payment, and has no ORDER_ID to match on at all.
+
+		Before the gateway fallback the credit line was dropped while ``net_amount`` still debited the bank
+		with the whole wire, and the Journal Entry refused to balance.
+		"""
+		payout = self._make_payout(
+			"po_unmatched_1",
+			[
+				{"gross_amount": 100, "fee_amount": 3, "net_amount": 97, "gateway_reference": "ch_matched_1"},
+				{"mode_of_payment": None, "gross_amount": 0.12, "fee_amount": 0, "net_amount": 0.12},
+			],
+		)
+		payout.submit()
+
+		je = frappe.get_doc("Journal Entry", payout.journal_entry)
+		self.assertAlmostEqual(flt(je.total_debit), flt(je.total_credit))
+		self.assertAlmostEqual(flt(je.total_debit), 100.12)
+
+		credited = sum(
+			flt(row.credit_in_account_currency) for row in je.accounts if row.account == self.clearing
+		)
+		debited = sum(
+			flt(row.debit_in_account_currency) for row in je.accounts if row.account == self.bank_gl
+		)
+		self.assertAlmostEqual(credited, 100.12)
+		self.assertAlmostEqual(debited, 97.12)
 
 	def test_payout_links_session_logs(self):
 		psl = frappe.new_doc("Payment Session Log")

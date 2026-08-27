@@ -41,7 +41,7 @@ def book_payout_journal_entry(payout):
 	settlement_fees = _settlement_fees(payout)
 
 	for item in payout.items:
-		defaults = _mode_defaults(item, company)
+		defaults = _mode_defaults(item, company, payout.payment_gateway)
 		add(defaults.get("clearing_account"), defaults.get("cost_center"), credit=flt(item.gross_amount))
 
 		if settlement_fees is None:
@@ -205,16 +205,32 @@ def _match_psl(gateway_reference):
 	) or frappe.db.get_value("Payment Session Log", {"gateway_charge_id": gateway_reference})
 
 
-def _mode_defaults(item, company):
+def _mode_defaults(item, company, gateway=None):
+	"""The accounts a payout item books against, by its own mode or else by the gateway's.
+
+	A settlement wire carries lines that are not payments — adjustments, holdbacks, litigation — and
+	lines whose session predates the gateway or was purged. They match no Payment Session Log, so they
+	resolve no Mode of Payment. Dropping them would leave their gross out of the credit side while the
+	bank debit still carries the whole wire, and the Journal Entry would refuse to balance.
+
+	Their gross lands on the gateway's own clearing account instead, where it stays visible: nothing
+	debited it, so the account no longer nets to zero.
+	"""
 	mode = item.mode_of_payment
 	if not mode and item.payment_session_log:
 		mode = frappe.db.get_value("Payment Session Log", item.payment_session_log, "mode_of_payment")
-	if not mode:
+
+	if mode:
+		filters = {"parent": mode, "company": company}
+	elif gateway:
+		filters = {"payment_gateway": gateway, "company": company}
+	else:
 		return {}
+
 	return (
 		frappe.db.get_value(
 			"Mode of Payment Account",
-			{"parent": mode, "company": company},
+			filters,
 			["clearing_account", "fee_account", "tax_account", "fee_tax_rate", "cost_center"],
 			as_dict=True,
 		)
@@ -235,7 +251,7 @@ def _settlement_fee_accounts(payout, company):
 	resolves fee accounts carries them for the whole payout.
 	"""
 	for item in payout.items:
-		defaults = _mode_defaults(item, company)
+		defaults = _mode_defaults(item, company, payout.payment_gateway)
 		if defaults.get("fee_account") or defaults.get("tax_account"):
 			return defaults
 	return {}
@@ -254,7 +270,7 @@ def fee_tax_totals(payout, company):
 
 	fee_ex_vat = tax = 0.0
 	for item in payout.items:
-		rate = flt(_mode_defaults(item, company).get("fee_tax_rate")) / 100.0
+		rate = flt(_mode_defaults(item, company, payout.payment_gateway).get("fee_tax_rate")) / 100.0
 		fee = flt(item.fee_amount)  # gross fee, VAT-inclusive
 		item_tax = (fee - fee / (1 + rate)) if rate else 0.0
 		tax += item_tax
