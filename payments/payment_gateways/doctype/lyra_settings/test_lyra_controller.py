@@ -1264,6 +1264,23 @@ class TestLyraController(FrappeTestCase):
 		self.assertIn(f"payment_gateway={quote(gateway)}", failed["link"]["href"])
 		self.assertIn("status=Open", failed["link"]["href"])
 
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_files_waiting_signal_links_to_them_while_the_row_is_still_green(self):
+		"""A file waiting a few hours is healthy, not a fault — but it is still the one thing on the
+		panel an operator would want to open, so the link outlives the green pill."""
+		settings = self._settings()
+		connection = self._ddh_connection()
+		self._inbound_file(connection=connection)
+		frappe.db.set_value("Lyra Settings", settings.name, "ddh_connection", connection)
+
+		waiting = settings._settlement_pull_status()["signals"][3]
+
+		self.assertTrue(waiting["ok"])
+		self.assertIn("ddh-inbound-file", waiting["link"]["href"])
+		# Scoped to this connection, or the link lands on every gateway's feed.
+		self.assertIn(f"ddh_connection={quote(connection)}", waiting["link"]["href"])
+		self.assertIn("status=Skipped", waiting["link"]["href"])
+
 	@unittest.skipUnless(_COMPANY, "no Company on this site")
 	def test_ingest_jrfi_submits_a_draft_left_by_an_earlier_manual_import(self):
 		"""The manual button stages a draft (``submit=False``); the scheduled sweep has to finish it

@@ -134,11 +134,12 @@ def _hours_since(timestamp) -> float:
 def _signal(label: str, ok, good: str, bad: str, link: dict | None = None) -> dict:
 	"""One row of the settlement pull panel: what it checks, whether it holds, and what to do.
 
-	``link`` is a ``{"href", "label"}`` shortcut to whatever the row says to go and repair; it shows
-	only when the row is failing, since that is the only time there is anything to look at.
+	``link`` is a ``{"href", "label"}`` shortcut to the rows the detail is counting. Callers pass it
+	only once that list has something in it — a shortcut to an empty list reads as a second failure —
+	which is also why it survives on a green row: files can be waiting healthily and still be worth
+	opening.
 	"""
-	ok = bool(ok)
-	return {"label": label, "ok": ok, "detail": good if ok else bad, "link": None if ok else link}
+	return {"label": label, "ok": bool(ok), "detail": good if ok else bad, "link": link}
 
 
 class LyraSettings(PaymentGatewayController):
@@ -483,6 +484,12 @@ class LyraSettings(PaymentGatewayController):
 				_("{0} file(s) waiting, the oldest fetched {1}.").format(
 					pending, pretty_date(oldest_pending)
 				),
+				link={
+					"href": f"/app/ddh-inbound-file?status=Skipped&ddh_connection={quote(connection.name)}",
+					"label": _("View the waiting files"),
+				}
+				if pending
+				else None,
 			),
 			_signal(
 				_("Accounts ready"),
