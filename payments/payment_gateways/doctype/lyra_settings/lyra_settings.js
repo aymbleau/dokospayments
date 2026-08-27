@@ -156,7 +156,7 @@ function build_settlement_pull_html(status) {
     <div class="gws-section">
       <div class="gws-section-header">
         <span class="gws-section-label">${__("Connection")}</span>
-        <span class="gws-gateway-name" style="flex:1">
+        <span class="gws-gateway-name" style="flex:1; margin-left: 8px">
           <a href="${link}" target="_blank">${name}</a>
         </span>
         ${button}
