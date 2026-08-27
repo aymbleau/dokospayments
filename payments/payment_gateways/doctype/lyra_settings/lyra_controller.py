@@ -19,11 +19,21 @@ renewals that follow can be charged with nobody at the keyboard — see ``charge
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, cint, flt, get_datetime, get_url, now_datetime
+from frappe.utils import (
+	add_to_date,
+	cint,
+	flt,
+	format_datetime,
+	get_datetime,
+	get_url,
+	now_datetime,
+	time_diff_in_hours,
+)
 
 from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
+	_PLAIN_FILE_DAYS,
 	parse_ipn_body,
 	verify_kr_hash,
 )
@@ -411,8 +421,10 @@ class LyraController(PaymentController):
 
 		if not settlement_accounts_ready(self.gateway):
 			# Nowhere to book: every file would go Failed and raise its own issue. Left Skipped they
-			# queue inside Lyra's 21-day window, and the first sweep that has the accounts books the lot.
-			# This is why the connection can be created enabled before the accounts exist.
+			# queue, and the first sweep that has the accounts books the lot — which is why the
+			# connection can be created enabled before the accounts exist. The wait is not free
+			# though, so say so somewhere the merchant will actually look.
+			self._warn_settlement_held(connection)
 			return
 
 		pending = frappe.get_all(
@@ -485,11 +497,38 @@ class LyraController(PaymentController):
 			{"reference_doctype": "DDH Inbound File", "reference_docname": inbound.name},
 			_(
 				"Lyra settlement file {0} could not be booked. Fix the cause and retry the DDH Inbound "
-				"File within Lyra's 21-day retention window; after that, re-import the file by hand with "
-				'the manual "Import settlement file (JRFI)" button.'
-			).format(inbound.file_name)
+				"File within {1} days of its arrival, while Lyra still serves it uncompressed; after "
+				'that it has to be re-imported by hand with the "Import settlement file (JRFI)" button.'
+			).format(inbound.file_name, _PLAIN_FILE_DAYS)
 			+ "\n\n"
 			+ error,
+			payment_gateway=self.gateway,
+		)
+
+	def _warn_settlement_held(self, connection: str) -> None:
+		"""Surface a sweep that has been held back long enough to put files at risk.
+
+		The hold itself writes nothing anywhere, so without this its only symptom is a panel on a
+		settings form nobody reopens — while the files it is protecting quietly age out of the window
+		in which the pull can still read them.
+		"""
+		oldest = frappe.db.get_value(
+			"DDH Inbound File",
+			{"ddh_connection": connection, "status": "Skipped"},
+			"fetched_at",
+			order_by="fetched_at asc",
+		)
+		if not oldest or time_diff_in_hours(now_datetime(), oldest) < _HELD_FILE_WARNING_HOURS:
+			return
+
+		PaymentReconciliationIssue.open_once(
+			{"reference_doctype": "DDH Connection", "reference_docname": connection},
+			_(
+				"Lyra settlement files have been waiting since {0} because the {1} Mode of Payment "
+				"Account has no accounts to book them to. Set its default, clearing and fee accounts: "
+				"the next nightly sweep then books the whole backlog. Files Lyra served more than {2} "
+				"days ago can no longer be pulled and have to be imported by hand."
+			).format(format_datetime(oldest), self.gateway, _PLAIN_FILE_DAYS),
 			payment_gateway=self.gateway,
 		)
 
@@ -632,6 +671,10 @@ def ingest_jrfi(gateway: str, content: str, submit: bool = False) -> dict:
 # Each file opens its own SFTP session, so an unbounded backlog could run the daily job past its
 # timeout. The per-file commit keeps the sweep resumable: a larger backlog finishes over more days.
 _MAX_FILES_PER_SWEEP = 50
+
+# Files land nightly and book on the next daily run, so a held file is normally hours old. Warn well
+# inside `_PLAIN_FILE_DAYS`, while there is still time to set the accounts and sweep the backlog.
+_HELD_FILE_WARNING_HOURS = 48
 
 
 def _assert_payout_booked(payout: str) -> None:
