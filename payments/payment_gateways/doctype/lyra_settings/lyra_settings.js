@@ -142,7 +142,7 @@ function build_settlement_pull_html(status) {
           <span class="gws-mop-name">${frappe.utils.escape_html(signal.label)}</span>
           <span class="gws-mop-meta">
             <span class="gws-pill ${pill}">
-              ${frappe.utils.icon(signal.ok ? "check" : "alert", "xs")}
+              ${frappe.utils.icon(signal.ok ? "check" : "x", "xs")}
             </span>
             <span>${frappe.utils.escape_html(signal.detail)}</span>
           </span>
