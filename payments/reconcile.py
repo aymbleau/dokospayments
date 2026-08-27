@@ -14,6 +14,9 @@ import frappe
 from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
 from payments.controllers import PaymentController
+from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
+	PaymentReconciliationIssue,
+)
 from payments.types import SessionStates
 
 # Backoff (minutes) between successive polls of a non-terminal session.
@@ -114,23 +117,11 @@ def _escalate(psl):
 		message="Escalated: no terminal state reached before the deadline",
 	)
 	psl.db_set("escalated", 1)
-	if not frappe.db.exists(
-		"Payment Reconciliation Issue", {"payment_session_log": psl.name, "status": "Open"}
-	):
-		frappe.get_doc(
-			{
-				"doctype": "Payment Reconciliation Issue",
-				"issue_type": "Stuck Session",
-				"status": "Open",
-				"payment_gateway": psl.payment_gateway,
-				"payment_session_log": psl.name,
-				"reference_doctype": psl.reference_doctype,
-				"reference_docname": psl.reference_docname,
-				"amount": psl.amount,
-				"currency": psl.currency,
-				"details": "Payment session did not reach a terminal state before its deadline.",
-			}
-		).insert(ignore_permissions=True)
+	PaymentReconciliationIssue.open_for_session(
+		psl,
+		"Payment session did not reach a terminal state before its deadline.",
+		issue_type="Stuck Session",
+	)
 
 
 def sweep_stale_sessions():

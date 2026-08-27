@@ -8,6 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_datetime, now_datetime
 
 from payments.controllers import PaymentController
+from payments.tests.utils import settlement_in_transaction
 from payments.types import RemoteServerInitiationPayload, SessionStates
 
 TEST_GATEWAY = "_Test V2 Gateway"
@@ -71,8 +72,18 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 			).insert(ignore_permissions=True)
 
 	def setUp(self):
+		frappe.db.delete("Payment Reconciliation Issue")
 		frappe.db.delete("Payment Session Log Line")
 		frappe.db.delete("Payment Session Log")
+
+	def make_paid_session(self):
+		psl = frappe.new_doc("Payment Session Log")
+		psl.payment_gateway = TEST_GATEWAY
+		psl.reference_doctype = "User"
+		psl.reference_docname = "Administrator"
+		psl.insert(ignore_permissions=True)
+		psl.transition("Paid")
+		return psl
 
 	# ---- is_v2_gateway --------------------------------------------------
 	def test_is_v2_gateway_false_for_empty(self):
@@ -206,12 +217,7 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 
 	# ---- single Payment Entry guard ------------------------------------
 	def test_on_paid_creates_payment_entry_only_once(self):
-		psl = frappe.new_doc("Payment Session Log")
-		psl.reference_doctype = "User"
-		psl.reference_docname = "Administrator"
-		psl.insert(ignore_permissions=True)
-		psl.transition("Paid")
-
+		psl = self.make_paid_session()
 		controller = _FakeController(TEST_GATEWAY, settings=None)
 
 		calls = {"n": 0}
@@ -221,7 +227,9 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 				calls["n"] += 1
 				return "PE-TEST-0001"
 
-		with patch.object(controller, "_reference_document", return_value=_Ref()):
+		with settlement_in_transaction(), patch.object(
+			controller, "_reference_document", return_value=_Ref()
+		):
 			controller.on_paid(psl)
 			psl.reload()
 			self.assertEqual(psl.payment_entry, "PE-TEST-0001")
@@ -229,6 +237,95 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 			controller.on_paid(psl)
 
 		self.assertEqual(calls["n"], 1)
+
+	# ---- settlement side-effect isolation (#33) ------------------------
+	def test_booking_failure_keeps_the_paid_state_and_raises_an_issue(self):
+		"""A Payment Entry that cannot be booked must not undo Paid, nor vanish into an Error Log."""
+		psl = self.make_paid_session()
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+
+		class _Ref:
+			def on_payment_paid(self, _psl):
+				# What the real chain raises when Payment Entry.submit() hits an unmapped journal.
+				raise frappe.ValidationError("Accounting Journal is missing")
+
+		with settlement_in_transaction(), patch.object(
+			controller, "_reference_document", return_value=_Ref()
+		):
+			proceeded = controller.on_paid(psl)
+			# A redelivery of the same event must not pile up a second issue for one payment.
+			controller.on_paid(psl)
+
+		psl.reload()
+		self.assertEqual(psl.status, SessionStates.PAID.value)
+		self.assertFalse(psl.payment_entry)
+		# The payer did pay, so they are still sent on to the success page.
+		self.assertEqual(proceeded.redirect_to, "/payment-success")
+
+		issues = frappe.get_all(
+			"Payment Reconciliation Issue",
+			filters={"payment_session_log": psl.name, "status": "Open"},
+			fields=["issue_type", "details", "error_log", "reference_docname"],
+		)
+		self.assertEqual(len(issues), 1)
+		self.assertEqual(issues[0].issue_type, "Booking Failure")
+		self.assertEqual(issues[0].reference_docname, "Administrator")
+		self.assertIn("Accounting Journal is missing", issues[0].details)
+		self.assertTrue(frappe.db.exists("Error Log", issues[0].error_log))
+
+	def test_a_later_delivery_that_books_the_payment_resolves_the_issue(self):
+		"""Otherwise an operator books by hand a payment the retry already put in the books."""
+		psl = self.make_paid_session()
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+
+		class _FailingRef:
+			def on_payment_paid(self, _psl):
+				raise frappe.ValidationError("Accounting Journal is missing")
+
+		class _WorkingRef:
+			def on_payment_paid(self, _psl):
+				return "PE-TEST-0002"
+
+		with settlement_in_transaction():
+			with patch.object(controller, "_reference_document", return_value=_FailingRef()):
+				controller.on_paid(psl)
+			with patch.object(controller, "_reference_document", return_value=_WorkingRef()):
+				controller.on_paid(psl)
+
+		psl.reload()
+		self.assertEqual(psl.payment_entry, "PE-TEST-0002")
+		self.assertFalse(
+			frappe.db.exists(
+				"Payment Reconciliation Issue",
+				{"payment_session_log": psl.name, "issue_type": "Booking Failure", "status": "Open"},
+			)
+		)
+
+	def test_failed_notification_failure_also_raises_an_issue(self):
+		"""``on_failed`` gets the same guard: a raising reference document is not a silent loss."""
+		psl = self.make_paid_session()
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+
+		class _Ref:
+			def on_payment_failed(self, _psl):
+				raise RuntimeError("reference document blew up")
+
+		with settlement_in_transaction(), patch.object(
+			controller, "_reference_document", return_value=_Ref()
+		):
+			controller.on_failed(psl)
+
+		self.assertTrue(
+			frappe.db.exists(
+				"Payment Reconciliation Issue",
+				{
+					"payment_session_log": psl.name,
+					# Not the "Other" bucket the gateways raise chargebacks under.
+					"issue_type": "Notification Failure",
+					"status": "Open",
+				},
+			)
+		)
 
 	# ---- webhook body decoding seam ------------------------------------
 	def test_decode_webhook_body_defaults_to_json(self):
