@@ -274,9 +274,11 @@ class LyraSettings(PaymentGatewayController):
 		no half-configured connection behind. An empty ``password`` on an existing connection keeps the
 		stored one.
 
-		Returns the same payload as :meth:`get_settlement_pull_status` so the panel re-renders from one
+		Returns the same payload as :func:`get_settlement_pull_status` so the panel re-renders from one
 		response.
 		"""
+		# `run_doc_method` only proves read on the way in, and `db_set` below checks nothing itself.
+		self.check_permission("write")
 		self._assert_ddh_installed()
 		linked = self._linked_connection()
 		frappe.has_permission("DDH Connection", "write" if linked else "create", throw=True)
@@ -299,17 +301,21 @@ class LyraSettings(PaymentGatewayController):
 		self._assert_sftp_reachable(connection)
 		connection.save(ignore_permissions=False)
 
-		if linked != connection.name:
+		if not linked:
 			# `update_modified=False` keeps the open form's copy valid, so the panel can re-render
 			# without a reload that would throw away whatever else the operator was editing.
 			self.db_set("ddh_connection", connection.name, update_modified=False)
-		return self.get_settlement_pull_status()
+		return self._settlement_pull_status()
 
-	@frappe.whitelist()
-	def get_settlement_pull_status(self) -> dict:
+	def _settlement_pull_status(self) -> dict:
 		"""Everything the Settlement pull panel renders, in one read-only call."""
 		ddh_installed = bool(frappe.db.exists("DocType", "DDH Connection"))
-		linked = self._linked_connection() if ddh_installed else None
+		# `ddh_connection` is a plain Link that anyone who can write Lyra Settings may repoint, so the
+		# connection's host and username are only ever read back to someone who could have read them
+		# on DDH itself. Without that permission the panel shows what it would for no connection at
+		# all — which is also all this user could do anything about.
+		can_read_connection = ddh_installed and bool(frappe.has_permission("DDH Connection", "read"))
+		linked = self._linked_connection() if can_read_connection else None
 		connection = (
 			frappe.db.get_value(
 				"DDH Connection",
@@ -461,7 +467,21 @@ class LyraSettings(PaymentGatewayController):
 				_("No file failed to book."),
 				_(
 					"{0} failed file(s) and {1} open reconciliation issue(s). Repair and retry them within "
-					"Lyra's 21-day retention window, after which the file has to be imported by hand."
-				).format(failed, issues),
+					"{2} days of the file's arrival, after which Lyra serves it compressed and the pull can "
+					"no longer read it — it has to be imported by hand."
+				).format(failed, issues, _PLAIN_FILE_DAYS),
 			),
 		]
+
+
+@frappe.whitelist()
+def get_settlement_pull_status(gateway_settings: str) -> dict:
+	"""The Settlement pull panel's payload for one Lyra Settings row.
+
+	A plain function rather than a doc method: the panel re-renders on every form refresh and reads
+	nothing from the client's copy of the doc, so going through ``run_doc_method`` would only post the
+	whole document back and let ``check_if_latest`` fail a read the operator never asked for.
+	"""
+	settings = frappe.get_doc("Lyra Settings", gateway_settings)
+	settings.check_permission("read")
+	return settings._settlement_pull_status()

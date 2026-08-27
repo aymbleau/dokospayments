@@ -71,20 +71,27 @@ frappe.ui.form.on("Lyra Settings", {
 function render_settlement_pull_section(frm) {
   if (frm.is_new()) return;
 
-  frm.call("get_settlement_pull_status").then((r) => {
-    const status = r && r.message;
-    if (!status) return;
+  frappe
+    .call({
+      method:
+        "payments.payment_gateways.doctype.lyra_settings.lyra_settings.get_settlement_pull_status",
+      args: { gateway_settings: frm.doc.name },
+    })
+    .then((r) => render_settlement_pull_panel(frm, r && r.message));
+}
 
-    const body = frm.dashboard.add_section(
-      build_settlement_pull_html(status),
-      __("Settlement pull")
-    );
-    frm.dashboard.show();
+function render_settlement_pull_panel(frm, status) {
+  if (!status) return;
 
-    const container = body instanceof $ ? body[0] : body;
-    const button = container.querySelector("[data-action='configure-settlement-pull']");
-    if (button) button.addEventListener("click", () => configure_settlement_pull(frm, status));
-  });
+  const body = frm.dashboard.add_section(
+    build_settlement_pull_html(status),
+    __("Settlement pull")
+  );
+  frm.dashboard.show();
+
+  const container = body instanceof $ ? body[0] : body;
+  const button = container.querySelector("[data-action='configure-settlement-pull']");
+  if (button) button.addEventListener("click", () => configure_settlement_pull(frm, status));
 }
 
 function build_settlement_pull_html(status) {
