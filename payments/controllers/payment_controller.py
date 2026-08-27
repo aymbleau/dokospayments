@@ -159,8 +159,8 @@ class PaymentController:
 		self._settle(
 			psl,
 			self._book_payment,
-			issue_type="Booking Failure",
-			details=_(
+			failure_issue_type="Booking Failure",
+			failure_details=_(
 				"The payment settled at the gateway but could not be booked: no Payment Entry exists "
 				"for it. Fix the cause below, then book it by hand."
 			),
@@ -174,15 +174,15 @@ class PaymentController:
 			# Its own type, not the "Other" bucket the gateways raise chargebacks under: these dedupe
 			# and auto-resolve per type, and folding two unrelated causes together would let one
 			# overwrite — or close — the other.
-			issue_type="Notification Failure",
-			details=_(
+			failure_issue_type="Notification Failure",
+			failure_details=_(
 				"The payment failed at the gateway, but the document it belongs to could not be told "
 				"so. Check that document still reflects an unpaid state."
 			),
 		)
 		return self._proceeded(psl)
 
-	def _settle(self, psl, side_effect, *, issue_type: str, details: str) -> None:
+	def _settle(self, psl, side_effect, *, failure_issue_type: str, failure_details: str) -> None:
 		"""Run a settlement side-effect where it cannot undo the state that triggered it.
 
 		The session's money state is the PSP's truth, so it is committed *before* the side-effect
@@ -202,13 +202,13 @@ class PaymentController:
 		except Exception as exception:
 			frappe.db.rollback()
 			psl.reload()
-			self._open_settlement_issue(psl, issue_type, f"{details}\n\n{exception}")
+			self._open_settlement_issue(psl, failure_issue_type, f"{failure_details}\n\n{exception}")
 		else:
 			# A later delivery of the same event can succeed where the first failed. Close the issue it
 			# opened, or an operator books by hand a payment that is already in the books.
 			frappe.db.set_value(
 				"Payment Reconciliation Issue",
-				{"payment_session_log": psl.name, "issue_type": issue_type, "status": "Open"},
+				{"payment_session_log": psl.name, "issue_type": failure_issue_type, "status": "Open"},
 				"status",
 				"Resolved",
 			)
