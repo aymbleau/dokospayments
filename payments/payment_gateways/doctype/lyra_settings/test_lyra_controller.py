@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import add_to_date, now_datetime
 
 from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError
 from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
@@ -21,9 +22,11 @@ from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
 	ingest_jrfi,
 )
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
+	_PLAIN_FILE_DAYS,
 	parse_ipn_body,
 	verify_kr_hash,
 )
+from payments.payouts import _gateway_company
 from payments.tests.utils import settlement_in_transaction
 from payments.types import FlowType, RemoteServerInitiationPayload, SessionStates, TxData
 
@@ -36,6 +39,7 @@ _MODULE = "payments.payment_gateways.doctype.lyra_settings.lyra_controller"
 _PARSER = "payments.payment_gateways.doctype.lyra_settings.jrfi_parser"
 # CI installs only payments + erpnext, so the DDH sweep tests skip there instead of erroring.
 _COMPANY = frappe.db.get_value("Company", {}, "name")
+_SETTLEMENT_MODE = "_Test Lyra Settlement"
 _CAN_SWEEP = bool(frappe.db.exists("DocType", "DDH Inbound File")) and bool(_COMPANY)
 _SWEEP_REQUIREMENTS = "needs dokos_data_hub installed and a Company"
 _RAW_JRFI = b"raw-jrfi-bytes"
@@ -140,36 +144,49 @@ class TestLyraController(FrappeTestCase):
 	def _seed_settlement_accounts(self):
 		"""Give GATEWAY the Mode of Payment Account the sweep's precondition looks for.
 
-		Per test rather than per class, so it lives and dies with the test transaction like the DDH
-		fixtures. Any real account of the right root type does: no Journal Entry is ever posted here
-		(``ingest_jrfi`` is patched out), only the sweep's precondition is being satisfied.
+		Scoped to the company the precondition itself resolves for the gateway, so the fixture answers
+		the same lookup the sweep makes rather than merely the first company on the site. Any real
+		account of the right root type does: no Journal Entry is ever posted here (``ingest_jrfi`` is
+		patched out), only the sweep's precondition is being satisfied.
 		"""
-		if frappe.db.exists("Mode of Payment Account", {"payment_gateway": GATEWAY}):
+		company = _gateway_company(GATEWAY)
+		if frappe.db.exists("Mode of Payment Account", {"payment_gateway": GATEWAY, "company": company}):
 			return
 
 		asset = frappe.db.get_value(
-			"Account", {"company": _COMPANY, "root_type": "Asset", "is_group": 0}, "name"
+			"Account", {"company": company, "root_type": "Asset", "is_group": 0}, "name"
 		)
 		expense = frappe.db.get_value(
-			"Account", {"company": _COMPANY, "root_type": "Expense", "is_group": 0}, "name"
+			"Account", {"company": company, "root_type": "Expense", "is_group": 0}, "name"
 		)
-		frappe.get_doc(
+		if not asset or not expense:
+			# Fail here rather than insert a half-built row: the sweep tests would otherwise all fail
+			# as "Skipped != Completed" and point at the sweep instead of at the fixture.
+			raise AssertionError(
+				f"Company {company} has no leaf Asset and Expense account to build the settlement fixture"
+			)
+
+		# Reuse the mode if a previous run committed one: the sweep commits per file, so this fixture
+		# outlives the test transaction and only its row for *this* company may be missing.
+		mode = (
+			frappe.get_doc("Mode of Payment", _SETTLEMENT_MODE)
+			if frappe.db.exists("Mode of Payment", _SETTLEMENT_MODE)
+			else frappe.get_doc(
+				{"doctype": "Mode of Payment", "mode_of_payment": _SETTLEMENT_MODE, "type": "Bank"}
+			)
+		)
+		mode.append(
+			"accounts",
 			{
-				"doctype": "Mode of Payment",
-				"mode_of_payment": "_Test Lyra Settlement",
-				"type": "Bank",
-				"accounts": [
-					{
-						"company": _COMPANY,
-						"payment_gateway": GATEWAY,
-						"default_account": asset,
-						"clearing_account": asset,
-						"fee_account": expense,
-						"tax_account": expense,
-					}
-				],
-			}
-		).insert(ignore_permissions=True)
+				"company": company,
+				"payment_gateway": GATEWAY,
+				"default_account": asset,
+				"clearing_account": asset,
+				"fee_account": expense,
+				"tax_account": expense,
+			},
+		)
+		mode.save(ignore_permissions=True)
 
 	def setUp(self):
 		# Settling a session commits (see PaymentController._settle), so the previous run's rows
@@ -913,6 +930,22 @@ class TestLyraController(FrappeTestCase):
 			pluck="name",
 		)
 
+	def _open_issues_for_connection(self, connection: str) -> list[str]:
+		return frappe.get_all(
+			"Payment Reconciliation Issue",
+			filters={
+				"reference_doctype": "DDH Connection",
+				"reference_docname": connection,
+				"status": "Open",
+			},
+			pluck="name",
+		)
+
+	def _age_file(self, inbound_file: str, days: int) -> None:
+		frappe.db.set_value(
+			"DDH Inbound File", inbound_file, "fetched_at", add_to_date(now_datetime(), days=-days)
+		)
+
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_sync_payouts_without_ddh_connection_leaves_files_alone(self):
 		inbound_file = self._inbound_file()
@@ -941,6 +974,41 @@ class TestLyraController(FrappeTestCase):
 		ingest.assert_not_called()
 		self.assertEqual(self._status_of(inbound_file), "Skipped")
 		self.assertEqual(self._open_issues_for(inbound_file), [])
+		# Nothing raised yet: a fresh file is the documented state between steps 3 and 4 of the setup.
+		self.assertEqual(self._open_issues_for_connection(controller.settings.ddh_connection), [])
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_opens_an_issue_once_held_files_start_to_age(self):
+		"""The hold writes nothing anywhere on its own, so a merchant who never finishes the accounts
+		would learn about it only from a panel nobody reopens — while the files it is protecting age
+		out of the window in which the pull can still read them."""
+		connection = self._ddh_connection()
+		inbound_file = self._inbound_file(connection=connection)
+		self._age_file(inbound_file, days=3)
+		controller = self._controller(_UNFUNDED_GATEWAY, ddh_connection=connection)
+
+		with _sweep_kept_in_the_test_transaction():
+			controller.sync_payouts()
+
+		self.assertEqual(self._status_of(inbound_file), "Skipped")
+		self.assertEqual(len(self._open_issues_for_connection(connection)), 1)
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_sync_payouts_fails_an_unreadable_file_past_the_plain_window(self):
+		"""Lyra serves a journal uncompressed for a week only, so no retry can succeed after that. The
+		sweep takes the oldest files first, so left Skipped it would block every newer file behind it."""
+		inbound_file = self._inbound_file()
+		self._age_file(inbound_file, days=_PLAIN_FILE_DAYS + 1)
+		controller = self._controller(ddh_connection=self._ddh_connection())
+
+		with (
+			_patch_file_stream(error=OSError("no such file")),
+			_sweep_kept_in_the_test_transaction(),
+		):
+			controller.sync_payouts()
+
+		self.assertEqual(self._status_of(inbound_file), "Failed")
+		self.assertEqual(len(self._open_issues_for(inbound_file)), 1)
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_sync_payouts_only_takes_skipped_files_of_its_own_connection(self):
@@ -1120,8 +1188,22 @@ class TestLyraController(FrappeTestCase):
 		self.assertFalse(frappe.db.get_value("Lyra Settings", settings.name, "ddh_connection"))
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_configure_settlement_pull_refuses_a_password_a_key_connection_would_ignore(self):
+		"""``_open_sftp_client`` branches on ``auth_method``: the SFTP test would pass on the key and the
+		password would be stored but never used, reporting a rotation that did not happen."""
+		settings = self._settings()
+		connection = self._ddh_connection()
+		frappe.db.set_value("DDH Connection", connection, "auth_method", "SSH Key")
+		frappe.db.set_value("Lyra Settings", settings.name, "ddh_connection", connection)
+
+		with self.assertRaises(frappe.ValidationError):
+			settings.configure_settlement_pull(
+				host="sftp.example.invalid", username="john.doe", password="hunter2"
+			)
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_settlement_pull_status_reports_an_unconfigured_gateway(self):
-		status = self._settings().get_settlement_pull_status()
+		status = self._settings()._settlement_pull_status()
 
 		self.assertTrue(status["ddh_installed"])
 		self.assertIsNone(status["connection"])
@@ -1139,7 +1221,7 @@ class TestLyraController(FrappeTestCase):
 		# The stored link, not the in-memory one: `_linked_connection` deliberately ignores `self`.
 		frappe.db.set_value("Lyra Settings", settings.name, "ddh_connection", self._ddh_connection())
 
-		signals = settings.get_settlement_pull_status()["signals"]
+		signals = settings._settlement_pull_status()["signals"]
 
 		# Read positionally: the labels are translated, and the test site's language is not ours to fix.
 		self.assertEqual(len(signals), 6)
