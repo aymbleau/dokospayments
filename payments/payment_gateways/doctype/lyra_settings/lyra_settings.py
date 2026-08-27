@@ -36,6 +36,11 @@ from payments.utils.utils import PaymentGatewayController
 # because PayZen and Systempay merchants are activated elsewhere.
 _SETTLEMENT_SFTP_HOST = "vadftp-secure.sftp.lyra-network.com"
 
+# Lyra serves a journal from /log uncompressed for 7 days, then gzipped for another 14 before purging
+# it. Only the uncompressed copy is within reach of the pull, so this — not the 21-day total — is the
+# window in which a settlement file can still be booked automatically.
+_PLAIN_FILE_DAYS = 7
+
 # Everything the settlement connection needs beyond host / username / password. None of it is a form
 # field: each value is a property of Lyra's feed rather than a preference, and getting one of them
 # wrong breaks the pull silently weeks later.
@@ -49,8 +54,8 @@ _SETTLEMENT_CONNECTION_DEFAULTS = {
 	"error_path": None,
 	"s3_storage": None,
 	"auto_delete_files": 0,
-	# Never "*": /log keeps each file 7 days plain then 14 days gzipped, and a .gz aborts the whole
-	# poll on a connection with no S3 storage.
+	# Never "*": once a journal is gzipped it no longer matches, which is what keeps a .gz — and the
+	# aborted poll it would cause on a connection with no S3 storage — out of the feed.
 	"file_pattern": "*_JRFI_*.csv",
 	# Files land from ~21:00 Lyra time; the daily `ingest_payouts` books them a few hours later.
 	"schedule_type": "Cron",
