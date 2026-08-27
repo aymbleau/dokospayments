@@ -149,7 +149,9 @@ function build_settlement_pull_html(status) {
             <span class="gws-pill ${pill}">
               ${frappe.utils.icon(signal.ok ? "check" : "x", "xs")}
             </span>
-            <span>${frappe.utils.escape_html(signal.detail)}${link}</span>
+            <!-- Its own column: the shared row wraps, and a detail long enough to do so would
+                 otherwise drop below the pill and read as a paragraph of its own. -->
+            <span style="flex:1">${frappe.utils.escape_html(signal.detail)}${link}</span>
           </span>
         </div>`;
     })
