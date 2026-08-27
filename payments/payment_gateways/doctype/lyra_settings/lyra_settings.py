@@ -286,6 +286,7 @@ class LyraSettings(PaymentGatewayController):
 		if linked:
 			connection = frappe.get_doc("DDH Connection", linked)
 			self._assert_no_mapping(connection)
+			self._assert_password_is_used(connection, password)
 		else:
 			connection = self._new_connection()
 			if not password:
@@ -391,6 +392,22 @@ class LyraSettings(PaymentGatewayController):
 					"files before they can be booked. The settlement pull needs a connection of its own, "
 					"with no mapping."
 				).format(connection.name, mapping)
+			)
+
+	def _assert_password_is_used(self, connection, password: str | None) -> None:
+		"""Refuse a password the connection would store and never use.
+
+		``_open_sftp_client`` branches on ``auth_method``: on a key-based connection the SFTP test
+		passes on the key, so a rotation typed here would report success while the credential it was
+		meant to replace stays live.
+		"""
+		if password and connection.auth_method == "SSH Key":
+			frappe.throw(
+				_(
+					"DDH Connection {0} authenticates with an SSH key, so a password entered here would be "
+					"stored without ever being used. Rotate the key on the connection itself, or switch it "
+					"to password authentication first."
+				).format(connection.name)
 			)
 
 	def _assert_sftp_reachable(self, connection) -> None:
