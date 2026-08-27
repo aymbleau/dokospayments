@@ -198,9 +198,8 @@ function configure_settlement_pull(frm, status) {
     primary_action_label: __("Test and save"),
     primary_action(values) {
       frappe.dom.freeze(__("Opening the SFTP session…"));
-      frm
-        .call("configure_settlement_pull", values)
-        .then((r) => {
+      frm.call("configure_settlement_pull", values).then(
+        (r) => {
           frappe.dom.unfreeze();
           dialog.hide();
           frappe.show_alert({ message: __("Settlement pull configured"), indicator: "green" });
@@ -209,10 +208,12 @@ function configure_settlement_pull(frm, status) {
           // else the operator was editing.
           frm.doc.ddh_connection = (r.message || {}).connection;
           frm.refresh();
-        })
-        // Nothing was written, so the dialog stays open with the values intact and the server's
-        // message — which names the host it tried — is already on screen.
-        .catch(() => frappe.dom.unfreeze());
+        },
+        // Rejection only, never the handler above: nothing was written, so the dialog stays open
+        // with the values intact and the server's message — which names the host it tried — is
+        // already on screen.
+        () => frappe.dom.unfreeze()
+      );
     },
   });
   dialog.show();
