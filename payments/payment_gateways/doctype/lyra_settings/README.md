@@ -22,40 +22,65 @@ transport only here: no DDH Mapping is configured on the connection, so JRFI is 
 (TITRE/DETAIL/FIN) and cannot be parsed by DDH's flat mapping, each fetched file stops at status
 `Skipped`, and this sweep is what turns it into a Payout through the same `ingest_jrfi` the manual
 import button uses. Sites without DDH installed keep that button as their only path — `ddh_connection`
-simply stays empty.
+simply stays empty. The sweep also checks once that the gateway's Mode of Payment Account is configured
+at all, and does nothing when it is not: without it every file would fail to book, so leaving them
+`Skipped` queues them for the first sweep that can settle them.
 
 Per merchant, once the Lyra Collect contract is live:
 
 1. Request SFTP activation from Lyra sales admin (one-time); credentials arrive by return.
 2. Install `dokos_data_hub` on the site (`paramiko` must be in the env — DDH imports it lazily but does
    not declare it as a dependency).
-3. Create a **dedicated** DDH Connection — host `vadftp-secure.sftp.lyra-network.com`, port `22`,
-   credentials from the activation, remote path `/log`, schedule Cron `0 22 * * *` (files land from
-   ~21:00), archive/error paths blank, auto-delete off (the Lyra account is read-only), no S3 storage.
-   **Two warnings:**
-   - **No DDH Mapping on this connection.** That is what keeps files at `Skipped` instead of being
-     silently swallowed into `Completed` by a catch-all mapping elsewhere — hence "dedicated", not
-     shared with another feed.
-   - **`file_pattern` must exclude `.gz`.** Lyra keeps `/log` files 7 days plain, then 14 days gzipped.
-     A `.gz` file aborts the whole poll when no S3 storage is configured, so a pattern such as
-     `*_JRFI_*.csv` (never `*`) is required.
-4. Lyra Settings → `ddh_connection` → the connection above.
-5. Mode of Payment Account for the Lyra mode: clearing / fee / tax accounts, cost center, and the Bank
-   `default_account`. Until this is set, do not enable the pull — payouts will fail to book and every
-   file will land as a Payment Reconciliation Issue.
+3. Lyra Settings → **Settlement pull** → *Configure settlement pull*, and give it the host, username and
+   password from the activation. The SFTP login is tested before anything is written, so a wrong
+   credential leaves nothing behind; the same button later edits the credentials, with an empty password
+   meaning "keep the stored one".
+4. Mode of Payment Account for the Lyra mode, on the company the gateway settles for: clearing / fee /
+   tax accounts, cost center, and the Bank `default_account`. The pull waits for this rather than
+   failing on it — files accumulate as `Skipped` and the first sweep that finds the accounts books the
+   backlog — so there is no order to respect between steps 3 and 4. The wait is not indefinite though:
+   a file is only pullable for 7 days (see below), and once files have been held for two days the sweep
+   opens a Payment Reconciliation Issue naming the missing accounts.
+
+The **Settlement pull** panel on the settings form is where the feed is watched afterwards: whether the
+connection is enabled, when it last polled, how many files are waiting, whether the accounts are there,
+and whether anything failed.
+
+### What the button creates
+
+One DDH Connection per gateway, named `Lyra settlement — <gateway>`, enabled, polling `/log` on cron
+`0 22 * * *`. Everything except host / username / password is fixed, because each value is a property
+of Lyra's feed rather than a preference:
+
+- **No DDH Mapping on this connection**, which is why it is dedicated rather than shared with another
+  feed. A mapping would take the files to `Completed` and settlement would stop with no error anywhere.
+  The panel flags a mapping that appears later.
+- **`file_pattern` is `*_JRFI_*.csv`, never `*`.** Lyra serves a journal uncompressed for 7 days, then
+  gzipped for 14 more before purging it. The pattern is what keeps the `.gz` out of the feed, since a
+  `.gz` aborts the whole poll on a connection with no S3 storage. It also means the effective window
+  for the pull is **7 days, not 21** — a file older than that can only be imported by hand.
+- **No archive path, no error path, no auto-delete**: the Lyra account is read-only.
+
+The connection can also be created by hand and selected in `ddh_connection` — the escape hatch when the
+title is already taken, or for an Accounts Manager who cannot create a DDH Connection.
 
 A file is only `Completed` once its Payout carries a reconciliation Journal Entry — a wire that submits
-without one (missing accounts at step 5, or a draft the manual import left behind) is a `Failed` file,
-not a settled one. Every `Failed` file has a Payment Reconciliation Issue behind it, whose details are
+without one (accounts half-configured at step 4, or a draft the manual import left behind) is a `Failed`
+file, not a settled one. Every `Failed` file has a Payment Reconciliation Issue behind it, whose details are
 refreshed on each new failure and which auto-resolves once a later sweep books the file. With no DDH
-Mapping a `Skipped` file is never staged locally, so `Failed` must be repaired and retried inside Lyra's
-21-day `/log` retention window — past that, re-import the file by hand with the manual "Import settlement
-file (JRFI)" button instead.
+Mapping a `Skipped` file is never staged locally, so `Failed` must be repaired and retried within 7 days
+of the file's arrival — past that Lyra only serves it gzipped, the connection no longer matches it, and
+it has to be re-imported by hand with the manual "Import settlement file (JRFI)" button.
 
 A file the sweep could not read at all (SFTP down, credentials rotated) stays `Skipped` rather than going
 `Failed`: that is a transport problem, and the next nightly sweep retries it without anyone clicking
-Retry. The silent failure mode is the opposite one: nothing swept at all, which means DDH stopped
-producing `Skipped` files — check that no mapping was added to the connection.
+Retry. Once it is past the 7-day window it goes `Failed` instead, since no retry can succeed and the
+sweep takes the oldest files first — left `Skipped` it would block every newer file behind it.
+
+Nothing swept at all has two causes. Either DDH stopped producing `Skipped` files, which means a mapping
+was added to the connection, or the sweep is holding off because the gateway's Mode of Payment Account
+is incomplete. Both show up on the **Settlement pull** panel; the second also opens a Payment
+Reconciliation Issue once files have been waiting more than two days.
 
 ## Per-merchant setup (Back Office Expert)
 
