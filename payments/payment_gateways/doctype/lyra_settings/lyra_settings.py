@@ -190,7 +190,7 @@ class LyraSettings(PaymentGatewayController):
 		"""
 		from payments.payment_gateways.doctype.lyra_settings.lyra_controller import ingest_jrfi
 
-		return ingest_jrfi("Lyra-" + self.gateway_name, content, submit=False)
+		return ingest_jrfi("Lyra-" + self._stored_gateway_name(), content, submit=False)
 
 	# ---- card on file ----------------------------------------------------
 	def get_registered_card_token(self, customer: str, payment_gateway: str) -> str | None:
@@ -346,9 +346,17 @@ class LyraSettings(PaymentGatewayController):
 		linked = frappe.db.get_value(self.doctype, self.name, "ddh_connection")
 		return linked if linked and frappe.db.exists("DDH Connection", linked) else None
 
+	def _stored_gateway_name(self) -> str:
+		"""The saved gateway name, for the same reason :meth:`_linked_connection` reads from the DB.
+
+		An unsaved edit to the field would otherwise name the connection after a gateway that does not
+		exist, and point the panel's counts at it.
+		"""
+		return frappe.db.get_value(self.doctype, self.name, "gateway_name")
+
 	def _new_connection(self):
 		# Per gateway, since Lyra Settings is not a Single: one Collect contract, one SFTP feed.
-		title = f"Lyra settlement — {self.gateway_name}"
+		title = f"Lyra settlement — {self._stored_gateway_name()}"
 		if frappe.db.exists("DDH Connection", title):
 			frappe.throw(
 				_(
@@ -403,7 +411,7 @@ class LyraSettings(PaymentGatewayController):
 
 	def _settlement_signals(self, connection) -> list[dict]:
 		"""The health of the pull, one row per thing that silently stops it."""
-		gateway = "Lyra-" + self.gateway_name
+		gateway = "Lyra-" + self._stored_gateway_name()
 		mapping = frappe.db.get_value("DDH Mapping", {"ddh_connection": connection.name, "enabled": 1})
 		pending_filters = {"ddh_connection": connection.name, "status": "Skipped"}
 		pending = frappe.db.count("DDH Inbound File", pending_filters)
