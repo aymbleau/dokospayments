@@ -111,7 +111,9 @@ function build_settlement_pull_html(status) {
   const label = status.connection ? __("Edit credentials") : __("Configure settlement pull");
   const disabled = status.can_configure
     ? ""
-    : `disabled title="${__("Requires the System Manager role")}"`;
+    : `disabled title="${frappe.utils.escape_html(
+        __("Requires permission to manage DDH Connections")
+      )}"`;
   const button = `
     <button class="btn btn-xs ${status.connection ? "btn-default" : "btn-primary"}"
       data-action="configure-settlement-pull" ${disabled}>

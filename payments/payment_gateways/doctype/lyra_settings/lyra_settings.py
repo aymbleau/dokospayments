@@ -448,7 +448,9 @@ class LyraSettings(PaymentGatewayController):
 			_signal(
 				_("Connection enabled"),
 				connection.enabled,
-				_("Polling {0} every night at 22:00.").format(connection.host),
+				# No poll time here: the connection owns its schedule and a hand-made one, which the
+				# README documents, keeps DDH's own default instead of this doctype's cron.
+				_("Polling {0}.").format(connection.host),
 				_("The connection is disabled — nothing is being pulled."),
 			),
 			_signal(
