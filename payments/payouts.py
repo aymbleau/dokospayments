@@ -151,12 +151,26 @@ def _gateway_company(gateway):
 	return account or frappe.defaults.get_global_default("company")
 
 
-def _gateway_bank_account(gateway):
-	default_account = frappe.db.get_value(
-		"Mode of Payment Account", {"payment_gateway": gateway}, "default_account"
+def _gateway_mode_account(gateway, fields):
+	"""The Mode of Payment Account row this gateway's payouts book against.
+
+	Scoped to the company ``create_payout_from_data`` stamps on the Payout, because that is the company
+	``_mode_defaults`` resolves the accounts against when the Journal Entry is built. Gateway alone is
+	not enough: a Mode of Payment carries one row per company, so an unrelated company's row would
+	otherwise answer for this one.
+	"""
+	return frappe.db.get_value(
+		"Mode of Payment Account",
+		{"payment_gateway": gateway, "company": _gateway_company(gateway)},
+		fields,
+		as_dict=True,
 	)
-	if default_account:
-		return frappe.db.get_value("Bank Account", {"account": default_account})
+
+
+def _gateway_bank_account(gateway):
+	accounts = _gateway_mode_account(gateway, ["default_account"])
+	if accounts and accounts.default_account:
+		return frappe.db.get_value("Bank Account", {"account": accounts.default_account})
 	return None
 
 
@@ -173,12 +187,7 @@ def settlement_accounts_ready(gateway) -> bool:
 	account, which a settlement only needs when its fees actually carry VAT. Being wrong the other way
 	is worse: a gate that pauses a merchant who could have booked lets the files expire unnoticed.
 	"""
-	accounts = frappe.db.get_value(
-		"Mode of Payment Account",
-		{"payment_gateway": gateway},
-		["default_account", "clearing_account", "fee_account"],
-		as_dict=True,
-	)
+	accounts = _gateway_mode_account(gateway, ["default_account", "clearing_account", "fee_account"])
 	return bool(accounts) and all(accounts.values())
 
 
