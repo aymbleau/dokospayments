@@ -454,7 +454,15 @@ class LyraController(PaymentController):
 				raw = stream.read()
 		except Exception:
 			# Transport failure, not a bad file: leave it Skipped so the next sweep picks it up, rather
-			# than parking it in Failed, which only a manual DDH retry clears.
+			# than parking it in Failed, which only a manual DDH retry clears. Past the window Lyra
+			# serves it uncompressed no retry can succeed, and since the sweep takes the oldest files
+			# first, leaving it Skipped would block every newer file behind it.
+			error = frappe.get_traceback()
+			if time_diff_in_hours(now_datetime(), inbound.fetched_at) > _PLAIN_FILE_DAYS * 24:
+				inbound.set_status("Failed", error_message=error)
+				self._raise_settlement_issue(inbound, error)
+				frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+				return
 			frappe.log_error(
 				"Lyra settlement file unreadable",
 				reference_doctype="DDH Inbound File",
