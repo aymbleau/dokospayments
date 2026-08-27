@@ -137,6 +137,11 @@ function build_settlement_pull_html(status) {
   const rows = status.signals
     .map((signal) => {
       const pill = signal.ok ? "gws-pill-green" : "gws-pill-red";
+      const link = signal.link
+        ? ` <a href="${frappe.utils.escape_html(signal.link.href)}">${frappe.utils.escape_html(
+            signal.link.label
+          )}</a>`
+        : "";
       return `
         <div class="gws-mop-row">
           <span class="gws-mop-name">${frappe.utils.escape_html(signal.label)}</span>
@@ -144,7 +149,7 @@ function build_settlement_pull_html(status) {
             <span class="gws-pill ${pill}">
               ${frappe.utils.icon(signal.ok ? "check" : "x", "xs")}
             </span>
-            <span>${frappe.utils.escape_html(signal.detail)}</span>
+            <span>${frappe.utils.escape_html(signal.detail)}${link}</span>
           </span>
         </div>`;
     })

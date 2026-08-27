@@ -131,9 +131,14 @@ def _hours_since(timestamp) -> float:
 	return time_diff_in_hours(now_datetime(), timestamp)
 
 
-def _signal(label: str, ok, good: str, bad: str) -> dict:
-	"""One row of the settlement pull panel: what it checks, whether it holds, and what to do."""
-	return {"label": label, "ok": bool(ok), "detail": good if ok else bad}
+def _signal(label: str, ok, good: str, bad: str, link: dict | None = None) -> dict:
+	"""One row of the settlement pull panel: what it checks, whether it holds, and what to do.
+
+	``link`` is a ``{"href", "label"}`` shortcut to whatever the row says to go and repair; it shows
+	only when the row is failing, since that is the only time there is anything to look at.
+	"""
+	ok = bool(ok)
+	return {"label": label, "ok": ok, "detail": good if ok else bad, "link": None if ok else link}
 
 
 class LyraSettings(PaymentGatewayController):
@@ -497,6 +502,14 @@ class LyraSettings(PaymentGatewayController):
 					"{2} days of the file's arrival, after which Lyra serves it compressed and the pull can "
 					"no longer read it — it has to be imported by hand."
 				).format(failed, issues, _PLAIN_FILE_DAYS),
+				link={
+					"href": "/app/payment-reconciliation-issue?"
+					+ f"status=Open&reference_doctype={quote('DDH Inbound File')}"
+					+ f"&payment_gateway={quote(gateway)}",
+					"label": _("Open reconciliation issues"),
+				}
+				if issues
+				else None,
 			),
 		]
 

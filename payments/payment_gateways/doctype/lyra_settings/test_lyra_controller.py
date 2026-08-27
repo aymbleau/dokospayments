@@ -8,7 +8,7 @@ import unittest
 from contextlib import contextmanager
 from hashlib import sha256
 from unittest.mock import MagicMock, patch
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -1233,6 +1233,36 @@ class TestLyraController(FrappeTestCase):
 		self.assertTrue(waiting["ok"])  # one file, fetched just now
 		self.assertFalse(accounts["ok"])
 		self.assertTrue(failed["ok"])
+		self.assertIsNone(accounts["link"])  # a red row without anywhere to send the operator
+
+	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
+	def test_failed_files_signal_links_to_the_open_reconciliation_issues(self):
+		settings = self._settings()
+		gateway = f"Lyra-{settings.gateway_name}"
+		inbound = self._inbound_file(status="Failed")
+		frappe.db.set_value("Lyra Settings", settings.name, "ddh_connection", self._ddh_connection())
+		frappe.get_doc(
+			{
+				"doctype": "Payment Reconciliation Issue",
+				"issue_type": "Other",
+				"status": "Open",
+				"details": "Could not be booked",
+				"reference_doctype": "DDH Inbound File",
+				"reference_docname": inbound,
+				"payment_gateway": gateway,
+			}
+		).insert(ignore_permissions=True)
+		# The rollback is per class, so an issue against the panel's own gateway would otherwise turn
+		# the Failed files signal red for every later test that reads it.
+		self.addCleanup(frappe.db.delete, "Payment Reconciliation Issue", {"payment_gateway": gateway})
+
+		failed = settings._settlement_pull_status()["signals"][-1]
+
+		self.assertFalse(failed["ok"])
+		self.assertIn("payment-reconciliation-issue", failed["link"]["href"])
+		# Scoped, or the link lands on every gateway's issues and on ones already resolved.
+		self.assertIn(f"payment_gateway={quote(gateway)}", failed["link"]["href"])
+		self.assertIn("status=Open", failed["link"]["href"])
 
 	@unittest.skipUnless(_COMPANY, "no Company on this site")
 	def test_ingest_jrfi_submits_a_draft_left_by_an_earlier_manual_import(self):
