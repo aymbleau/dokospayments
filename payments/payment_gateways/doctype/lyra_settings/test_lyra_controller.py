@@ -14,7 +14,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, now_datetime
 
-from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError
+from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError, LyraOrdersAPI
 from payments.payment_gateways.doctype.lyra_settings.lyra_controller import (
 	_REDIRECT_TIMEOUT_SECONDS,
 	LyraController,
@@ -36,6 +36,7 @@ GATEWAY = "_Test Lyra V2"
 _UNFUNDED_GATEWAY = "_Test Lyra V2 Unfunded"
 PASSWORD = "testpassword_DEMOPRIVATEKEY"
 _MODULE = "payments.payment_gateways.doctype.lyra_settings.lyra_controller"
+_API_BASE = "payments.payment_gateways.doctype.lyra_settings.api.base"
 _PARSER = "payments.payment_gateways.doctype.lyra_settings.jrfi_parser"
 # CI installs only payments + erpnext, so the DDH sweep tests skip there instead of erroring.
 _COMPANY = frappe.db.get_value("Company", {}, "name")
@@ -481,7 +482,9 @@ class TestLyraController(FrappeTestCase):
 		controller.settings.get_orders_api.return_value.get.return_value = {"transactions": []}
 
 		state, _payload = controller._fetch_remote_state(psl)
-		self.assertEqual(state, SessionStates.PROCESSING)  # fresh: the payer may still be on Lyra
+		# Fresh and unpaid: the payer may still be on Lyra, and Processing would tell whoever came back
+		# from the hosted page that their payment is being confirmed.
+		self.assertEqual(state, SessionStates.STARTED)
 
 		psl.db_set("creation", "2020-01-01 00:00:00")
 		psl.reload()
@@ -1305,3 +1308,56 @@ class TestLyraController(FrappeTestCase):
 
 		draft.reload()
 		self.assertEqual(draft.docstatus, 1)
+
+
+class _StubShop:
+	"""Just enough Lyra Settings for the HTTP client to build a request."""
+
+	api_base_url = "https://api.lyra.test"
+
+	def get_shop_id(self):
+		return "12345678"
+
+	def get_api_password(self):
+		return PASSWORD
+
+
+class TestLyraOrdersAPI(FrappeTestCase):
+	def _order_get(self, response):
+		"""Call Order/Get against a canned Lyra envelope, reporting whether it was logged as a failure."""
+		with (
+			patch(f"{_API_BASE}.make_post_request", return_value=response),
+			patch("frappe.log_error") as log_error,
+		):
+			try:
+				return LyraOrdersAPI(_StubShop()).get("ord1"), log_error
+			except LyraAPIError:
+				return None, log_error
+
+	def test_an_order_nobody_has_paid_reads_as_an_order_with_no_transactions(self):
+		"""Order/Get answers PSP_010, not an empty order, until someone has actually paid.
+
+		Letting that answer raise aborted every poll of an unpaid order: the session never left
+		Started, and the return page read that as a payment still being confirmed.
+		"""
+		answer, log_error = self._order_get(
+			{"status": "ERROR", "answer": {"errorCode": "PSP_010", "errorMessage": "transaction not found"}}
+		)
+
+		self.assertEqual(answer, {})
+		# A buyer abandoning a checkout is an ordinary event; filing one as an error per poll buries
+		# the Lyra failures nobody is expecting.
+		log_error.assert_not_called()
+
+	def test_any_other_error_still_raises_and_is_logged(self):
+		answer, log_error = self._order_get(
+			{"status": "ERROR", "answer": {"errorCode": "INT_905", "errorMessage": "internal error"}}
+		)
+
+		self.assertIsNone(answer)
+		log_error.assert_called_once()
+
+	def test_a_paid_order_comes_back_with_its_transactions(self):
+		answer, _log_error = self._order_get({"status": "SUCCESS", "answer": {"transactions": [_debit()]}})
+
+		self.assertEqual(len(answer["transactions"]), 1)
