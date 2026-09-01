@@ -201,7 +201,10 @@ class LyraController(PaymentController):
 				}
 			if _older_than_minutes(psl.creation, _ABANDON_AFTER_MINUTES):
 				return SessionStates.ABANDONED, {"_polled": True, "reason": "no transaction after 60 minutes"}
-			return SessionStates.PROCESSING, {"_polled": True}
+			# Nothing has been submitted: the buyer is still on Lyra's page, or is back from it without
+			# having paid. Not Processing — that state says a payment is on its way, and it is what the
+			# return page turns into "we have received your payment".
+			return SessionStates.STARTED, {"_polled": True, "reason": "no transaction on the order yet"}
 
 		state = self._post_paid_guard(self._state_from_answer(answer))
 		return state, {"_polled": True, "transactions": transactions}
