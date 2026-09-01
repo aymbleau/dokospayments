@@ -16,9 +16,18 @@ Two flows land here:
 import frappe
 from frappe import _
 
+from payments.types import SessionStates
 from payments.utils.utils import get_payment_gateway_controller
 
 no_cache = True
+
+# Money reached us. The refund states can only follow Paid, so they belong with it rather than with the
+# failures — a refunded payer was never a payer who cancelled.
+_SETTLED_STATES = (
+	SessionStates.PAID.value,
+	SessionStates.REFUNDED.value,
+	SessionStates.PARTIALLY_REFUNDED.value,
+)
 
 
 def get_context(context):
@@ -57,7 +66,6 @@ def get_context(context):
 def _v2_return(correlation_id: str):
 	"""Poll the gateway for the real state of this session, then route the payer accordingly."""
 	from payments.controllers import PaymentController
-	from payments.types import SessionStates
 
 	session = frappe.db.get_value("Payment Session Log", {"correlation_id": correlation_id})
 	if not session:
@@ -65,6 +73,7 @@ def _v2_return(correlation_id: str):
 		raise frappe.Redirect
 
 	psl = frappe.get_doc("Payment Session Log", session)
+	state_is_authoritative = bool(psl.terminal)
 	try:
 		controller = PaymentController.for_gateway(psl.payment_gateway)
 		controller.psl = psl
@@ -72,19 +81,31 @@ def _v2_return(correlation_id: str):
 			# Already-terminal sessions (settled by the webhook while the payer was still on the
 			# gateway) need no poll — and polling one would be a wasted round-trip on every refresh.
 			controller.reconcile(psl, source="redirect")
+			state_is_authoritative = True
 		psl.reload()
 	except Exception:
 		frappe.log_error(
 			_("Payment return error"), reference_doctype="Payment Session Log", reference_name=psl.name
 		)
 
-	if psl.status == SessionStates.PAID.value:
+	if psl.status in _SETTLED_STATES:
 		frappe.local.flags.redirect_location = "/payment-success"
-	elif psl.terminal:
-		frappe.local.flags.redirect_location = "/payment-failed"
-	else:
-		# Not settled yet and not a failure — a bank debit or an instalment plan still confirming.
-		# Saying "paid" here would be a lie and saying "failed" would be worse.
+	elif psl.status == SessionStates.PROCESSING.value or not state_is_authoritative:
+		# Submitted but not settled — a bank debit or an instalment plan still confirming. Saying
+		# "paid" here would be a lie and saying "failed" would be worse. A poll that could not be
+		# completed lands here too: not knowing is not evidence that nothing was paid.
 		frappe.local.flags.redirect_location = "/payment-processing"
+	elif psl.status == SessionStates.ABANDONED.value or not psl.terminal:
+		# The payer is back and the gateway has just confirmed no payment behind them: its "cancel and
+		# return to shop" button, or a checkout left unfinished. Gateways offering a separate cancel
+		# URL (Stripe, PayPal) send them straight here; a Lyra payment order has only `returnUrl`, so
+		# a cancel and a payment come back the same way and only that poll tells them apart.
+		#
+		# Which leans on the gateway registering a payment before it redirects — what Lyra's
+		# `redirectSuccessTimeout` buys. One that lagged would tell a payer who paid that they
+		# cancelled, and a retry then abandons the attempt holding their money.
+		frappe.local.flags.redirect_location = "/payment-cancel"
+	else:
+		frappe.local.flags.redirect_location = "/payment-failed"
 
 	raise frappe.Redirect
