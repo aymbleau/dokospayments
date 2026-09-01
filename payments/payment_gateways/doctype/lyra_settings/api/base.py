@@ -32,13 +32,18 @@ class LyraAPI:
 		self.base = lyra_base_url(gateway)
 		self.auth = HTTPBasicAuth(gateway.get_shop_id(), gateway.get_api_password() or "")
 
-	def post(self, web_service: str, payload: dict | None = None) -> dict:
+	def post(self, web_service: str, payload: dict | None = None, expected_errors: tuple = ()) -> dict:
 		url = f"{self.base}{_API_PATH}{web_service}"
 		response = make_post_request(url=url, auth=self.auth, json=payload or {})
-		return self._unwrap(web_service, response)
+		return self._unwrap(web_service, response, expected_errors)
 
-	def _unwrap(self, web_service: str, response) -> dict:
-		"""Return ``answer`` on success; log and raise on a Lyra error envelope."""
+	def _unwrap(self, web_service: str, response, expected_errors: tuple = ()) -> dict:
+		"""Return ``answer`` on success; log and raise on a Lyra error envelope.
+
+		``expected_errors`` names codes the caller reads as an answer of their own. They still raise —
+		it is the caller's business what they mean — but they are not filed as failures, or an error
+		Lyra returns on an ordinary path buries the ones nobody is expecting.
+		"""
 		if not isinstance(response, dict):
 			self._raise(web_service, None, _("Unexpected response from Lyra"), response)
 
@@ -52,11 +57,13 @@ class LyraAPI:
 			answer.get("errorMessage"),
 			response,
 			detailed=answer.get("detailedErrorMessage") or answer.get("detailedErrorCode"),
+			expected_errors=expected_errors,
 		)
 
-	def _raise(self, web_service, error_code, message, response, detailed=None):
-		frappe.log_error(
-			title=_("Lyra {0} error").format(web_service),
-			message=f"error_code={error_code}\ndetailed={detailed}\nresponse={frappe.as_json(response)}",
-		)
+	def _raise(self, web_service, error_code, message, response, detailed=None, expected_errors=()):
+		if error_code not in expected_errors:
+			frappe.log_error(
+				title=_("Lyra {0} error").format(web_service),
+				message=f"error_code={error_code}\ndetailed={detailed}\nresponse={frappe.as_json(response)}",
+			)
 		raise LyraAPIError(web_service, error_code, message, detailed)
