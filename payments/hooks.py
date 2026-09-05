@@ -157,6 +157,9 @@ scheduler_events = {
 
 # v2 payment controllers: maps a "<Gateway> Settings" doctype to its PaymentController subclass. A
 # gateway becomes v2 (is_v2_gateway → True) by adding an entry here.
+# @dokos: PSP payouts (announced date, net of fees) as a cash flow forecast source
+cash_flow_forecast_providers = ["payments.payments.cash_flow.get_providers"]
+
 payment_v2_controllers = {
 	"Stripe Settings": "payments.payment_gateways.doctype.stripe_settings.stripe_controller.StripeController",
 	"Stancer Settings": "payments.payment_gateways.doctype.stancer_settings.stancer_controller.StancerController",
