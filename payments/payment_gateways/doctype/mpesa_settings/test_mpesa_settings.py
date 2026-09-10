@@ -223,6 +223,17 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pr.cancel()
 		pr.delete()
 
+	def test_pos_fields_stay_valid_for_either_invoice_type(self, mock_stk_push, mock_get_account_balance):
+		"""POS Settings checks each of its fields against the configured invoice type, and Dokos runs
+		the POS on Sales Invoice, so the fields Mpesa registers have to resolve on both types."""
+		settings = frappe.get_doc("POS Settings")
+		registered = {field.fieldname for field in settings.invoice_fields}
+		self.assertLessEqual({"contact_mobile", "request_for_payment"}, registered)
+
+		for invoice_type in ("POS Invoice", "Sales Invoice"):
+			settings.invoice_type = invoice_type
+			settings.save()  # throws "Invalid POS Field" if one of them is missing on that type
+
 	def test_confirm_stk_payment(self, mock_stk_push, mock_get_account_balance):
 		"""confirm_stk_payment returns True only for a ResultCode 0 from the STK Push Query, and
 		False for any other result, a query error, or a non-Mpesa gateway."""

@@ -1,35 +1,37 @@
 import frappe
 from frappe import _
-from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+from payments.utils import create_missing_custom_fields
 
 
 def create_custom_pos_fields():
-	"""Create custom fields corresponding to POS Settings and POS Invoice."""
+	"""Create custom fields corresponding to POS Settings and the POS invoice type."""
 	# For translations
 	__ = _("Request for Payment")
 	__ = _("Mpesa Receipt Number")
 	__ = _("Mobile No")
 
-	pos_field = {
-		"POS Invoice": [
-			{
-				"fieldname": "request_for_payment",
-				"label": "Request for Payment",
-				"fieldtype": "Button",
-				"hidden": 1,
-				"insert_after": "contact_email",
-			},
-			{
-				"fieldname": "mpesa_receipt_number",
-				"label": "Mpesa Receipt Number",
-				"fieldtype": "Data",
-				"read_only": 1,
-				"insert_after": "company",
-			},
-		]
+	request_for_payment = {
+		"fieldname": "request_for_payment",
+		"label": "Request for Payment",
+		"fieldtype": "Button",
+		"hidden": 1,
+		"insert_after": "contact_email",
 	}
-	if not frappe.get_meta("POS Invoice").has_field("request_for_payment"):
-		create_custom_fields(pos_field)
+	mpesa_receipt_number = {
+		"fieldname": "mpesa_receipt_number",
+		"label": "Mpesa Receipt Number",
+		"fieldtype": "Data",
+		"read_only": 1,
+		"insert_after": "company",
+	}
+	# POS Settings validates that every one of its POS fields exists on the configured
+	# invoice type, so the button has to be on both types it can be pointed at.  @dokos
+	pos_fields = {
+		"Sales Invoice": [request_for_payment],
+		"POS Invoice": [request_for_payment, mpesa_receipt_number],
+	}
+	create_missing_custom_fields(pos_fields)
 
 	record_dict = [
 		{
