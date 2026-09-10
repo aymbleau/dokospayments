@@ -329,6 +329,21 @@ def after_app_uninstall(app_name: str):
 	frappe.clear_cache(doctype="Lyra Settings")
 
 
+def create_missing_custom_fields(fields_by_doctype: dict[str, list[dict]]):
+	"""Create only the custom fields the target doctypes do not already carry."""
+	missing = {
+		doctype: fields_to_add
+		for doctype, fields in fields_by_doctype.items()
+		if (
+			fields_to_add := [
+				field for field in fields if not frappe.get_meta(doctype).has_field(field["fieldname"])
+			]
+		)
+	}
+	if missing:
+		create_custom_fields(missing)
+
+
 def make_custom_fields():
 	# Web Form is a Frappe framework doctype (always present); the other targets (Payment Request,
 	# Mode of Payment Account, …) belong to ERPNext, which is an OPTIONAL dependency. Apply an entry

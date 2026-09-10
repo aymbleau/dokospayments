@@ -5,14 +5,17 @@ from urllib.parse import urlencode
 
 import frappe
 from frappe import _
-from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.model.document import Document
 from frappe.utils import call_hook_method, flt, get_url, get_url_to_form
 from requests.exceptions import HTTPError
 
 from payments.payment_gateways.doctype.sumup_settings.api.payouts import SumUpPayoutsAPI
 from payments.payment_gateways.doctype.sumup_settings.api.transactions import SumUpTransactionsAPI
-from payments.utils import create_payment_gateway, erpnext_app_import_guard
+from payments.utils import (
+	create_missing_custom_fields,
+	create_payment_gateway,
+	erpnext_app_import_guard,
+)
 
 PAYMENT_STATUSES = {"success": ["SUCCESSFUL"], "failure": ["CANCELLED", "FAILED"], "pending": ["PENDING"]}
 
@@ -211,24 +214,23 @@ def create_payment_request(
 
 
 def create_custom_pos_fields():
-	"""Create custom fields corresponding to POS Settings and POS Invoice."""
+	"""Create custom fields corresponding to POS Settings and the POS invoice type."""
 	# For translations
 	__ = _("Request for Payment")
 	__ = _("Pay with SumUp")
 
-	pos_field = {
-		"POS Invoice": [
-			{
-				"fieldname": "request_for_payment",
-				"label": "Request for Payment",
-				"fieldtype": "Button",
-				"hidden": 1,
-				"insert_after": "company",
-			},
-		]
+	request_for_payment = {
+		"fieldname": "request_for_payment",
+		"label": "Request for Payment",
+		"fieldtype": "Button",
+		"hidden": 1,
+		"insert_after": "company",
 	}
-	if not frappe.get_meta("POS Invoice").has_field("request_for_payment"):
-		create_custom_fields(pos_field)
+	# POS Settings validates that every one of its POS fields exists on the configured
+	# invoice type, so the button has to be on both types it can be pointed at.  @dokos
+	create_missing_custom_fields(
+		{"Sales Invoice": [request_for_payment], "POS Invoice": [request_for_payment]}
+	)
 
 	if not frappe.db.exists("POS Field", {"fieldname": "request_for_payment", "parent": "POS Settings"}):
 		frappe.get_doc(
