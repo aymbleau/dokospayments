@@ -7,15 +7,15 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-07-13 01:38+0000\n"
+"POT-Creation-Date: 2026-09-11 03:23+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
-"Language-Team: hello@frappe.io\n"
 "Language: fr\n"
+"Language-Team: hello@frappe.io\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "Generated-By: Babel 2.18.0\n"
 
 #. Label of the online_passkey (Password) field in DocType 'Mpesa Settings'
@@ -1273,7 +1273,7 @@ msgstr "Veuillez sélectionner un autre moyen de paiement. SumUp ne prend pas en
 msgid "Please select at least one payment method"
 msgstr "Veuillez sélectionner au moins une méthode de paiement"
 
-#: payments/utils/token/inference.py:98
+#: payments/utils/token/inference.py:101
 #, python-brace-format
 msgid "Please set a payment gateway for reference document {0} {1}"
 msgstr "Veuillez définir une passerelle de paiement pour le document de référence {0} {1}"
@@ -1579,16 +1579,16 @@ msgstr "Paramètres Stripe"
 msgid "Stripe connection could not be initialized.<br>Error: {0}"
 msgstr "La connexion Stripe n'a pas pu être initialisée.<br>Erreur: {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:223
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:226
 #, python-brace-format
 msgid "Stripe direct processing failed for {0}"
 msgstr "Le traitement direct du paiement par Stripe a échoué pour {0}"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:593
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:596
 msgid "Stripe webhook creation error"
 msgstr "Erreur de création de webhook Stripe"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:605
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:608
 msgid "Stripe webhook deletion error"
 msgstr "Erreur de suppression de webhook Stripe"
 
@@ -1726,7 +1726,7 @@ msgstr "Ce paiement a déjà été effectué avec succès."
 msgid "This payment has not been paid out yet"
 msgstr "Ce paiement n'a pas encore été versé"
 
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:301
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:304
 msgid "This payment method will be used for subsequent recurring payments."
 msgstr "Cette méthode de paiement sera utilisée pour les prochains paiements récurrents."
 
@@ -1739,7 +1739,7 @@ msgstr "Cette demande a déjà été complétée au cours des 24 dernières heur
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:120
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_settings.py:338
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py:618
-#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:560
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:563
 msgid "This type of event is not handled"
 msgstr "Ce type d'événement n'est pas géré"
 
@@ -1908,3 +1908,4 @@ msgstr "Paramètres {0} introuvables"
 #: payments/payment_gateways/workspace/payment_gateways/payment_gateways.json
 msgid "📲Payment Providers"
 msgstr "📲Fournisseurs de paiement"
+
