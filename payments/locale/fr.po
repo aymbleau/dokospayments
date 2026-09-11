@@ -7,15 +7,15 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Payments VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-08-28 03:11+0000\n"
+"POT-Creation-Date: 2026-09-11 03:23+0000\n"
 "PO-Revision-Date: 2025-02-03 10:02+0100\n"
 "Last-Translator: hello@frappe.io\n"
-"Language-Team: hello@frappe.io\n"
 "Language: fr\n"
+"Language-Team: hello@frappe.io\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "Generated-By: Babel 2.18.0\n"
 
 #. Label of the online_passkey (Password) field in DocType 'Mpesa Settings'
@@ -58,7 +58,7 @@ msgstr "Un mot de passe est requis pour ouvrir la session SFTP vers {0}."
 msgid "A payment account is required for each company that uses this gateway."
 msgstr "Un compte de paiement est requis pour chaque société utilisant cette passerelle."
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:337
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:340
 #, python-brace-format
 msgid "A payment is already in progress for {0}."
 msgstr "Un paiement est déjà en cours pour {0}."
@@ -99,7 +99,7 @@ msgstr "Nom d'Utilisateur API"
 msgid "Abandoned"
 msgstr "Abandonné"
 
-#: payments/utils/utils.py:347
+#: payments/utils/utils.py:362
 msgid "Accept Payment"
 msgstr "Accepter les paiements"
 
@@ -193,15 +193,15 @@ msgstr "Modifié depuis"
 #. Label of the amount (Currency) field in DocType 'Payment Session Log'
 #: payments/payments/doctype/payment_reconciliation_issue/payment_reconciliation_issue.json
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
-#: payments/utils/utils.py:352
+#: payments/utils/utils.py:367
 msgid "Amount"
 msgstr "Montant"
 
-#: payments/utils/utils.py:350
+#: payments/utils/utils.py:365
 msgid "Amount Based On Field"
 msgstr "Montant récupéré depuis un champ"
 
-#: payments/utils/utils.py:351
+#: payments/utils/utils.py:366
 msgid "Amount Field"
 msgstr "Champ portant le montant"
 
@@ -317,11 +317,11 @@ msgstr "Parcourir les modes de paiement"
 msgid "Business Shortcode"
 msgstr "Code court d'entreprise"
 
-#: payments/utils/utils.py:357
+#: payments/utils/utils.py:372
 msgid "Button Help"
 msgstr "Bouton d'aide"
 
-#: payments/utils/utils.py:356
+#: payments/utils/utils.py:371
 msgid "Button Label"
 msgstr "Libellé du bouton"
 
@@ -560,15 +560,15 @@ msgstr "Carte de crédit ou de débit"
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 #: payments/payments/doctype/payout/payout.json
 #: payments/public/js/gateway_settings_section.js:314
-#: payments/utils/utils.py:355
+#: payments/utils/utils.py:370
 msgid "Currency"
 msgstr "Devise"
 
-#: payments/utils/utils.py:353
+#: payments/utils/utils.py:368
 msgid "Currency Based On Field"
 msgstr "Devise récupérée de puis un champ"
 
-#: payments/utils/utils.py:354
+#: payments/utils/utils.py:369
 msgid "Currency Field"
 msgstr "Champ portant la devise"
 
@@ -661,7 +661,7 @@ msgstr "Écart"
 msgid "Do you want to delete this payment method ?"
 msgstr "Voulez-vous supprimer cette méthode de paiement ?"
 
-#: payments/utils/utils.py:586
+#: payments/utils/utils.py:601
 #, python-brace-format
 msgid "Dokos app is not installed. Please install it from {0}"
 msgstr "L'application Dokos n'est pas installée. Veuillez l'installer depuis {0}"
@@ -1174,7 +1174,7 @@ msgstr "Erreur détectée dans votre configuration Mpesa, vérifiez le journal d
 msgid "Items"
 msgstr "Articles"
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:658
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:661
 msgid "JRFI could not be imported"
 msgstr "Impossible d'importer le fichier JRFI"
 
@@ -1274,11 +1274,11 @@ msgstr "Lyra n'a pas renvoyé d'URL de paiement pour cette session."
 msgid "Lyra drops one JRFI settlement file per bank wire on its SFTP server."
 msgstr "Lyra dépose un fichier de règlement JRFI par virement bancaire sur son serveur SFTP."
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:308
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:311
 msgid "Lyra rejected the payment"
 msgstr "Lyra a rejeté le paiement"
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:406
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:409
 msgid "Lyra reported a failure on an already-paid payment (chargeback or capture problem). Reconcile it by hand."
 msgstr "Lyra a signalé un échec sur un paiement déjà effectué (chargeback ou problème de capture). Rapprochez-le manuellement."
 
@@ -1287,22 +1287,22 @@ msgstr "Lyra a signalé un échec sur un paiement déjà effectué (chargeback o
 msgid "Lyra requires a 3-letter ISO 4217 currency code, got '{0}'."
 msgstr "Lyra nécessite un code de devise ISO 4217 à 3 lettres, '{0}' a été reçu."
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:507
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:510
 #, python-brace-format
 msgid "Lyra settlement file {0} could not be booked. Fix the cause and retry the DDH Inbound File within {1} days of its arrival, while Lyra still serves it uncompressed; after that it has to be re-imported by hand with the \"Import settlement file (JRFI)\" button."
 msgstr "Le fichier de règlement Lyra {0} n'a pas pu être réservé. Corrigez la cause et relancez le fichier entrant DDH dans un délai de {1} jours après son arrivée, tant que Lyra le fournit non compressé ; après ce délai, il doit être réimporté manuellement avec le bouton « Importer un fichier de règlement (JRFI) »."
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:535
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:538
 #, python-brace-format
 msgid "Lyra settlement files have been waiting since {0} because the {1} Mode of Payment Account has no accounts to book them to. Set its default, clearing and fee accounts: the next nightly sweep then books the whole backlog. Files Lyra served more than {2} days ago can no longer be pulled and have to be imported by hand."
 msgstr "Les fichiers de règlement Lyra attendent depuis le {0} car le compte de mode de paiement {1} n'a pas de comptes pour les réserver. Définissez ses comptes par défaut, de compensation et de frais : le balayage nocturne suivant réservera l'intégralité du retard. Les fichiers fournis par Lyra il y a plus de {2} jours ne peuvent plus être récupérés et doivent être importés manuellement."
 
-#: payments/payment_gateways/doctype/lyra_settings/api/base.py:59
+#: payments/payment_gateways/doctype/lyra_settings/api/base.py:66
 #, python-brace-format
 msgid "Lyra {0} error"
 msgstr "Erreur Lyra {0}"
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:240
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:243
 #, python-brace-format
 msgid "Lyra: could not register the card of {0}"
 msgstr "Lyra : impossible d’enregistrer la carte de {0}"
@@ -1374,7 +1374,7 @@ msgstr "Clé de marchand"
 msgid "Message"
 msgstr "Message"
 
-#: payments/utils/utils.py:590
+#: payments/utils/utils.py:605
 msgid "Missing Dokos App"
 msgstr "Application Dokos manquante"
 
@@ -1394,7 +1394,7 @@ msgstr "Identifiant de commande ou montant manquant"
 msgid "Missing transaction ID"
 msgstr "ID de transaction manquant"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:11
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:12
 msgid "Mobile No"
 msgstr "N° de mobile"
 
@@ -1425,7 +1425,7 @@ msgstr "Modes de paiement"
 msgid "Mpesa Express Error"
 msgstr "Erreur Mpesa Express"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:10
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:11
 msgid "Mpesa Receipt Number"
 msgstr "Numéro de reçu MPesa"
 
@@ -1481,7 +1481,7 @@ msgstr "Aucune demande de paiement trouvée pour la référence {0}"
 msgid "No Payment Request found for {0}"
 msgstr "Aucune demande de paiement trouvée pour {0}"
 
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:141
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:144
 msgid "No active SumUp payment gateway found. Please configure the SumUp payment gateway."
 msgstr "Aucune passerelle de paiement SumUp active trouvée. Veuillez configurer la passerelle de paiement SumUp."
 
@@ -1577,7 +1577,7 @@ msgstr "Nombre d'échéances"
 msgid "OAuth2 client ID for the PayPal REST API. Required for the v2 flow."
 msgstr "ID client OAuth2 pour l'API REST PayPal. Requis pour le flux v2."
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:286
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:289
 msgid "Off-session payment requested"
 msgstr "Paiement hors session demandé"
 
@@ -1650,7 +1650,7 @@ msgstr "Mot de passe"
 msgid "Pay"
 msgstr "Payer"
 
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:217
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:220
 #: payments/public/js/floating_button/sumup_button.js:42
 msgid "Pay with SumUp"
 msgstr "Payer avec SumUp"
@@ -1766,7 +1766,7 @@ msgstr "Le paiement a échoué"
 #: payments/payments/doctype/payment_session/payment_session.json
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 #: payments/payments/doctype/payout/payout.json
-#: payments/utils/utils.py:348
+#: payments/utils/utils.py:363
 msgid "Payment Gateway"
 msgstr "Passerelle de paiement"
 
@@ -1895,7 +1895,7 @@ msgstr "Ligne de journal des sessions de paiement"
 msgid "Payment Success"
 msgstr "Paiement effectué avec succès"
 
-#: payments/utils/utils.py:349
+#: payments/utils/utils.py:364
 msgid "Payment Type"
 msgstr "Type de paiement"
 
@@ -1945,12 +1945,12 @@ msgstr "Le plan de paiement {0} est en devise {1} au lieu de {2}"
 msgid "Payment plan {0} is no longer active."
 msgstr "Le plan de paiement {0} n'est plus actif"
 
-#: payments/templates/pages/payment_return.py:78
+#: payments/templates/pages/payment_return.py:88
 msgid "Payment return error"
 msgstr "Erreur de retour de paiement"
 
 #: payments/config/desktop.py:5
-#: payments/utils/utils.py:346
+#: payments/utils/utils.py:361
 msgid "Payments"
 msgstr "Paiements"
 
@@ -1983,7 +1983,7 @@ msgstr "Date de versement"
 msgid "Payout Item"
 msgstr "Article de versement"
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:698
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:701
 #, python-brace-format
 msgid "Payout {0} carries no reconciliation Journal Entry. Check the Lyra Mode of Payment Account (clearing, fee and tax accounts, cost center) and the gateway Bank Account, then retry the file."
 msgstr "Le virement {0} ne comporte aucun écriture de rapprochement. Vérifiez le compte de mode de paiement Lyra (comptes de clearing, de frais et de taxes, centre de coût) ainsi que le compte bancaire du gateway, puis relancez le traitement du fichier."
@@ -2117,7 +2117,7 @@ msgstr "Veuillez choisir un autre mode de paiement. Stancer ne prend pas en char
 msgid "Please select another payment method. Stripe does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner une autre méthode de paiement. Stripe ne prend pas en charge les transactions en devise '{0}'"
 
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:82
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:85
 #, python-brace-format
 msgid "Please select another payment method. SumUp does not support transactions in currency '{0}'"
 msgstr "Veuillez sélectionner un autre moyen de paiement. SumUp ne prend pas en charge les transactions en devise « {0} »"
@@ -2387,7 +2387,7 @@ msgid "Refund issued through {0}"
 msgstr "Remboursement effectué via {0}"
 
 #: payments/payment_gateways/doctype/helloasso_settings/helloasso_controller.py:282
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:266
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:269
 #, python-brace-format
 msgid "Refund of {0}"
 msgstr "Remboursement de {0}"
@@ -2431,8 +2431,8 @@ msgstr "Transition rejetée {0} → {1}"
 msgid "Remove Webhook"
 msgstr "Supprimer le webhook"
 
-#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:9
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:216
+#: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:10
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:219
 msgid "Request for Payment"
 msgstr "Demande de paiements"
 
@@ -2917,12 +2917,12 @@ msgstr "L'écriture de paiement a ses propres comptes."
 msgid "The reference document does not exist"
 msgstr "Le document de référence n'existe pas"
 
-#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:135
+#: payments/payment_gateways/doctype/sumup_settings/sumup_settings.py:138
 #, python-brace-format
 msgid "The reference document should be one of the following: {0}"
 msgstr "Le document de référence doit être parmi les suivants: {0}"
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:260
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:263
 msgid "The refund amount must be positive."
 msgstr "Le montant du remboursement doit être positif."
 
@@ -3015,7 +3015,7 @@ msgstr "Ce paiement a déjà été effectué avec succès."
 msgid "This payment has no HelloAsso payment id to refund."
 msgstr "Ce paiement n'a pas d'ID HelloAsso à rembourser."
 
-#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:256
+#: payments/payment_gateways/doctype/lyra_settings/lyra_controller.py:259
 msgid "This payment has no Lyra transaction to refund."
 msgstr "Ce paiement n'a pas de transaction Lyra à rembourser."
 
@@ -3114,7 +3114,7 @@ msgstr "Solde non réconcilié"
 msgid "Unconfirmed Payment"
 msgstr "Paiement non confirmé"
 
-#: payments/payment_gateways/doctype/lyra_settings/api/base.py:43
+#: payments/payment_gateways/doctype/lyra_settings/api/base.py:48
 msgid "Unexpected response from Lyra"
 msgstr "Réponse inattendue de Lyra"
 
@@ -3369,3 +3369,4 @@ msgstr "{0} n’a aucune carte enregistrée auprès de {1}, ce paiement ne peut 
 #: payments/payment_gateways/workspace/payment_gateways/payment_gateways.json
 msgid "📲Payment Providers"
 msgstr "📲Fournisseurs de paiement"
+
