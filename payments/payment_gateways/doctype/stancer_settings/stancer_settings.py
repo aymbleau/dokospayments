@@ -375,7 +375,7 @@ class StancerSettings(PaymentGatewayController):
 			frappe.db.commit()  # To fix: Can currently be called from a GET method
 
 		except Exception:
-			frappe.log_error("Stancer payment entry creation error")
+			payment_request_doc.log_error("Stancer payment entry creation error")
 			frappe.db.commit()
 
 		return status
