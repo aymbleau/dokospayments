@@ -53,7 +53,22 @@ class PaymentGatewayController(Document):
 		if hasattr(self, "update_reference_document_status"):
 			self.update_reference_document_status(status)
 
-	def get_or_create_payment_session(self, reference_doctype, reference_docname, reference=None):
+	def get_or_create_payment_session(
+		self, reference_doctype, reference_docname, reference=None, reuse_successful_session=False
+	):
+		if reuse_successful_session:
+			# A payment already marked as successful can be processed again (e.g. if booking it failed):
+			# creating a new session would be refused, so the existing one is reused.
+			if ps := frappe.db.get_value(
+				"Payment Session",
+				{
+					"status": "Success",
+					"reference_doctype": reference_doctype,
+					"reference_name": reference_docname,
+				},
+			):
+				return frappe.get_doc("Payment Session", ps)
+
 		query_filters = {
 			"status": "Pending",
 			"reference_doctype": reference_doctype,
@@ -63,7 +78,7 @@ class PaymentGatewayController(Document):
 		if reference:
 			query_filters["payment_gateway_reference"] = reference
 
-		if ps := frappe.db.get_value("Payment Session", reference):
+		if ps := frappe.db.get_value("Payment Session", query_filters):
 			return frappe.get_doc("Payment Session", ps)
 
 		return self.initiate_payment_session(
@@ -90,6 +105,7 @@ class PaymentGatewayController(Document):
 			reference_doctype=payment_request_doc.doctype,
 			reference_docname=payment_request_doc.name,
 			reference=reference,
+			reuse_successful_session=True,
 		)
 
 		if payment:

@@ -10,6 +10,7 @@ from frappe.utils.make_random import get_random
 from payments.payment_gateways.doctype.stancer_settings.api import (
 	StancerCustomersAPI,
 	StancerPaymentIntentsAPI,
+	StancerPaymentsAPI,
 )
 from payments.tests.utils import PaymentsTestSuite
 
@@ -203,6 +204,70 @@ class TestStancerSettings(PaymentsTestSuite):
 		self.assertEqual(calls, [("Payment Request", payment_request.name)])
 		integration_request.reload()
 		self.assertEqual(integration_request.status, "Completed")
+
+	def test_get_or_create_payment_session_reuses_successful_session(self):
+		payment_request = self._make_test_payment_request()
+		payment_session = self._make_successful_payment_session(payment_request)
+
+		settings = frappe.get_doc("Stancer Settings", "Stancer")
+
+		# Processing an already successful payment again reuses its session...
+		session = settings.get_or_create_payment_session(
+			"Payment Request", payment_request.name, reference="paym_retry", reuse_successful_session=True
+		)
+		self.assertEqual(session.name, payment_session.name)
+
+		# ...while a genuinely new session is still refused.
+		with self.assertRaises(frappe.ValidationError):
+			settings.get_or_create_payment_session(
+				"Payment Request", payment_request.name, reference="pi_new"
+			)
+
+	def test_process_payment_retries_booking_of_successful_payment(self):
+		"""A payment whose session is already successful but whose booking failed must be booked on retry.
+
+		Regression test: update_payment_session tried to insert a new Payment Session, which was refused
+		("already completed successfully") before on_payment_authorized could run, so the Payment Request
+		stayed "Requested" forever.
+		"""
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import StancerSettings
+
+		payment_request = self._make_test_payment_request()
+		self._make_successful_payment_session(payment_request)
+
+		payment = {"id": "paym_retry", "status": "captured", "order_id": payment_request.name}
+		settings = frappe.get_doc("Stancer Settings", "Stancer")
+		with (
+			patch.object(StancerSettings, "get_processed_payment", return_value=payment),
+			patch.object(StancerPaymentsAPI, "get_list", return_value={"payments": [payment]}),
+			patch.object(StancerSettings, "register_customer"),
+			patch.object(
+				type(payment_request), "on_payment_authorized", create=True
+			) as on_payment_authorized,
+		):
+			status = settings.process_payment("Payment Request", payment_request.name)
+
+		self.assertEqual(status, "Paid")
+		on_payment_authorized.assert_called_once_with(status="Paid", reference_no="paym_retry")
+		self.assertEqual(
+			frappe.db.count(
+				"Payment Session",
+				{"reference_doctype": "Payment Request", "reference_name": payment_request.name},
+			),
+			1,
+		)
+
+	def _make_successful_payment_session(self, payment_request):
+		return frappe.get_doc(
+			{
+				"doctype": "Payment Session",
+				"payment_gateway": "Stancer-Stancer",
+				"reference_doctype": "Payment Request",
+				"reference_name": payment_request.name,
+				"payment_gateway_reference": "paym_retry",
+				"status": "Success",
+			}
+		).insert(ignore_permissions=True)
 
 	def _make_test_payment_request(self):
 		so = make_sales_order(
