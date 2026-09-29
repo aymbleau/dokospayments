@@ -6,7 +6,7 @@ from urllib.parse import quote_plus
 
 import frappe
 from frappe import _
-from frappe.utils import call_hook_method, flt, get_url, urlencode, validate_email_address
+from frappe.utils import call_hook_method, cstr, flt, get_url, urlencode, validate_email_address
 
 from payments.payment_gateways.doctype.helloasso_settings.api import BASE_URI, SANDBOX_URI, HelloAssoAPI
 from payments.utils import create_payment_gateway
@@ -254,14 +254,15 @@ class HelloAssoSettings(PaymentGatewayController):
 			elif payment.get("state") in PAYMENT_STATUSES["failure"]:
 				status = "Failed"
 
-			reference_no = payment.get("id")
+			# HelloAsso ids are integers; Payment Request.set_as_paid is type-checked for str.
+			reference_no = cstr(payment.get("id")) or None
 
 		try:
 			self.update_payment_session(payment_request_doc, status, reference_no, payment)
 			payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
 			frappe.db.commit()  # To fix: Can currently be called from a GET method
 		except Exception:
-			frappe.log_error("HelloAsso payment entry creation error")
+			payment_request_doc.log_error("HelloAsso payment entry creation error")
 			frappe.db.commit()
 
 		return status

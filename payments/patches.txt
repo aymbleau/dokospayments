@@ -4,3 +4,4 @@
 payments.patches.v1_0.update_stripe_webhooks
 payments.patches.v2_0.cancel_duplicate_payment_entries
 payments.patches.v2_0.fix_stancer_fees
+payments.patches.v2_0.retry_stuck_helloasso_payments
