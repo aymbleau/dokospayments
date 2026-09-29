@@ -136,6 +136,73 @@ class TestHelloAssoSettings(PaymentsTestSuite):
 		integration_request.reload()
 		self.assertEqual(integration_request.status, "Not Handled")
 
+	def _make_helloasso_payment_request(self):
+		gateway = "HelloAsso-" + TEST_HELLOASSO
+		if not frappe.db.exists("Payment Gateway", gateway):
+			frappe.get_doc(
+				{
+					"doctype": "Payment Gateway",
+					"gateway": gateway,
+					"gateway_settings": "HelloAsso Settings",
+					"gateway_controller": TEST_HELLOASSO,
+				}
+			).insert(ignore_permissions=True)
+
+		payment_request = self._make_payment_request()
+		payment_request.db_set({"payment_gateway": gateway, "transaction_reference": "checkout-intent-1"})
+		return payment_request
+
+	def _process_authorized_payment(self, payment_request, calls):
+		# HelloAsso's JSON carries the payment id as an integer.
+		payment = {"id": 94928338, "state": "Authorized"}
+
+		def fake_on_payment_authorized(pr, status=None, reference_no=None):
+			calls.append((status, reference_no))
+
+		# process_payment commits; keep the fixtures inside the test's rollback, or the gateway
+		# created here would make the other tests see HelloAsso as a v2 gateway.
+		with (
+			patch.object(frappe.db, "commit"),
+			patch.object(HelloAssoSettings, "get_processed_payment", return_value=payment),
+			patch(
+				"erpnext.accounts.doctype.payment_request.payment_request.PaymentRequest.on_payment_authorized",
+				fake_on_payment_authorized,
+			),
+		):
+			return frappe.get_doc("HelloAsso Settings", TEST_HELLOASSO).process_payment(
+				"Payment Request", payment_request.name
+			)
+
+	def test_process_payment_passes_payment_id_as_string(self):
+		"""An integer HelloAsso id must reach set_as_paid as a str, which it is type-checked for."""
+		payment_request = self._make_helloasso_payment_request()
+		calls = []
+
+		self.assertEqual(self._process_authorized_payment(payment_request, calls), "Paid")
+		self.assertEqual(calls, [("Paid", "94928338")])
+
+	def test_process_payment_is_retryable_after_session_success(self):
+		"""A second pass (webhook after the return page) must reuse the successful session.
+
+		Opening a new one is refused with "already completed", which left the Payment Request
+		Pending for good whenever the first pass failed after marking the session Success.
+		"""
+		payment_request = self._make_helloasso_payment_request()
+		calls = []
+
+		self._process_authorized_payment(payment_request, calls)
+		self._process_authorized_payment(payment_request, calls)
+
+		self.assertEqual(calls, [("Paid", "94928338")] * 2)
+		sessions = frappe.get_all(
+			"Payment Session",
+			filters={"reference_doctype": "Payment Request", "reference_name": payment_request.name},
+			fields=["status", "payment_gateway_reference"],
+		)
+		self.assertEqual(
+			[(s.status, s.payment_gateway_reference) for s in sessions], [("Success", "94928338")]
+		)
+
 	def test_handle_webhooks_ignores_events_without_payment_request(self):
 		event = {"eventType": "Organization", "data": {}, "metadata": {}}
 		integration_request = frappe.get_doc(

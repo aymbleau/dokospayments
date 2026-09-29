@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.model.document import Document
-from frappe.utils import add_days, nowdate
+from frappe.utils import add_days, cstr, nowdate
 
 if TYPE_CHECKING:
 	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import (
@@ -82,16 +82,20 @@ class PaymentGatewayController(Document):
 			self.update_reference_document_status(status)
 
 	def get_or_create_payment_session(self, reference_doctype, reference_docname, reference=None):
-		query_filters = {
-			"status": "Pending",
-			"reference_doctype": reference_doctype,
-			"reference_name": reference_docname,
-		}
-
-		if reference:
-			query_filters["payment_gateway_reference"] = reference
-
-		if ps := frappe.db.get_value("Payment Session", reference):
+		# Reuse the session already opened for this gateway reference, whatever its status: a retry
+		# (webhook after return page, second return-page hit) must not open a new session, which would
+		# be refused once the first one reached Success.
+		if reference and (
+			ps := frappe.db.get_value(
+				"Payment Session",
+				{
+					"reference_doctype": reference_doctype,
+					"reference_name": reference_docname,
+					"payment_gateway_reference": cstr(reference),
+				},
+				order_by="creation desc",
+			)
+		):
 			return frappe.get_doc("Payment Session", ps)
 
 		return self.initiate_payment_session(

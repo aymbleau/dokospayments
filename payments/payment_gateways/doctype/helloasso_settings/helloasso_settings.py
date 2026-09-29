@@ -7,7 +7,7 @@ from urllib.parse import quote_plus
 import frappe
 import requests
 from frappe import _
-from frappe.utils import call_hook_method, flt, get_url, urlencode, validate_email_address
+from frappe.utils import call_hook_method, cstr, flt, get_url, urlencode, validate_email_address
 
 from payments._microcks import microcks_base_url
 from payments.payment_gateways.doctype.helloasso_settings.api import BASE_URI, SANDBOX_URI, HelloAssoAPI
@@ -352,7 +352,8 @@ class HelloAssoSettings(PaymentGatewayController):
 			elif payment.get("state") in PAYMENT_STATUSES["failure"]:
 				status = "Failed"
 
-			reference_no = payment.get("id")
+			# HelloAsso ids are integers; Payment Request.set_as_paid is type-checked for str.
+			reference_no = cstr(payment.get("id")) or None
 
 		try:
 			self.update_payment_session(payment_request_doc, status, reference_no, payment)
