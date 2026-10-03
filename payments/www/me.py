@@ -3,7 +3,6 @@
 
 import frappe
 import frappe.www.list
-from erpnext.controllers.website_list_for_contact import get_customers_suppliers
 from frappe import _
 from frappe.www.me import get_context as get_frappe_context
 
@@ -24,6 +23,7 @@ no_cache = 1
 
 
 def get_context(context):
+	from erpnext.controllers.website_list_for_contact import get_customers_suppliers
 	if frappe.session.user == "Guest":
 		frappe.throw(_("You need to be logged in to access this page"), frappe.PermissionError)
 
@@ -89,6 +89,7 @@ def get_stripe_customer_payment_methods(controller, customer, stripe_customer_id
 
 @frappe.whitelist()
 def remove_stripe_payment_card(id):
+	from erpnext.controllers.website_list_for_contact import get_customers_suppliers
 	try:
 		customers, suppliers = get_customers_suppliers("Customer", frappe.session.user)
 		if customers:
@@ -113,6 +114,7 @@ def remove_stripe_payment_card(id):
 
 @frappe.whitelist()
 def remove_stancer_payment_card(id):
+	from erpnext.controllers.website_list_for_contact import get_customers_suppliers
 	try:
 		customers, suppliers = get_customers_suppliers("Customer", frappe.session.user)
 		if customers:
@@ -141,6 +143,7 @@ def remove_stancer_payment_card(id):
 
 @frappe.whitelist()
 def add_new_payment_card(payment_method):
+	from erpnext.controllers.website_list_for_contact import get_customers_suppliers
 	try:
 		customers, suppliers = get_customers_suppliers("Customer", frappe.session.user)
 		if customers:
