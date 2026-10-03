@@ -1,6 +1,4 @@
 import frappe
-from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
-from erpnext.controllers.sales_and_purchase_return import make_return_doc
 from frappe import _
 from frappe.utils import flt, nowdate
 
@@ -85,6 +83,7 @@ class PaymentRefund:
 
 
 	def create_return_for_reference(self):
+		from erpnext.controllers.sales_and_purchase_return import make_return_doc
 		self.reference = frappe._dict(self.doc.references[0]) # For now we only allow refund against a single reference
 		self.return_doc = make_return_doc(self.reference.reference_doctype, self.reference.reference_name)
 		self.return_doc.advances = []
@@ -103,6 +102,7 @@ class PaymentRefund:
 			frappe.throw(title=_("Stancer refund error"), msg=self.refund_doc.get("error"))
 
 	def generate_payments(self):
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 		if self.doc.references:
 			payment_entry = get_payment_entry(
 				dt=self.return_doc.doctype,

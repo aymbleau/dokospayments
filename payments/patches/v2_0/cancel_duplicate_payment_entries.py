@@ -1,9 +1,9 @@
 import frappe
 from itertools import groupby
 
-from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 
 def execute():
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 	if not frappe.get_all("Stripe Settings"):
 		return
 
