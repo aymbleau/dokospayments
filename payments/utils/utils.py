@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.model.document import Document
-from frappe.utils import add_days, cstr, nowdate
+from frappe.utils import add_days, cstr, flt, nowdate
 
 if TYPE_CHECKING:
 	from erpnext.selling.doctype.payment_gateways_references.payment_gateways_references import (
@@ -292,6 +292,90 @@ def update_payment_requests_statuses():
 		},
 	):
 		update_payment_request_status(pr.name)
+
+
+def gateways_supporting_immediate_payment() -> list[str]:
+	"""Enabled Payment Gateways whose settings controller can charge a stored payment method.
+
+	Derived from the controller classes rather than hard-coded, so a new gateway that implements
+	``immediate_payment_processing`` is covered without touching this list.
+	"""
+	from frappe.model.base_document import get_controller
+
+	gateways = []
+	for gateway in frappe.get_all(
+		"Payment Gateway", filters={"disabled": 0}, fields=["name", "gateway_settings"]
+	):
+		if not gateway.gateway_settings:
+			continue
+		try:
+			controller = get_controller(gateway.gateway_settings)
+		except Exception:
+			continue
+		if hasattr(controller, "immediate_payment_processing"):
+			gateways.append(gateway.name)
+
+	return gateways
+
+
+def alert_on_stale_immediate_payments():
+	"""Surface automatic payments that were never actually triggered.
+
+	When an off-session charge fails, the gateway controller logs the error and returns nothing;
+	the Payment Request simply stays ``Requested`` with no ``transaction_reference``, and callers
+	such as the Subscription scheduler swallow the resulting exception into an Error Log. Nothing
+	retries, and nothing tells anyone — a GoCardless type error once went unnoticed for five months
+	and 60 uncollected direct debits. This turns that silence into a daily alert.
+	"""
+	gateways = gateways_supporting_immediate_payment()
+	if not gateways:
+		return
+
+	stale = frappe.get_all(
+		"Payment Request",
+		filters={
+			"docstatus": 1,
+			"status": "Requested",
+			"payment_gateway": ("in", gateways),
+			"transaction_reference": ("is", "not set"),
+			# Below two days a charge may legitimately still be in flight; beyond thirty there is
+			# nothing actionable left, and re-alerting forever would only train people to ignore it.
+			"creation": ("between", [add_days(nowdate(), -30), add_days(nowdate(), -2)]),
+		},
+		fields=["name", "party", "grand_total", "currency", "payment_gateway"],
+		order_by="creation asc",
+	)
+	if not stale:
+		return
+
+	total = sum(flt(pr.grand_total) for pr in stale)
+	parties = sorted({pr.party for pr in stale if pr.party})
+	title = _("{0} automatic payments were never triggered").format(len(stale))
+	details = _("Total {0} across {1} customers: {2}").format(
+		frappe.utils.fmt_money(total, currency=stale[0].currency), len(parties), ", ".join(parties)
+	)
+
+	frappe.log_error(title=title, message=f"{details}\n\n" + "\n".join(pr.name for pr in stale))
+
+	from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+	from frappe.utils.user import get_users_with_role
+
+	users = get_users_with_role("Accounts Manager")
+	if not users:
+		return
+
+	enqueue_create_notification(
+		users,
+		{
+			"type": "Alert",
+			"subject": f"{title}. {details}",
+			"document_type": "Payment Request",
+			"document_name": stale[0].name,
+			"from_user": frappe.session.user,
+		},
+		# One alert per batch per day: the job is daily, and the oldest stale request is a stable key.
+		dedupe_on=["subject"],
+	)
 
 
 def after_migrate():

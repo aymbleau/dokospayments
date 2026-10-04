@@ -151,6 +151,7 @@ scheduler_events = {
 	"hourly": ["payments.reconcile.sweep_stale_sessions"],
 	"daily": [
 		"payments.utils.utils.update_payment_requests_statuses",
+		"payments.utils.utils.alert_on_stale_immediate_payments",
 		"payments.payouts.ingest_payouts",
 	],
 }
