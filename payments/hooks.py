@@ -134,7 +134,10 @@ scheduler_events = {
 	"all": [
 		"payments.payment_gateways.doctype.razorpay_settings.razorpay_settings.capture_payment",
 	],
-	"daily": ["payments.utils.utils.update_payment_requests_statuses"],
+	"daily": [
+		"payments.utils.utils.update_payment_requests_statuses",
+		"payments.utils.utils.alert_on_stale_immediate_payments",
+	],
 }
 
 # Testing

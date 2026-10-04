@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 import frappe
 import gocardless_pro
 from frappe import _
-from frappe.utils import call_hook_method, flt, get_url, nowdate
+from frappe.utils import call_hook_method, flt, get_url, getdate, nowdate
 from gocardless_pro import errors
 
 from payments.payment_gateways.doctype.gocardless_settings.api import (
@@ -63,6 +63,12 @@ class GoCardlessSettings(PaymentGatewayController):
 		transaction_date=None,
 	):
 		try:
+			# `transaction_date` reaches us as a `str` when the caller still holds the freshly built
+			# Payment Request, and as a `datetime.date` once it has been reloaded from the database —
+			# which is what the Subscription flow does. Normalise before comparing, or the `max()`
+			# below raises a TypeError that only ever surfaced in an Error Log.
+			charge_date = getdate(transaction_date) if transaction_date else getdate(nowdate())
+
 			processed_data: dict = dict(
 				amount=round(flt(amount) * 100.0),
 				currency=currency,
@@ -70,16 +76,16 @@ class GoCardlessSettings(PaymentGatewayController):
 				reference=reference,
 				links={},
 				metadata=metadata,
-				charge_date=transaction_date or nowdate(),
+				charge_date=charge_date.isoformat(),
 			)
 
 			valid = self.check_mandate_validity(customer)
 			if valid:
 				processed_data["links"] = {"mandate": valid.mandate}
-				processed_data["charge_date"] = max(
-					processed_data["charge_date"],
-					valid.next_possible_charge_date,
-				)
+				if valid.next_possible_charge_date:
+					charge_date = max(charge_date, getdate(valid.next_possible_charge_date))
+				# GoCardless expects an ISO date string, and `params` is JSON-serialised as-is.
+				processed_data["charge_date"] = charge_date.isoformat()
 
 				return getattr(GoCardlessPayments(self, reference).create(**processed_data), "id", None)
 			else:
@@ -95,6 +101,9 @@ class GoCardlessSettings(PaymentGatewayController):
 	class _MandateValidity:
 		def __init__(self, mandate: str, next_possible_charge_date) -> None:
 			self.mandate = mandate
+			# As returned by the GoCardless API: an ISO date string, or None on a mandate that
+			# cannot be charged yet. Never a `datetime.date` — normalise before comparing it
+			# with any date coming from Frappe.
 			self.next_possible_charge_date = next_possible_charge_date
 
 	def check_mandate_validity(self, customer=None) -> _MandateValidity | None:
