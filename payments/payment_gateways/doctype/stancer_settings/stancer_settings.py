@@ -48,6 +48,20 @@ PAYMENT_STATUSES = {
 }
 
 
+def pick_processed_payment(payments: list) -> dict:
+	"""The payment that says how an intent ended: a successful one if there is any, else the last.
+
+	An intent accepts several methods and stays payable, so a customer can pay by SEPA and then try a
+	card. The last attempt failing must not hide the one that took the money.
+	"""
+	if not payments:
+		return {}
+	for payment in payments:
+		if payment.get("status") in PAYMENT_STATUSES["success"]:
+			return payment
+	return payments[-1]
+
+
 class StancerSettings(PaymentGatewayController):
 	currency_wise_minimum_charge_amount = {  # noqa: RUF012
 		"EUR": 0.50,
@@ -380,16 +394,17 @@ class StancerSettings(PaymentGatewayController):
 
 		return status
 
+	def get_intent_payments(self, ref: str) -> list:
+		"""Every payment made on a payment intent, oldest first."""
+		payments = self.get_payment_intents_api().get_payments(ref) or {}
+		return list(payments.get("payments") or [])
+
 	def get_processed_payment(self, ref: str):
 		if not isinstance(ref, str):
 			return {}
 
 		if ref.startswith("pi_"):
-			payment_intents_api = self.get_payment_intents_api()
-			if payments := payment_intents_api.get_payments(ref):
-				if payments.get("payments"):
-					*_, last = iter(payments.get("payments"))
-					return last
+			return pick_processed_payment(self.get_intent_payments(ref))
 		else:
 			payments_api = self.get_payments_api()
 			if payment := payments_api.get_one(ref):
