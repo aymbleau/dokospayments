@@ -341,7 +341,7 @@ class StancerController(PaymentController):
 	def _dispute_item(self, dispute: dict, currency: str) -> dict:
 		amount = from_minor_units(abs(int(dispute.get("amount") or 0)), currency)
 		payment_id = dispute.get("payment")
-		reason = " ".join(filter(None, [dispute.get("type"), dispute.get("response")])) or _(
+		reason = " ".join(part for part in (dispute.get("type"), dispute.get("response")) if part) or _(
 			"no reason given"
 		)
 		fee = from_minor_units(dispute.get("fee") or 0, currency)

@@ -16,6 +16,7 @@ from payments.payment_gateways.doctype.stancer_settings.stancer_controller impor
 from payments.payment_gateways.doctype.stancer_settings.stancer_settings import pick_processed_payment
 
 GATEWAY = "_Test Stancer Payouts"
+COMPANY = "_Test Company"
 CONTROLLER = "payments.payment_gateways.doctype.stancer_settings.stancer_controller"
 
 
@@ -64,6 +65,8 @@ class TestStancerPayouts(FrappeTestCase):
 		frappe.db.delete("Payment Reconciliation Issue", {"payment_gateway": GATEWAY})
 		frappe.db.delete("Payout", {"payment_gateway": GATEWAY})
 		frappe.db.delete("Payment Session Log", {"payment_gateway": GATEWAY})
+		# The gateway has no Payment Gateway Account, and a test site has no default company.
+		self.enterContext(patch("payments.payouts._gateway_company", return_value=COMPANY))
 
 	def _controller(self, payouts=(), payments=None, disputes=(), refunds=()):
 		"""A controller whose Stancer account holds the given objects."""
