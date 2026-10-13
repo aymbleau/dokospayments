@@ -141,6 +141,13 @@ def get_payment_url(reference_doctype: str, reference_name: str, mode_of_payment
 	if is_v2_gateway(payment_gateway) and hasattr(reference_document, "get_tx_data"):
 		from payments.controllers import PaymentController
 
+		if _already_paid_by_open_attempt(reference_doctype, reference_name):
+			return frappe.redirect_to_message(
+				_("Payment already received"),
+				_("We have already received a payment for this request. There is nothing left to pay."),
+				context=dict(primary_action="/me", primary_label=_("My Account"), fullpage=True),
+			)
+
 		tx_data = reference_document.get_tx_data()
 		tx_data.mode_of_payment = mode_of_payment
 		_controller, psl_name = PaymentController.initiate(tx_data, payment_gateway)
@@ -152,3 +159,45 @@ def get_payment_url(reference_doctype: str, reference_name: str, mode_of_payment
 		return reference_document.get_payment_url(payment_gateway)
 	else:
 		return get_url("/payment-failed")
+
+
+def _already_paid_by_open_attempt(reference_doctype: str, reference_name: str) -> bool:
+	"""Ask the gateway about the attempts still open before starting another one.
+
+	A new attempt abandons the previous ones. One the customer has in fact paid, but whose return
+	page never loaded, would be dropped unbooked and the customer invited to pay a second time.
+	"""
+	from payments.controllers import PaymentController
+	from payments.types import SessionStates
+
+	for name in frappe.get_all(
+		"Payment Session Log",
+		filters={
+			"terminal": 0,
+			"reference_doctype": reference_doctype,
+			"reference_docname": reference_name,
+			"gateway_reference": ("is", "set"),
+		},
+		pluck="name",
+	):
+		psl = frappe.get_doc("Payment Session Log", name)
+		try:
+			controller = PaymentController.for_gateway(psl.payment_gateway)
+			controller.psl = psl
+			controller.reconcile(psl, source="payment_page")
+		except Exception:
+			# The gateway not answering must not stop the customer from paying.
+			frappe.log_error(
+				"Payment reconciliation error", reference_doctype="Payment Session Log", reference_name=name
+			)
+
+	return bool(
+		frappe.db.exists(
+			"Payment Session Log",
+			{
+				"status": SessionStates.PAID.value,
+				"reference_doctype": reference_doctype,
+				"reference_docname": reference_name,
+			},
+		)
+	)

@@ -123,6 +123,37 @@ class TestPayout(FrappeTestCase):
 		self.assertAlmostEqual(by_account[self.fee]["debit"], 2.5)
 		self.assertAlmostEqual(by_account[self.tax]["debit"], 0.5)
 
+	def test_payout_taking_money_back_books_on_the_right_sides(self):
+		"""Rejected debits can outweigh the payments: the gateway then debits the bank account.
+
+		Payments 20.00, rejected debits -465.60 + 465.60 already netted out by the gateway leave
+		20.00 - 24.97 of fees = -4.97 on the bank line.
+		"""
+		payout = self._make_payout(
+			"po_negative_1",
+			[
+				{"item_type": "Payment", "gross_amount": 485.60, "net_amount": 485.60},
+				{"item_type": "Dispute", "gross_amount": -465.60, "net_amount": -465.60},
+				{"item_type": "Fees", "gross_amount": 0, "fee_amount": 24.97, "net_amount": -24.97},
+			],
+		)
+		payout.raw_payload = frappe.as_json({"settlement_fees": {"ht": 20.81, "vat": 4.16}})
+		payout.save(ignore_permissions=True)
+		payout.submit()
+
+		je = frappe.get_doc("Journal Entry", payout.journal_entry)
+		by_account = {}
+		for row in je.accounts:
+			self.assertGreaterEqual(flt(row.debit_in_account_currency), 0)
+			self.assertGreaterEqual(flt(row.credit_in_account_currency), 0)
+			by_account[row.account] = flt(row.debit_in_account_currency) - flt(row.credit_in_account_currency)
+
+		self.assertAlmostEqual(flt(je.total_debit), flt(je.total_credit))
+		self.assertAlmostEqual(by_account[self.bank_gl], -4.97)
+		self.assertAlmostEqual(by_account[self.clearing], -20.0)
+		self.assertAlmostEqual(by_account[self.fee], 20.81)
+		self.assertAlmostEqual(by_account[self.tax], 4.16)
+
 	def test_unmatched_item_credits_the_gateway_clearing_account(self):
 		"""A payout item that matches no Payment Session Log must still balance.
 

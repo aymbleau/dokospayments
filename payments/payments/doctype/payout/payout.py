@@ -25,9 +25,10 @@ class Payout(Document):
 		self.db_set("journal_entry", journal_entry.name if journal_entry else None)
 		self.db_set("status", "Booked")
 
-		# Link each settled attempt back to this payout for traceability.
+		# Link each settled attempt back to this payout for traceability. A dispute or a refund points
+		# at the attempt it takes back, which was settled by an earlier payout.
 		for item in self.items:
-			if item.payment_session_log:
+			if item.payment_session_log and (item.item_type or "Payment") == "Payment":
 				frappe.db.set_value("Payment Session Log", item.payment_session_log, "payout", self.name)
 
 	def on_cancel(self):
@@ -37,6 +38,6 @@ class Payout(Document):
 			if je.docstatus == 1:
 				je.cancel()
 		for item in self.items:
-			if item.payment_session_log:
+			if item.payment_session_log and (item.item_type or "Payment") == "Payment":
 				frappe.db.set_value("Payment Session Log", item.payment_session_log, "payout", None)
 		self.db_set("status", "Draft")

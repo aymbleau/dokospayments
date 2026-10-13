@@ -11,6 +11,8 @@
   "column_break_top",
   "payment_gateway",
   "payment_session_log",
+  "payout",
+  "gateway_reference",
   "reference_section",
   "reference_doctype",
   "reference_docname",
@@ -28,7 +30,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Issue Type",
-   "options": "Stuck Session\nUnconfirmed Payment\nAmount Mismatch\nBooking Failure\nNotification Failure\nOther",
+   "options": "Stuck Session\nUnconfirmed Payment\nAmount Mismatch\nBooking Failure\nNotification Failure\nChargeback\nDuplicate Payment\nUnbooked Payment\nPayout Discrepancy\nOther",
    "read_only": 1
   },
   {
@@ -114,12 +116,26 @@
    "label": "Error Log",
    "options": "Error Log",
    "read_only": 1
+  },
+  {
+   "fieldname": "payout",
+   "fieldtype": "Link",
+   "label": "Payout",
+   "options": "Payout",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gateway_reference",
+   "fieldtype": "Data",
+   "label": "Gateway Reference",
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-07-11 00:00:00.000000",
+ "modified": "2026-10-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Payments",
  "name": "Payment Reconciliation Issue",

@@ -87,10 +87,13 @@ def book_payout_journal_entry(payout):
 	journal_entry.user_remark = _("Gateway payout {0}").format(payout.gateway_payout_id)
 
 	for (account, cost_center), amounts in entries.items():
+		debit, credit = _positive_sides(amounts["debit"], amounts["credit"])
+		if not debit and not credit:
+			continue
 		row = {
 			"account": account,
-			"debit_in_account_currency": flt(amounts["debit"]),
-			"credit_in_account_currency": flt(amounts["credit"]),
+			"debit_in_account_currency": debit,
+			"credit_in_account_currency": credit,
 		}
 		if cost_center:
 			row["cost_center"] = cost_center
@@ -99,6 +102,20 @@ def book_payout_journal_entry(payout):
 	journal_entry.insert(ignore_permissions=True)
 	journal_entry.submit()
 	return journal_entry
+
+
+def _positive_sides(debit, credit):
+	"""Move a negative amount to the other side of the entry.
+
+	A payout is not always money coming in: rejected direct debits and refunds are netted in it, so the
+	clearing credit, or the bank debit itself when the gateway takes money back, can come out negative.
+	"""
+	debit, credit = flt(debit), flt(credit)
+	if debit < 0:
+		debit, credit = 0.0, credit - debit
+	if credit < 0:
+		debit, credit = debit - credit, 0.0
+	return debit, credit
 
 
 def create_payout_from_data(gateway, data):
@@ -121,16 +138,26 @@ def create_payout_from_data(gateway, data):
 	payout.bank_account = _gateway_bank_account(gateway)
 	payout.fx_adjustment = flt(data.get("fx_adjustment"))
 	payout.raw_payload = frappe.as_json(data.get("raw") or {})
+	payout.gateway_payout_reference = data.get("gateway_payout_reference")
+	payout.declared_net_amount = data.get("declared_net_amount")
+	if data.get("discrepancy"):
+		payout.status = "Discrepancy"
 
 	for item in data.get("items", []):
-		psl = _match_psl(item.get("gateway_reference"))
+		psl = item.get("payment_session_log") or _match_psl(item.get("gateway_reference"))
+		payment_entry = item.get("payment_entry")
+		if not payment_entry and psl:
+			payment_entry = frappe.db.get_value("Payment Session Log", psl, "payment_entry")
+		if not payment_entry:
+			payment_entry = _match_payment_entry(item.get("gateway_reference"))
 		payout.append(
 			"items",
 			{
+				"item_type": item.get("item_type") or "Payment",
+				"order_id": item.get("order_id"),
+				"remarks": item.get("remarks"),
 				"payment_session_log": psl,
-				"payment_entry": frappe.db.get_value("Payment Session Log", psl, "payment_entry")
-				if psl
-				else None,
+				"payment_entry": payment_entry,
 				"mode_of_payment": frappe.db.get_value("Payment Session Log", psl, "mode_of_payment")
 				if psl
 				else None,
@@ -203,6 +230,17 @@ def _match_psl(gateway_reference):
 	return frappe.db.get_value(
 		"Payment Session Log", {"gateway_reference": gateway_reference}
 	) or frappe.db.get_value("Payment Session Log", {"gateway_charge_id": gateway_reference})
+
+
+def _match_payment_entry(gateway_reference):
+	"""Find a Payment Entry booked straight against the gateway's payment id.
+
+	Entries booked before the session model have no Payment Session Log to go through; their
+	``reference_no`` is the id the payout reports.
+	"""
+	if not gateway_reference:
+		return None
+	return frappe.db.get_value("Payment Entry", {"docstatus": 1, "reference_no": gateway_reference})
 
 
 def _mode_defaults(item, company, gateway=None):
@@ -307,6 +345,8 @@ def ingest_payouts():
 			controller = PaymentController.for_gateway(gateway)
 			if hasattr(controller, "sync_payouts"):
 				controller.sync_payouts()
+			if hasattr(controller, "sync_disputes"):
+				controller.sync_disputes()
 		except Exception:
 			frappe.log_error(
 				"Payout ingestion error", reference_doctype="Payment Gateway", reference_name=gateway
