@@ -9,6 +9,7 @@
  "field_order": [
   "payment_gateway",
   "gateway_payout_id",
+  "gateway_payout_reference",
   "payout_date",
   "company",
   "column_break_top",
@@ -22,6 +23,7 @@
   "column_break_amounts",
   "fx_adjustment",
   "net_amount",
+  "declared_net_amount",
   "links_section",
   "journal_entry",
   "bank_transaction",
@@ -185,12 +187,30 @@
    "options": "Payout",
    "print_hide": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "gateway_payout_reference",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Gateway Payout Reference",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The reference the gateway prints on the bank statement line."
+  },
+  {
+   "fieldname": "declared_net_amount",
+   "fieldtype": "Currency",
+   "label": "Declared Net Amount",
+   "options": "currency",
+   "read_only": 1,
+   "description": "The amount the gateway announces for this payout."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2025-07-11 00:00:00.000000",
+ "modified": "2026-10-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Payments",
  "name": "Payout",
@@ -214,5 +234,6 @@
  "row_format": "Dynamic",
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "search_fields": "gateway_payout_reference,gateway_payout_id"
 }
