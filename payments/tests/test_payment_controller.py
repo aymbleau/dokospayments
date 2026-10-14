@@ -6,6 +6,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_datetime, now_datetime
+from frappe.utils.logging import get_log_db
 
 from payments.controllers import PaymentController
 from payments.tests.utils import settlement_in_transaction
@@ -271,7 +272,7 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 		self.assertEqual(issues[0].issue_type, "Booking Failure")
 		self.assertEqual(issues[0].reference_docname, "Administrator")
 		self.assertIn("Accounting Journal is missing", issues[0].details)
-		self.assertTrue(frappe.db.exists("Error Log", issues[0].error_log))
+		self.assertTrue(get_log_db().exists("Error Log", issues[0].error_log))
 
 	def test_a_later_delivery_that_books_the_payment_resolves_the_issue(self):
 		"""Otherwise an operator books by hand a payment the retry already put in the books."""

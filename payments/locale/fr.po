@@ -349,6 +349,16 @@ msgstr "Impossible de déterminer le montant du paiement depuis {0}"
 msgid "Card"
 msgstr "Carte"
 
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Card number"
+msgstr "Numéro de carte"
+
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Cardholder name"
+msgstr "Nom du titulaire de la carte"
+
 #. Description of the 'Use Sandbox' (Check) field in DocType 'PayPal Settings'
 #: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "Check this if you are testing your payment using the Sandbox API"
@@ -757,6 +767,11 @@ msgstr "Escaladé"
 #: payments/payments/doctype/payment_webhook_log/payment_webhook_log.json
 msgid "Event ID"
 msgstr "ID d'événement"
+
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Expiration date"
+msgstr "Date d'expiration"
 
 #: payments/utils/utils.py:138
 msgid "Expired Token"
@@ -1394,6 +1409,10 @@ msgstr "Identifiant de commande ou montant manquant"
 msgid "Missing transaction ID"
 msgstr "ID de transaction manquant"
 
+#: payments/templates/includes/braintree_checkout.js
+msgid "MM/YY"
+msgstr "MM/AA"
+
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:12
 msgid "Mobile No"
 msgstr "N° de mobile"
@@ -1660,6 +1679,10 @@ msgstr "Payer avec SumUp"
 #, python-brace-format
 msgid "Pay {0}"
 msgstr "Payer {0}"
+
+#: payments/templates/pages/braintree_checkout.html
+msgid "Payment method"
+msgstr "Moyen de paiement"
 
 #. Name of a DocType
 #. Label of a Workspace Sidebar Item
@@ -2455,6 +2478,11 @@ msgstr "Résolu"
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Results"
 msgstr "Résultats"
+
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Security code"
+msgstr "Code de sécurité"
 
 #: payments/payment_gateways/doctype/lyra_settings/lyra_settings.py:432
 msgid "SFTP connection failed"

@@ -27,7 +27,7 @@ class TestCheckoutE2E(MicrocksPaymentTestCase):
 				self.assertFalse(psl.terminal)
 
 				if key == "Braintree":
-					# Braintree collects the card client-side with its Drop-in UI, so `_initiate` makes
+					# Braintree collects the card client-side with its Client SDK (Hosted Fields), so `_initiate` makes
 					# no remote call at all: there is no payload to persist and nothing to reference
 					# yet. The charge — and the gateway reference — only happen on return, in
 					# process_sale. Its checkout URL is recomputed by `_start` (see the next test).
