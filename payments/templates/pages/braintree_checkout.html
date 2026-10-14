@@ -5,7 +5,18 @@
 {%- block header -%}{% endblock %}
 
 {% block script %}
-<script src="https://js.braintreegateway.com/web/dropin/1.44.1/js/dropin.min.js"></script>
+{#- Braintree Client SDK (braintree-web v3). All components must share the same version:
+	when upgrading, bump the version and recompute every integrity hash. -#}
+{%- set braintree_web_version = "3.147.0" -%}
+{%- set braintree_web_components = {
+	"client": "sha384-x08Er2NeN8UliJimS/9O2O9rHQu1RbL+2KzNJamDyC013HGmQDiW8jNv4ITydeIt",
+	"hosted-fields": "sha384-v3JvThxOqNKl4mA+/Rxe5rUdIKXHnBLlY/4otlC+7KE+XBstZBWfGfFDeoYWJDV8",
+	"three-d-secure": "sha384-oaUC4d+W3DDlqyBFEJPjJPkHi6WVSsN023mUij3AIe99iNSEBcD7x+COA4/HZAfm",
+	"paypal-checkout": "sha384-iIfe/XPa1hQcowQsEiHK3MeZL9CsSci1hHRmMY9VciIfbjKQNrglDyepEJXMdldB",
+} -%}
+{%- for component, integrity in braintree_web_components.items() %}
+<script src="https://js.braintreegateway.com/web/{{ braintree_web_version }}/js/{{ component }}.min.js" integrity="{{ integrity }}" crossorigin="anonymous"></script>
+{%- endfor %}
 <script>{% include "templates/includes/braintree_checkout.js" %}</script>
 {% endblock %}
 
@@ -76,17 +87,53 @@
 					</div>
 				</section>
 				<section>
-					<div class="bt-drop-in-wrapper">
-						<div id="bt-dropin"></div>
+					<fieldset id="bt-payment-methods" class="mb-4" hidden>
+						<legend class="h6">{{ _("Payment method") }}</legend>
+						<div class="form-check form-check-inline">
+							<input class="form-check-input" type="radio" name="bt-payment-method" id="bt-method-card" value="card" checked>
+							<label class="form-check-label" for="bt-method-card">{{ _("Card") }}</label>
+						</div>
+						<div class="form-check form-check-inline">
+							<input class="form-check-input" type="radio" name="bt-payment-method" id="bt-method-paypal" value="paypal">
+							<label class="form-check-label" for="bt-method-paypal">PayPal</label>
+						</div>
+					</fieldset>
+					<div id="bt-card" class="row">
+						<div class="col-12 form-group">
+							<label for="bt-cardholder-name">{{ _("Cardholder name") }}<span class="text-danger"> *</span></label>
+							<div id="bt-cardholder-name" class="form-control bt-hosted-field"></div>
+						</div>
+						<div class="col-12 form-group">
+							<label for="bt-card-number">{{ _("Card number") }}<span class="text-danger"> *</span></label>
+							<div id="bt-card-number" class="form-control bt-hosted-field"></div>
+						</div>
+						<div class="col-12 col-md-4 form-group">
+							<label for="bt-expiration-date">{{ _("Expiration date") }}<span class="text-danger"> *</span></label>
+							<div id="bt-expiration-date" class="form-control bt-hosted-field"></div>
+						</div>
+						<div class="col-12 col-md-4 form-group">
+							<label for="bt-cvv">{{ _("Security code") }}<span class="text-danger"> *</span></label>
+							<div id="bt-cvv" class="form-control bt-hosted-field"></div>
+						</div>
+						<div class="col-12 col-md-4 form-group">
+							<label for="bt-postal-code">{{ _("Postal code") }}<span class="text-danger"> *</span></label>
+							<div id="bt-postal-code" class="form-control bt-hosted-field"></div>
+						</div>
+					</div>
+					<div id="bt-paypal" hidden>
+						<div id="bt-paypal-button"></div>
 					</div>
 				</section>
 				<section class="mt-5 text-right">
 					<button class="btn btn-primary" type="submit" id="submit-button" disabled>
-						<span>{{ _("Pay") }} {{ amount }} {{ currency }}</span>
+						<span id="submit-button-label">{{ _("Pay") }} {{ amount }} {{ currency }}</span>
 					</button>
 				</section>
 				<section class="mt-5 text-right warning" style="display:none;">
-					<div id="warning-msg" class="alert alert-danger"></div>
+					<div id="warning-msg" class="alert alert-danger" role="alert"></div>
+				</section>
+				<section class="mt-5 text-right error" style="display:none;">
+					<div id="error-msg" class="alert alert-danger" role="alert"></div>
 				</section>
 			</form>
 		</div>
@@ -97,6 +144,22 @@
 .center {
 	margin:auto;
 	display: block;
+}
+
+/* Hosted Fields render an iframe inside the container: the container carries the input styling. */
+.bt-hosted-field {
+	height: calc(1.5em + 0.75rem + 2px);
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+.bt-hosted-field.braintree-hosted-fields-focused {
+	border-color: var(--primary);
+	box-shadow: 0 0 0 2px var(--primary);
+}
+
+.bt-hosted-field.braintree-hosted-fields-invalid {
+	border-color: var(--red-500, #e03636);
 }
 
 </style>
