@@ -5,6 +5,7 @@ const customerData = {{ customer_data | json }};
 // Set once the Hosted Fields are ready; the submit button stays disabled until then.
 let hostedFieldsInstance = null;
 
+// @dokos: the payer fills in billing details before paying; 3D Secure 2 needs them (origin 336e373).
 const billingFields = [
 	'email',
 	'billing-phone',
@@ -145,7 +146,7 @@ const createHostedFields = clientInstance => braintree.hostedFields.create({
 	},
 });
 
-// PayPal is offered only when the merchant account has it enabled, as the Drop-in did.
+// @dokos: PayPal (vault flow) is offered only when the merchant account has it enabled.
 // A PayPal failure must not prevent card payments, so it resolves to null instead of rejecting.
 const createPayPalCheckout = clientInstance => {
 	if (!clientInstance.getConfiguration().gatewayConfiguration.paypalEnabled) {
@@ -211,6 +212,7 @@ const addCardListeners = (hostedFields, threeDSecure) => {
 				},
 			});
 		}).then(function (payload) {
+			// @dokos: accept the card only if 3D Secure shifted, or could shift, the liability (origin 336e373).
 			if (payload.liabilityShifted || payload.liabilityShiftPossible) {
 				submitPayment(payload);
 			} else {
