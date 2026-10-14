@@ -100,10 +100,10 @@ class TestBraintreeController(FrappeTestCase):
 		psl.reload()
 		self.assertEqual(psl.status, "Failed")
 
-	# ---- Drop-in return page (v2) ---------------------------------------
+	# ---- Checkout return page (v2) ---------------------------------------
 
 	def test_return_page_context_comes_from_the_session(self):
-		"""The Drop-in is rendered from the Payment Session Log, so the amount cannot be
+		"""The checkout page is rendered from the Payment Session Log, so the amount cannot be
 		tampered with via the query string the way the v1 page allowed."""
 		from payments.templates.pages.braintree_checkout import set_v2_context
 
@@ -114,9 +114,7 @@ class TestBraintreeController(FrappeTestCase):
 
 		context = frappe._dict()
 		controller = BraintreeController(GATEWAY, settings=settings)
-		with patch(
-			"payments.controllers.PaymentController.for_gateway", return_value=controller
-		):
+		with patch("payments.controllers.PaymentController.for_gateway", return_value=controller):
 			set_v2_context(context, psl.correlation_id)
 
 		self.assertEqual(context.psl, psl.correlation_id)

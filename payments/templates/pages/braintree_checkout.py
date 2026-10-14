@@ -23,7 +23,7 @@ EXPECTED_KEYS = (
 def get_context(context):
 	context.no_cache = 1
 
-	# v2: the controller redirects here with just ?psl=<correlation_id>. Everything the Drop-in needs
+	# v2: the controller redirects here with just ?psl=<correlation_id>. Everything the checkout needs
 	# comes off the Payment Session Log, so the amount can no longer be tampered with in the URL.
 	if correlation_id := frappe.form_dict.get("psl"):
 		set_v2_context(context, correlation_id)
@@ -53,7 +53,7 @@ def get_context(context):
 
 
 def set_v2_context(context, correlation_id):
-	"""Render the Drop-in from the Payment Session Log rather than from query-string parameters."""
+	"""Render the checkout page from the Payment Session Log rather than from query-string parameters."""
 	from payments.controllers import PaymentController
 
 	psl = frappe.get_doc("Payment Session Log", {"correlation_id": correlation_id})
@@ -83,11 +83,11 @@ def set_v2_context(context, correlation_id):
 		context["customer_data"] = get_customer_data(psl.reference_docname)
 
 
-# The payer completes the Drop-in as a guest; the session is identified by its unguessable
+# The payer completes the checkout as a guest; the session is identified by its unguessable
 # correlation_id and process_sale refuses to charge the same session twice.
 @frappe.whitelist(allow_guest=True)  # nosemgrep
 def make_payment_v2(psl: str, nonce: str):
-	"""Charge the nonce the Drop-in collected against the session identified by ``psl``."""
+	"""Charge the nonce the Client SDK collected against the session identified by ``psl``."""
 	from payments.controllers import PaymentController
 
 	session = frappe.get_doc("Payment Session Log", {"correlation_id": psl})
@@ -109,7 +109,9 @@ def make_payment(payload_nonce: str, data: str):
 
 
 def get_customer_data(payment_request):
-	pr = frappe.db.get_value("Payment Request", payment_request, ["reference_doctype", "reference_name"], as_dict=True)
+	pr = frappe.db.get_value(
+		"Payment Request", payment_request, ["reference_doctype", "reference_name"], as_dict=True
+	)
 	reference = frappe.get_cached_doc(pr.reference_doctype, pr.reference_name)
 	contact, address = {}, {}
 	if reference.get("contact_person"):

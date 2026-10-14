@@ -4,7 +4,7 @@
 """Braintree v2 controller — the "no webhooks" gateway.
 
 Braintree has no webhooks: confirmation is the synchronous result of ``transaction.sale`` (driven
-from the Drop-in return page via ``process_sale``), and the scheduled reconciler polling
+from the checkout return page via ``process_sale``), and the scheduled reconciler polling
 ``transaction.find`` is the safety net. ``process_sale`` refuses to charge twice for the same session
 (the fix for the v1 page-refresh double-charge) and also passes ``order_id = correlation_id`` for
 gateway-side deduplication.
@@ -27,7 +27,7 @@ class BraintreeController(PaymentController):
 
 	# ---- initiate / start ----------------------------------------------
 	def _initiate(self, psl, tx_data) -> RemoteServerInitiationPayload:
-		# The Drop-in UI collects the payment nonce; the charge happens on return via process_sale.
+		# The Client SDK collects the payment nonce; the charge happens on return via process_sale.
 		return RemoteServerInitiationPayload(
 			redirect_url=get_url(f"/braintree_checkout?psl={psl.correlation_id}"), raw={}
 		)
