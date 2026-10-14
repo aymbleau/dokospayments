@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils.logging import get_log_db
 
 from payments.utils.utils import (
 	alert_on_stale_immediate_payments,
@@ -68,7 +69,9 @@ class TestGatewaysSupportingImmediatePayment(FrappeTestCase):
 
 class TestAlertOnStaleImmediatePayments(FrappeTestCase):
 	def setUp(self):
-		frappe.db.delete("Error Log", {"method": ("like", "%automatic payments were never triggered%")})
+		log_db = get_log_db()
+		log_db.delete("Error Log", {"method": ("like", "%automatic payments were never triggered%")})
+		log_db.commit()
 
 	def _run(self, rows):
 		real_get_all = frappe.get_all
