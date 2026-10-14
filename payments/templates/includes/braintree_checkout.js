@@ -1,6 +1,9 @@
 const submitButton = document.querySelector('#submit-button');
+const submitButtonLabel = document.querySelector('#submit-button-label');
 const data = {{ frappe.form_dict | json }};
 const customerData = {{ customer_data | json }};
+// Set once the Hosted Fields are ready; the submit button stays disabled until then.
+let hostedFieldsInstance = null;
 // v2 sessions arrive as ?psl=<correlation_id>; v1 still carries the full parameter set.
 const psl = data.psl || null;
 
@@ -25,9 +28,8 @@ const billingFields = [
 	events.forEach(event => {
 		field.input.addEventListener(event, function () {
 			clearFieldValidations(field);
-			if (validateBillingFields()) {
-				submitButton.removeAttribute('disabled');
-			}
+			validateBillingFields();
+			refreshSubmitButton();
 		});
 	})
 
@@ -40,7 +42,7 @@ function clearFieldValidations(field) {
 }
 
 
-function validateBillingFields() {
+function validateBillingFields(showErrors = true) {
 	var isValid = true;
 
 	Object.keys(billingFields).forEach(function (fieldName) {
@@ -55,9 +57,12 @@ function validateBillingFields() {
 
 		if (fieldEmpty) {
 			isValid = false;
+			if (!showErrors) {
+				return;
+			}
 			field.help.innerText = __("Field cannot be blank.");
 			field.help.parentNode.classList.add('has-error');
-		} else {
+		} else if (showErrors) {
 			clearFieldValidations(field);
 		}
 	});
@@ -74,81 +79,180 @@ function prepopulate_data() {
 	})
 }
 
-braintree.dropin.create({
-	authorization: "{{ client_token }}",
-	selector: '#bt-dropin',
-	threeDSecure: true,
-	paypal: {
-		flow: 'vault'
+function isCardComplete() {
+	if (!hostedFieldsInstance) return false;
+	const fields = hostedFieldsInstance.getState().fields;
+	return Object.keys(fields).every(key => fields[key].isValid);
+}
+
+function refreshSubmitButton() {
+	if (validateBillingFields(false) && isCardComplete()) {
+		submitButton.removeAttribute('disabled');
+	} else {
+		submitButton.setAttribute('disabled', 'disabled');
+	}
+}
+
+function setProcessing(processing) {
+	if (processing) {
+		submitButton.setAttribute('disabled', 'disabled');
+		submitButtonLabel.dataset.label = submitButtonLabel.innerText;
+		submitButtonLabel.innerText = __('Processing...');
+	} else {
+		submitButtonLabel.innerText = submitButtonLabel.dataset.label || submitButtonLabel.innerText;
+		refreshSubmitButton();
+	}
+}
+
+function showWarning(message) {
+	$('#warning-msg').html(message);
+	$('.warning').show();
+}
+
+function hideWarning() {
+	$('.warning').hide();
+}
+
+const createHostedFields = clientInstance => braintree.hostedFields.create({
+	client: clientInstance,
+	styles: {
+		'input': { 'font-size': '14px' },
+		'.invalid': { 'color': '#e03636' },
 	},
-	locale: "{{ locale }}",
-	card: {
+	fields: {
 		cardholderName: {
-			required: true
+			container: '#bt-cardholder-name',
+			internalLabel: __('Cardholder name'),
+		},
+		number: {
+			container: '#bt-card-number',
+			internalLabel: __('Card number'),
+			placeholder: '4111 1111 1111 1111',
+		},
+		expirationDate: {
+			container: '#bt-expiration-date',
+			internalLabel: __('Expiration date'),
+			placeholder: __('MM/YY'),
+		},
+		cvv: {
+			container: '#bt-cvv',
+			internalLabel: __('Security code'),
+			placeholder: '123',
 		},
 		postalCode: {
-			required: true
+			container: '#bt-postal-code',
+			internalLabel: __('Postal code'),
+			prefill: customerData['billing-postal-code'] || undefined,
 		},
+	},
+});
+
+// PayPal is offered only when the merchant account has it enabled, as the Drop-in did.
+// A PayPal failure must not prevent card payments, so it resolves to null instead of rejecting.
+const createPayPalCheckout = clientInstance => {
+	if (!clientInstance.getConfiguration().gatewayConfiguration.paypalEnabled) {
+		return Promise.resolve(null);
 	}
-}).then(function (instance) {
+
+	return braintree.paypalCheckout.create({ client: clientInstance })
+		.then(paypalCheckout => paypalCheckout.loadPayPalSDK({ vault: true }))
+		.catch(error => {
+			console.warn(error);
+			return null;
+		});
+}
+
+braintree.client.create({
+	authorization: "{{ client_token }}",
+}).then(function (clientInstance) {
+	return Promise.all([
+		createHostedFields(clientInstance),
+		braintree.threeDSecure.create({ client: clientInstance, version: 2 }),
+		createPayPalCheckout(clientInstance),
+	]);
+}).then(function ([hostedFields, threeDSecure, paypalCheckout]) {
+	hostedFieldsInstance = hostedFields;
 	prepopulate_data()
-	if (psl) {
-		// v2: the Payment Session Log already exists (created by PaymentController.initiate).
-		addListeners(instance)
-	} else {
-		initiate_payment_session().then(r => {
-			addListeners(instance)
-		})
-	}
+	// v2: the Payment Session Log already exists (created by PaymentController.initiate).
+	const sessionReady = psl ? Promise.resolve() : initiate_payment_session();
+	return sessionReady.then(() => {
+		addCardListeners(hostedFields, threeDSecure);
+		if (paypalCheckout) {
+			return addPayPal(paypalCheckout);
+		}
+	});
 }).catch(function (error) {
 	processError(error)
 });
 
-const addListeners = (instance) => {
+const addCardListeners = (hostedFields, threeDSecure) => {
 	submitButton.addEventListener('click', function (e) {
-		submitButton.setAttribute('disabled', 'disabled');
-		submitButton.value = __('Processing...');
 		e.preventDefault();
-		const threeDSecureParameters = {
-			amount: "{{ amount }}",
-			email: billingFields.email.input.value,
-			billingAddress: {
-				givenName: billingFields['billing-given-name'].input.value,
-				surname: billingFields['billing-surname'].input.value,
-				phoneNumber: billingFields['billing-phone'].input.value.replace(/[\(\)\s\-]/g, ''), // remove (), spaces, and - from phone number
-				streetAddress: billingFields['billing-street-address'].input.value,
-				extendedAddress: billingFields['billing-extended-address'].input.value,
-				locality: billingFields['billing-locality'].input.value,
-				postalCode: billingFields['billing-postal-code'].input.value,
-			}
+		if (!validateBillingFields() || !isCardComplete()) {
+			return;
 		}
 
-		instance.requestPaymentMethod({
-			threeDSecure: threeDSecureParameters
+		hideWarning();
+		setProcessing(true);
+
+		hostedFields.tokenize().then(function (payload) {
+			return threeDSecure.verifyCard({
+				amount: "{{ amount }}",
+				nonce: payload.nonce,
+				bin: payload.details.bin,
+				email: billingFields.email.input.value,
+				billingAddress: {
+					givenName: billingFields['billing-given-name'].input.value,
+					surname: billingFields['billing-surname'].input.value,
+					phoneNumber: billingFields['billing-phone'].input.value.replace(/[\(\)\s\-]/g, ''), // remove (), spaces, and - from phone number
+					streetAddress: billingFields['billing-street-address'].input.value,
+					extendedAddress: billingFields['billing-extended-address'].input.value,
+					locality: billingFields['billing-locality'].input.value,
+					postalCode: billingFields['billing-postal-code'].input.value,
+				},
+				onLookupComplete: function (lookupData, next) {
+					next();
+				},
+			});
 		}).then(function (payload) {
-			if (payload.liabilityShifted || payload.type == "PayPalAccount") {
-				submitPayment(payload);
-			} else if (payload.liabilityShiftPossible) {
+			if (payload.liabilityShifted || payload.liabilityShiftPossible) {
 				submitPayment(payload);
 			} else {
-				$('#warning-msg').html(__("The bank could not authenticate this card. Please try again or contact your bank."));
-				$('.warning').show();
-				instance.clearSelectedPaymentMethod();
+				showWarning(__("The bank could not authenticate this card. Please try again or contact your bank."));
+				['number', 'expirationDate', 'cvv'].forEach(field => hostedFields.clear(field));
+				setProcessing(false);
 			}
 		}).catch(function (error) {
-			processError(error)
+			// Invalid card details or a cancelled 3D Secure challenge: let the payer try again.
+			showWarning(error.message);
+			setProcessing(false);
 		});
 	});
 
-	instance.on('paymentMethodRequestable', function (event) {
-		if (validateBillingFields()) {
-			submitButton.removeAttribute('disabled');
-		}
+	hostedFields.on('validityChange', refreshSubmitButton);
+	hostedFields.on('empty', refreshSubmitButton);
+}
+
+const addPayPal = paypalCheckout => {
+	$('#bt-payment-methods').prop('hidden', false);
+	document.querySelectorAll('input[name="bt-payment-method"]').forEach(radio => {
+		radio.addEventListener('change', function () {
+			const isPayPal = this.value === 'paypal';
+			$('#bt-card').prop('hidden', isPayPal);
+			$('#bt-paypal').prop('hidden', !isPayPal);
+			$(submitButton).prop('hidden', isPayPal);
+			hideWarning();
+		});
 	});
 
-	instance.on('noPaymentMethodRequestable', function () {
-		submitButton.setAttribute('disabled', 'disabled');
-	});
+	return paypal.Buttons({
+		fundingSource: paypal.FUNDING.PAYPAL,
+		// Same billing information requirement as the card payment.
+		onClick: (clickData, actions) => validateBillingFields() ? actions.resolve() : actions.reject(),
+		createBillingAgreement: () => paypalCheckout.createPayment({ flow: 'vault' }),
+		onApprove: approveData => paypalCheckout.tokenizePayment(approveData).then(submitPayment),
+		onError: error => showWarning(error.message),
+	}).render('#bt-paypal-button');
 }
 
 const submitPayment = payload => {
