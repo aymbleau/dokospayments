@@ -246,6 +246,16 @@ msgstr "Impossible de déterminer le montant du paiement depuis {0}"
 msgid "Card"
 msgstr "Carte"
 
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Card number"
+msgstr "Numéro de carte"
+
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Cardholder name"
+msgstr "Nom du titulaire de la carte"
+
 #. Description of the 'Use Sandbox' (Check) field in DocType 'PayPal Settings'
 #: payments/payment_gateways/doctype/paypal_settings/paypal_settings.json
 msgid "Check this if you are testing your payment using the Sandbox API"
@@ -488,6 +498,11 @@ msgstr "Journaux d'erreurs"
 #: payments/payments/workspace/payment_analytics/payment_analytics.json
 msgid "Errors"
 msgstr "Erreurs"
+
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Expiration date"
+msgstr "Date d'expiration"
 
 #: payments/utils/utils.py:110
 msgid "Expired Token"
@@ -810,6 +825,10 @@ msgstr "Identifiant de commande ou montant manquant"
 msgid "Missing transaction ID"
 msgstr "ID de transaction manquant"
 
+#: payments/templates/includes/braintree_checkout.js
+msgid "MM/YY"
+msgstr "MM/AA"
+
 #: payments/payment_gateways/doctype/mpesa_settings/mpesa_custom_fields.py:11
 msgid "Mobile No"
 msgstr "N° de mobile"
@@ -929,6 +948,10 @@ msgstr "Payer avec SumUp"
 #, python-brace-format
 msgid "Pay {0}"
 msgstr "Payer {0}"
+
+#: payments/templates/pages/braintree_checkout.html
+msgid "Payment method"
+msgstr "Moyen de paiement"
 
 #. Name of a DocType
 #. Label of a Workspace Sidebar Item
@@ -1419,6 +1442,11 @@ msgstr "Enregistrez ce document pour créer la fiche Passerelle de paiement."
 #: payments/payment_gateways/doctype/sumup_settings/sumup_settings.json
 msgid "Secret Key"
 msgstr "Clé secrète"
+
+#: payments/templates/includes/braintree_checkout.js
+#: payments/templates/pages/braintree_checkout.html
+msgid "Security code"
+msgstr "Code de sécurité"
 
 #. Label of the security_credential (Small Text) field in DocType 'Mpesa
 #. Settings'
