@@ -351,7 +351,9 @@ def get_account_balance(request_payload, callback_token):
 		frappe.throw(_("Please check your configuration and try again"), title=_("Error"))
 
 
-@frappe.whitelist(allow_guest=True)
+# Safaricom POSTs the balance result unauthenticated; the per-request token in the callback url
+# authenticates it (see validate_callback_token).
+@frappe.whitelist(allow_guest=True)  # nosemgrep
 def process_balance_info(**kwargs):
 	"""Process and store account balance information received via callback from the account balance API call."""
 	account_balance_response = frappe._dict(kwargs["Result"])
