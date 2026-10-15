@@ -228,6 +228,8 @@ def verify_transaction(**kwargs):
 					integration_request.reference_doctype, integration_request.reference_docname
 				)
 
+				# @dokos: kept on top of the upstream callback token (origin 5dfb1ed); the token proves
+				# the callback url, the STK Push Query proves the payment itself.
 				# The STK callback endpoint is unauthenticated, so the callback body alone must never be
 				# trusted to mark an invoice paid. Independently confirm the payment with Safaricom's STK
 				# Push Query API before acting on it — a forged POST, even with a valid CheckoutRequestID,

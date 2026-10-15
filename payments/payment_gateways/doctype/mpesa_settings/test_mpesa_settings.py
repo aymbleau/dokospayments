@@ -11,6 +11,7 @@ from erpnext.accounts.doctype.payment_entry.test_payment_entry import create_cus
 from erpnext.accounts.doctype.pos_invoice.test_pos_invoice import create_pos_invoice
 from erpnext.accounts.doctype.pos_opening_entry.test_pos_opening_entry import create_opening_entry
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
+from erpnext.stock.doctype.item.test_item import make_item
 from frappe.utils import set_request
 
 from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
@@ -24,6 +25,8 @@ from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
 from payments.tests.utils import PaymentsTestSuite
 
 
+@patch("payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.get_account_balance")
+@patch("payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.generate_stk_push")
 class TestMpesaSettings(PaymentsTestSuite):
 	def setUp(self):
 		# The gateway account, the "Mpesa-*" Mode of Payment and that mode's company row are all
@@ -78,7 +81,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 		frappe.db.sql("delete from `tabIntegration Request` where integration_request_service = 'Mpesa'")
 		frappe.db.delete("POS Opening Entry")  # @dokos
 
-	def test_creation_of_payment_gateway(self):
+	def test_creation_of_payment_gateway(self, mock_stk_push, mock_get_account_balance):
 		mode_of_payment = create_mode_of_payment("Mpesa-_Test", payment_type="Phone")
 		self.assertTrue(frappe.db.exists("Payment Gateway Account", {"payment_gateway": "Mpesa-_Test"}))
 		self.assertTrue(mode_of_payment.name)
@@ -88,8 +91,8 @@ class TestMpesaSettings(PaymentsTestSuite):
 	def test_callback_url_carries_token(self, mock_connector, mock_stk_push, mock_get_account_balance):
 		# run the real stk push so the callback url sent to mpesa is checked
 		mock_stk_push.side_effect = generate_stk_push
-		mock_connector.return_value.stk_push.side_effect = (
-			lambda **kwargs: get_payment_request_response_payload(kwargs["amount"])
+		mock_connector.return_value.stk_push.side_effect = lambda **kwargs: (
+			get_payment_request_response_payload(kwargs["amount"])
 		)
 
 		# the callback url is built from the request that starts the stk push
@@ -153,9 +156,9 @@ class TestMpesaSettings(PaymentsTestSuite):
 
 		# forged callback without the token sent with the balance request must not change anything
 		forged_response = get_account_balance_callback_payload()
-		forged_response["Result"]["ResultParameters"]["ResultParameter"][0][
-			"Value"
-		] = "Working Account|KES|1.00|1.00|0.00|0.00"
+		forged_response["Result"]["ResultParameters"]["ResultParameter"][0]["Value"] = (
+			"Working Account|KES|1.00|1.00|0.00|0.00"
+		)
 		for token in (None, "wrong-token"):
 			self.assertRaises(
 				frappe.AuthenticationError, verify_callback, forged_response, token, process_balance_info
@@ -239,6 +242,8 @@ class TestMpesaSettings(PaymentsTestSuite):
 			pluck="name",
 		)
 
+		integration_req_id = integration_req_ids[0]
+
 		# forged callback without the token sent with the stk push must not change anything
 		forged_response = get_payment_callback_payload(
 			Amount=500, CheckoutRequestID=integration_req_id, MpesaReceiptNumber="FAKE12345"
@@ -278,16 +283,17 @@ class TestMpesaSettings(PaymentsTestSuite):
 			frappe.db.get_value("POS Invoice", pos_invoice.name, "mpesa_receipt_number"), "LGR7OWQX0R"
 		)
 
+		frappe.db.set_value("Customer", "_Test Customer", "default_currency", "")
 		integration_request.delete()
 		pr.reload()
 		pr.cancel()
 		pr.delete()
-		pos_invoice.delete()
+		pos_invoice.cancel()
+		# pos_invoice.delete() @dokos: submitted documents cannot be deleted
 
-	@PaymentsTestSuite.change_settings(
-		"Accounts Settings", {"allow_multi_currency_invoices_against_single_party_account": 1}
-	)
-	def test_processing_of_multiple_callback_payload(self, mock_stk_push, mock_get_account_balance):
+	def test_forged_callback_rejected_when_query_unconfirmed(self, mock_stk_push, mock_get_account_balance):
+		"""@dokos: a success callback that Safaricom's STK Push Query does not confirm must not mark
+		the invoice paid, even when it carries a valid callback token."""
 		callback_tokens = {}
 		mock_stk_push.side_effect = mock_stk_push_response(callback_tokens)
 
@@ -330,7 +336,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 			"payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.confirm_stk_payment",
 			return_value=False,
 		):
-			verify_transaction(**callback_response)
+			verify_callback(callback_response, callback_tokens[integration_req_id])
 
 		integration_request = frappe.get_doc("Integration Request", integration_req_id)
 		# The unconfirmed callback must be marked failed and must not have submitted the invoice.
@@ -344,7 +350,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pr.cancel()
 		pr.delete()
 
-	def test_confirm_stk_payment(self):
+	def test_confirm_stk_payment(self, mock_stk_push, mock_get_account_balance):
 		"""confirm_stk_payment returns True only for a ResultCode 0 from the STK Push Query, and
 		False for any other result, a query error, or a non-Mpesa gateway."""
 		with patch(
@@ -366,7 +372,10 @@ class TestMpesaSettings(PaymentsTestSuite):
 		self.assertFalse(confirm_stk_payment("Stripe-Stripe", "ws_CO_x"))
 
 	@unittest.skip("Skipped until MPesa is fully compatible with Dokos")
-	def test_processing_of_multiple_callback_payload(self):
+	def test_processing_of_multiple_callback_payload(self, mock_stk_push, mock_get_account_balance):
+		callback_tokens = {}
+		mock_stk_push.side_effect = mock_stk_push_response(callback_tokens)
+
 		create_opening_entry(self.pos_profile, frappe.session.user)
 		frappe.db.set_single_value("POS Settings", "invoice_type", "POS Invoice")
 		mpesa_account = frappe.db.get_value(
