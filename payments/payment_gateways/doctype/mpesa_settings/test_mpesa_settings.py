@@ -12,13 +12,13 @@ from erpnext.accounts.doctype.pos_opening_entry.test_pos_opening_entry import cr
 from erpnext.accounts.doctype.pos_profile.test_pos_profile import make_pos_profile
 from erpnext.stock.doctype.item.test_item import make_item
 
-from payments.tests.utils import PaymentsTestSuite
 from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import (
 	confirm_stk_payment,
 	create_mode_of_payment,
 	process_balance_info,
 	verify_transaction,
 )
+from payments.tests.utils import PaymentsTestSuite
 
 
 class TestMpesaSettings(PaymentsTestSuite):
@@ -69,6 +69,9 @@ class TestMpesaSettings(PaymentsTestSuite):
 		for x in frappe.db.get_all("POS Opening Entry", filters={"docstatus": 1}):
 			frappe.get_doc("POS Opening Entry", x.name).cancel()
 		frappe.db.sql("delete from `tabMpesa Settings`")
+		# mpesa settings adds this pos invoice only field to pos settings, so remove it before
+		# the invoice type is restored, else pos settings fails to validate for sales invoice
+		frappe.db.delete("POS Field", {"parent": "POS Settings", "fieldname": "request_for_payment"})
 		frappe.db.sql("delete from `tabIntegration Request` where integration_request_service = 'Mpesa'")
 		frappe.db.delete("POS Opening Entry")  # @dokos
 
