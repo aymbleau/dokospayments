@@ -15,8 +15,15 @@ Braintree checkout (templates/pages/braintree_checkout.*, templates/includes/bra
   liability shifted or could shift (origin 336e373)              -> HERE (TestDokosBraintreeCheckout)
 - PayPal in vault flow, only when enabled on the merchant        -> HERE (TestDokosBraintreeCheckout)
 - Required billing fields gate the submit button                 -> inline // @dokos in templates/includes/braintree_checkout.js
+
+Mpesa (payment_gateways/doctype/mpesa_settings)
+- STK callback re-queried with the STK Push Query on top of the
+  upstream callback token (origin 5dfb1ed)                       -> HERE (TestDokosMpesaCallback)
+                                                                    + test_mpesa_settings.test_forged_callback_rejected_when_query_unconfirmed
 """
 
+import ast
+import inspect
 from pathlib import Path
 
 import frappe
@@ -46,3 +53,29 @@ class TestDokosBraintreeCheckout(FrappeTestCase):
 		js = _read_template("includes/braintree_checkout.js")
 		self.assertIn("gatewayConfiguration.paypalEnabled", js)
 		self.assertIn("createPayment({ flow: 'vault' })", js)
+
+
+class TestDokosMpesaCallback(FrappeTestCase):
+	"""@dokos: an Mpesa STK callback is confirmed with Safaricom even when its callback token is valid."""
+
+	def test_verify_transaction_checks_the_token_and_queries_safaricom(self):
+		from payments.payment_gateways.doctype.mpesa_settings.mpesa_settings import verify_transaction
+
+		source = inspect.getsource(verify_transaction)
+		self.assertIn("validate_callback_token(", source)
+		self.assertIn("confirm_stk_payment(", source)
+
+	def test_query_guard_test_is_not_shadowed(self):
+		# a port once renamed this test into a duplicate name, so another method shadowed it silently
+		test_file = Path(
+			frappe.get_app_path(
+				"payments", "payment_gateways", "doctype", "mpesa_settings", "test_mpesa_settings.py"
+			)
+		)
+		tree = ast.parse(test_file.read_text())
+		test_class = next(
+			node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "TestMpesaSettings"
+		)
+		names = [node.name for node in test_class.body if isinstance(node, ast.FunctionDef)]
+		self.assertIn("test_forged_callback_rejected_when_query_unconfirmed", names)
+		self.assertEqual(len(names), len(set(names)), "duplicate test method names shadow each other")
