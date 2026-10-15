@@ -2,6 +2,8 @@
 # For license information, please see license.txt
 
 
+import hashlib
+import hmac
 from json import dumps, loads
 
 import frappe
@@ -53,7 +55,10 @@ class MpesaSettings(Document):
 
 		for i, amount in enumerate(request_amounts):
 			args.request_amount = amount
-			response = frappe._dict(generate_stk_push(**args))
+			# Mpesa callbacks are unsigned, so a secret token in the callback url authenticates them
+			callback_token = frappe.generate_hash()
+			args.callback_token_hash = get_callback_token_hash(callback_token)
+			response = frappe._dict(generate_stk_push(callback_token=callback_token, **args))
 			self.handle_api_response("CheckoutRequestID", args, response)
 
 	def split_request_amount_according_to_transaction_limit(self, args):
@@ -78,11 +83,15 @@ class MpesaSettings(Document):
 
 	@frappe.whitelist()
 	def get_account_balance_info(self):
+		callback_token = frappe.generate_hash()
 		payload = dict(
-			reference_doctype="Mpesa Settings", reference_docname=self.name, doc_details=vars(self)
+			reference_doctype="Mpesa Settings",
+			reference_docname=self.name,
+			doc_details=vars(self),
+			callback_token_hash=get_callback_token_hash(callback_token),
 		)
 
-		response = frappe._dict(get_account_balance(payload))
+		response = frappe._dict(get_account_balance(payload, callback_token=callback_token))
 		self.handle_api_response("ConversationID", payload, response)
 
 	def handle_api_response(self, global_id, request_dict, response):
@@ -110,6 +119,7 @@ def generate_stk_push(**kwargs):
 		callback_url = (
 			get_request_site_address(True)
 			+ "/api/method/payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.verify_transaction"
+			+ f"?token={args.callback_token}"
 		)
 
 		mpesa_settings = frappe.get_doc("Mpesa Settings", args.payment_gateway[6:])
@@ -153,6 +163,8 @@ class MpesaPaymentNotConfirmed(Exception):
 	"""Raised internally when Safaricom's STK Push Query does not confirm a callback."""
 
 
+# @dokos: upstream authenticates callbacks with the callback url token only (#262); dokos also
+# re-queries Safaricom (origin 9422beb), because a valid token does not prove the payment went through.
 def confirm_stk_payment(payment_gateway, checkout_id):
 	"""Independently confirm an STK payment with Safaricom's STK Push Query API.
 
@@ -200,6 +212,12 @@ def verify_transaction(**kwargs):
 
 	integration_request = frappe.get_doc("Integration Request", checkout_id)
 	transaction_data = frappe._dict(loads(integration_request.data))
+	validate_callback_token(transaction_data.callback_token_hash)
+
+	# a callback replayed after the transaction is settled must not change it
+	if integration_request.status != "Queued":
+		return
+
 	total_paid = 0  # for multiple integration request made against a pos invoice
 	success = False  # for reporting successfull callback to point of sale ui
 
@@ -210,6 +228,7 @@ def verify_transaction(**kwargs):
 					integration_request.reference_doctype, integration_request.reference_docname
 				)
 
+				# @dokos: keep this gate even with the callback token check above (origin 9422beb).
 				# The STK callback endpoint is unauthenticated, so the callback body alone must never be
 				# trusted to mark an invoice paid. Independently confirm the payment with Safaricom's STK
 				# Push Query API before acting on it — a forged POST, even with a valid CheckoutRequestID,
@@ -276,6 +295,20 @@ def verify_transaction(**kwargs):
 	)
 
 
+def get_callback_token_hash(token):
+	return hashlib.sha256(token.encode()).hexdigest()
+
+
+def validate_callback_token(token_hash):
+	"""Reject a callback that does not carry the token sent in the callback url of its request."""
+	request = getattr(frappe.local, "request", None)
+	# the callback body is json, so the query string is not part of form_dict
+	token = request.args.get("token") if request else None
+
+	if not (token and token_hash and hmac.compare_digest(get_callback_token_hash(token), token_hash)):
+		frappe.throw(_("Invalid callback token"), frappe.AuthenticationError)
+
+
 def get_completed_integration_requests_info(reference_doctype, reference_docname, checkout_id):
 	output_of_other_completed_requests = frappe.get_all(
 		"Integration Request",
@@ -301,7 +334,7 @@ def get_completed_integration_requests_info(reference_doctype, reference_docname
 	return mpesa_receipts, completed_payments
 
 
-def get_account_balance(request_payload):
+def get_account_balance(request_payload, callback_token):
 	"""Call account balance API to send the request to the Mpesa Servers."""
 	try:
 		mpesa_settings = frappe.get_doc("Mpesa Settings", request_payload.get("reference_docname"))
@@ -315,6 +348,7 @@ def get_account_balance(request_payload):
 		callback_url = (
 			get_request_site_address(True)
 			+ "/api/method/payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.process_balance_info"
+			+ f"?token={callback_token}"
 		)
 
 		return connector.get_balance(
@@ -341,11 +375,11 @@ def process_balance_info(**kwargs):
 		frappe.throw(_("Invalid Conversation ID"))
 
 	request = frappe.get_doc("Integration Request", conversation_id)
+	transaction_data = frappe._dict(loads(request.data))
+	validate_callback_token(transaction_data.callback_token_hash)
 
 	if request.status == "Completed":
 		return
-
-	transaction_data = frappe._dict(loads(request.data))
 
 	if account_balance_response["ResultCode"] == 0:
 		try:
