@@ -163,6 +163,8 @@ class MpesaPaymentNotConfirmed(Exception):
 	"""Raised internally when Safaricom's STK Push Query does not confirm a callback."""
 
 
+# @dokos: upstream authenticates callbacks with the callback url token only (#262); dokos also
+# re-queries Safaricom (origin 9422beb), because a valid token does not prove the payment went through.
 def confirm_stk_payment(payment_gateway, checkout_id):
 	"""Independently confirm an STK payment with Safaricom's STK Push Query API.
 
@@ -226,6 +228,7 @@ def verify_transaction(**kwargs):
 					integration_request.reference_doctype, integration_request.reference_docname
 				)
 
+				# @dokos: keep this gate even with the callback token check above (origin 9422beb).
 				# The STK callback endpoint is unauthenticated, so the callback body alone must never be
 				# trusted to mark an invoice paid. Independently confirm the payment with Safaricom's STK
 				# Push Query API before acting on it — a forged POST, even with a valid CheckoutRequestID,

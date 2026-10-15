@@ -17,6 +17,11 @@ Braintree checkout (templates/pages/braintree_checkout.*, templates/includes/bra
 - Required billing fields gate the submit button                 -> inline // @dokos in templates/includes/braintree_checkout.js
 - v2 page rendered from the Payment Session Log (?psl=)          -> test_braintree_controller.py
                                                                     (test_return_page_context_comes_from_the_session)
+
+Mpesa (payment_gateways/doctype/mpesa_settings)
+- STK callback re-queried with the STK Push Query API, also when
+  the callback url token is valid (origin 9422beb)               -> test_mpesa_settings.py
+                                                                    (test_forged_callback_rejected_when_query_unconfirmed)
 """
 
 from pathlib import Path

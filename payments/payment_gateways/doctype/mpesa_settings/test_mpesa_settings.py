@@ -273,10 +273,12 @@ class TestMpesaSettings(PaymentsTestSuite):
 
 	def test_forged_callback_rejected_when_query_unconfirmed(self, mock_stk_push, mock_get_account_balance):
 		"""A success callback that Safaricom's STK Push Query does not confirm must not mark the
-		invoice paid — this is the guard against forged/unauthenticated callbacks."""
-		mock_stk_push.side_effect = lambda **kwargs: get_payment_request_response_payload(
-			kwargs["request_amount"]
-		)
+		invoice paid — this is the guard against forged/unauthenticated callbacks.
+
+		@dokos: the callback carries a valid token, so only the STK Push Query gate can stop it. The
+		token proves the callback url leaked to nobody, not that the payment went through."""
+		callback_tokens = {}
+		mock_stk_push.side_effect = mock_stk_push_response(callback_tokens)
 
 		create_opening_entry(self.pos_profile, frappe.session.user)
 		mpesa_account = frappe.db.get_value(
@@ -315,7 +317,7 @@ class TestMpesaSettings(PaymentsTestSuite):
 			"payments.payment_gateways.doctype.mpesa_settings.mpesa_settings.confirm_stk_payment",
 			return_value=False,
 		):
-			verify_transaction(**callback_response)
+			verify_callback(callback_response, callback_tokens[integration_req_id])
 
 		integration_request = frappe.get_doc("Integration Request", integration_req_id)
 		# The unconfirmed callback must be marked failed and must not have submitted the invoice.
