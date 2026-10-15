@@ -527,7 +527,27 @@ class TestMpesaSettings(PaymentsTestSuite):
 		pr.reload()
 		pr.cancel()
 		pr.delete()
-		# pos_invoice.delete() @dokos
+		pos_invoice.delete()
+
+
+def mock_stk_push_response(callback_tokens):
+	"""Mock the stk push API and record the callback token sent for each checkout request."""
+
+	def stk_push(**kwargs):
+		response = get_payment_request_response_payload(kwargs["request_amount"])
+		callback_tokens[response["CheckoutRequestID"]] = kwargs.get("callback_token")
+		return response
+
+	return stk_push
+
+
+def verify_callback(callback_response, token, handler=verify_transaction):
+	"""Call the callback handler as if the request came to the callback url with the token."""
+	set_request(method="POST", query_string={"token": token} if token else None)
+	try:
+		handler(**callback_response)
+	finally:
+		del frappe.local.request
 
 
 def mock_stk_push_response(callback_tokens):
