@@ -497,30 +497,10 @@ class StripeSettings(PaymentGatewayController):
 	def get_payment_intent_from_reference(self, reference=None):
 		return self.get_processed_payment_intent(reference) if reference else {}
 
-	def get_payment_intent_status(self, payment_intent):
-		status = "Pending"
-		if payment_intent.get("status") in PAYMENT_STATUSES["success"]:
-			status = "Paid"
-		elif payment_intent.get("status") in PAYMENT_STATUSES["failure"]:
-			status = "Failed"
-
-		return status
-
-	def register_customer(self, stripe_customer, payment_method, payment_method_id, customer):
-		payment_gateway = frappe.db.get_value(
-			"Payment Gateway",
-			dict(gateway_settings="Stripe Settings", gateway_controller=self.name, disabled=0),
-		)
-
-		existing_references = frappe.get_all(
-			"Payment Gateways References",
-			filters={
-				"parenttype": "Customer",
-				"parent": customer,
-				"payment_gateway": payment_gateway,
-			},
-			fields=["customer_id", "payment_method", "payment_method_id", "name"],
-		)
+		if redirect_message:
+			redirect_url += ("&" if "?" in redirect_url else "?") + urlencode(
+				{"redirect_message": redirect_message}
+			)
 
 		for row in existing_references:
 			if not (
