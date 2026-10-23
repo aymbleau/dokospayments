@@ -451,9 +451,9 @@ class MicrocksPaymentTestCase(IntegrationTestCase):
 		from erpnext.accounts.doctype.account.test_account import create_account
 
 		cls.cost_center = frappe.db.get_value("Company", COMPANY, "cost_center")
-		cls.receivable_account = frappe.db.get_value(
-			"Account", {"company": COMPANY, "account_type": "Receivable", "is_group": 0}, "name"
-		)
+		# The company's own receivable account: any "Receivable" leaf can be in another currency
+		# (erpnext's test records add "Advance Received USD"), which a EUR invoice refuses.
+		cls.receivable_account = frappe.get_cached_value("Company", COMPANY, "default_receivable_account")
 		cls.income_account = frappe.db.get_value(
 			"Account", {"company": COMPANY, "account_type": "Income Account", "is_group": 0}, "name"
 		)

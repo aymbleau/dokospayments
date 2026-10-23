@@ -18,6 +18,15 @@ Braintree checkout (templates/pages/braintree_checkout.*, templates/includes/bra
 - v2 page rendered from the Payment Session Log (?psl=)          -> test_braintree_controller.py
                                                                     (test_return_page_context_comes_from_the_session)
 
+Stripe (payment_gateways/doctype/stripe_settings) — a dokos rewrite, not upstream's controller
+- get_payment_intent_status maps an intent to Paid/Failed/Pending
+  (called by stripe_controller.py and the v1 return page)        -> HERE (TestDokosStripeSettings)
+- register_customer saves the Stripe customer and payment method
+  on the Customer (webhooks, www/me.py)                          -> HERE (TestDokosStripeSettings)
+- finalize_request is inherited from PaymentGatewayController;
+  redirect_message opens the query string when it is first
+  (frappe/payments#278, ported into payments/utils/utils.py)     -> HERE (TestDokosStripeSettings)
+
 Mpesa (payment_gateways/doctype/mpesa_settings)
 - STK callback re-queried with the STK Push Query API, also when
   the callback url token is valid (origin 9422beb)               -> test_mpesa_settings.py
@@ -32,6 +41,31 @@ from frappe.tests.utils import FrappeTestCase
 
 def _read_template(relative_path):
 	return Path(frappe.get_app_path("payments", "templates", relative_path)).read_text()
+
+
+class TestDokosStripeSettings(FrappeTestCase):
+	"""@dokos: an upstream port of Stripe Settings must not replace the dokos controller."""
+
+	def test_payment_intent_status_maps_to_the_payment_state(self):
+		settings = frappe.new_doc("Stripe Settings")
+		self.assertEqual(settings.get_payment_intent_status({"status": "succeeded"}), "Paid")
+		self.assertEqual(settings.get_payment_intent_status({"status": "canceled"}), "Failed")
+		self.assertEqual(settings.get_payment_intent_status({"status": "processing"}), "Pending")
+
+	def test_customer_registration_is_kept(self):
+		settings = frappe.new_doc("Stripe Settings")
+		self.assertTrue(callable(getattr(settings, "register_customer", None)))
+
+	def test_finalize_request_is_the_shared_one(self):
+		from payments.utils.utils import PaymentGatewayController
+
+		settings = frappe.new_doc("Stripe Settings")
+		self.assertIs(type(settings).finalize_request, PaymentGatewayController.finalize_request)
+		settings.data = frappe._dict(redirect_message="Card declined")
+		settings.integration_request = frappe._dict(status="Failed")
+		self.assertEqual(
+			settings.finalize_request()["redirect_to"], "/payment-failed?redirect_message=Card+declined"
+		)
 
 
 class TestDokosBraintreeCheckout(FrappeTestCase):
