@@ -473,8 +473,29 @@ class StripeSettings(PaymentGatewayController):
 				)
 				frappe.db.commit()  # To fix: Can currently be called from a GET method
 
-		if redirect_to:
-			redirect_url += ("&" if "?" in redirect_url else "?") + urlencode({"redirect_to": redirect_to})
+		if not reference_no and payment_request_doc.get("transaction_reference"):
+			reference_no = payment_request_doc.transaction_reference
+
+		elif not reference_no and payment_request_doc.get("reference_no"):
+			reference_no = payment_request_doc.reference_no
+
+		# payment_request_doc.run_method("on_payment_authorized", status=status, reference_no=reference_no)
+
+		if status == "Paid":
+			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
+		elif status == "Pending":
+			# The payment is still processing (e.g. an asynchronous method such as a SEPA debit,
+			# or a PaymentIntent left in `processing`). This is not a failure: the outcome will be
+			# finalised by the Stripe webhook / reconciliation poller. Redirect without recursing —
+			# the previous self-call never terminated while the intent stayed pending.
+			frappe.local.flags.redirect_location = self.redirect_url or "payment-success"
+		else:
+			frappe.local.flags.redirect_location = self.failure_redirect_url or "payment-failed"
+
+		raise frappe.Redirect
+
+	def get_payment_intent_from_reference(self, reference=None):
+		return self.get_processed_payment_intent(reference) if reference else {}
 
 	def get_payment_intent_status(self, payment_intent):
 		status = "Pending"

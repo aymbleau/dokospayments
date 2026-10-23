@@ -38,7 +38,9 @@ class PaymentGatewayController(Document):
 			redirect_url = "/payment-failed"
 
 		if redirect_to and redirect_to != "no-redirection":
-			redirect_url += "?" + urlencode({"redirect_to": redirect_to})
+			# @dokos: upstream fixed this in StripeSettings.finalize_request (frappe/payments#284);
+			# in dokos, Stripe and the other gateways inherit this shared method instead.
+			redirect_url += ("&" if "?" in redirect_url else "?") + urlencode({"redirect_to": redirect_to})
 		if redirect_message:
 			redirect_url += "&" + urlencode({"redirect_message": redirect_message})
 
