@@ -16,6 +16,15 @@ Braintree checkout (templates/pages/braintree_checkout.*, templates/includes/bra
 - PayPal in vault flow, only when enabled on the merchant        -> HERE (TestDokosBraintreeCheckout)
 - Required billing fields gate the submit button                 -> inline // @dokos in templates/includes/braintree_checkout.js
 
+Stripe (payment_gateways/doctype/stripe_settings) — a dokos rewrite, not upstream's controller
+- on_payment_success sends a still-processing (Pending) intent to
+  the success page without recursing (origin d7f6f39)            -> HERE (TestDokosStripeSettings)
+- get_payment_intent_from_reference / get_payment_intent_status /
+  register_customer kept (return page, stripe_controller.py)     -> HERE (TestDokosStripeSettings)
+- finalize_request is inherited from PaymentGatewayController;
+  redirect_to joins with "&" when the url has a query string
+  (frappe/payments#284, ported into payments/utils/utils.py)     -> HERE (TestDokosStripeSettings)
+
 Mpesa (payment_gateways/doctype/mpesa_settings)
 - STK callback re-queried with the STK Push Query on top of the
   upstream callback token (origin 5dfb1ed)                       -> HERE (TestDokosMpesaCallback)
@@ -25,6 +34,8 @@ Mpesa (payment_gateways/doctype/mpesa_settings)
 import ast
 import inspect
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -32,6 +43,44 @@ from frappe.tests.utils import FrappeTestCase
 
 def _read_template(relative_path):
 	return Path(frappe.get_app_path("payments", "templates", relative_path)).read_text()
+
+
+class TestDokosStripeSettings(FrappeTestCase):
+	"""@dokos: an upstream port of Stripe Settings must not replace the dokos controller."""
+
+	def test_controller_methods_are_kept(self):
+		settings = frappe.new_doc("Stripe Settings")
+		for method in ("get_payment_intent_from_reference", "get_payment_intent_status", "register_customer"):
+			self.assertTrue(callable(getattr(settings, method, None)), method)
+		self.assertEqual(settings.get_payment_intent_status({"status": "succeeded"}), "Paid")
+
+	def test_pending_return_goes_to_the_success_page(self):
+		settings = frappe.new_doc("Stripe Settings")
+		settings.redirect_url, settings.failure_redirect_url = "/paid", "/failed"
+		payment_request = frappe._dict(status="Requested", transaction_reference="pi_test", customer=None)
+		with (
+			patch("frappe.get_doc", return_value=payment_request),
+			patch.object(
+				settings,
+				"get_payment_intent_from_reference",
+				return_value={"id": "pi_test", "status": "processing"},
+			),
+			self.assertRaises(frappe.Redirect),
+		):
+			settings.on_payment_success("Payment Request", "_test-pr")
+		self.assertEqual(frappe.local.flags.redirect_location, "/paid")
+
+	def test_redirect_to_joins_an_existing_query_string(self):
+		from payments.utils.utils import PaymentGatewayController
+
+		settings = frappe.new_doc("Stripe Settings")
+		self.assertIs(type(settings).finalize_request, PaymentGatewayController.finalize_request)
+		settings.redirect_url = "/thanks?ref=1"
+		settings.data = frappe._dict(redirect_to="/orders")
+		settings.flags.status_changed_to = "Completed"
+		settings.reference_document = SimpleNamespace(run_method=lambda *args: None)
+		settings.integration_request = frappe._dict(status="Completed")
+		self.assertEqual(settings.finalize_request()["redirect_to"], "/thanks?ref=1&redirect_to=%2Forders")
 
 
 class TestDokosBraintreeCheckout(FrappeTestCase):
