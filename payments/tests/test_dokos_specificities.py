@@ -24,6 +24,8 @@ Stripe (payment_gateways/doctype/stripe_settings) — a dokos rewrite, not upstr
 - finalize_request is inherited from PaymentGatewayController;
   redirect_to joins with "&" when the url has a query string
   (frappe/payments#284, ported into payments/utils/utils.py)     -> HERE (TestDokosStripeSettings)
+- redirect_message opens the query string when it is first
+  (frappe/payments#278, ported into payments/utils/utils.py)     -> HERE (TestDokosStripeSettings)
 
 Mpesa (payment_gateways/doctype/mpesa_settings)
 - STK callback re-queried with the STK Push Query on top of the
@@ -81,6 +83,14 @@ class TestDokosStripeSettings(FrappeTestCase):
 		settings.reference_document = SimpleNamespace(run_method=lambda *args: None)
 		settings.integration_request = frappe._dict(status="Completed")
 		self.assertEqual(settings.finalize_request()["redirect_to"], "/thanks?ref=1&redirect_to=%2Forders")
+
+	def test_redirect_message_opens_the_query_string(self):
+		settings = frappe.new_doc("Stripe Settings")
+		settings.data = frappe._dict(redirect_message="Card declined")
+		settings.integration_request = frappe._dict(status="Failed")
+		self.assertEqual(
+			settings.finalize_request()["redirect_to"], "/payment-failed?redirect_message=Card+declined"
+		)
 
 
 class TestDokosBraintreeCheckout(FrappeTestCase):
