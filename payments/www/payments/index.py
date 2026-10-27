@@ -6,6 +6,8 @@ import frappe
 from frappe import _
 from frappe.utils import fmt_money, get_url
 
+from payments.utils.settled import already_paid_redirect, is_already_paid
+
 ICON_MAP = {
 	"Bank Draft": "fas fa-file-invoice",
 	"Cash": "fas fa-money-bill-alt",
@@ -50,6 +52,10 @@ def get_context(context):
 
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
+
+	if is_already_paid(reference_document.doctype, reference_document.name):
+		frappe.local.flags.redirect_location = already_paid_redirect()
+		raise frappe.Redirect
 
 	if len(context.enabled_mode_of_payments) == 1:
 		if payment_url := get_payment_url(
@@ -97,6 +103,9 @@ def get_modes_of_payment(company=None, gateway=None):
 # Public portal endpoint: a guest paying via a payment link picks a mode of payment here.
 @frappe.whitelist(allow_guest=True)  # nosemgrep
 def get_payment_url(reference_doctype: str, reference_name: str, mode_of_payment: str):
+	if is_already_paid(reference_doctype, reference_name):
+		return already_paid_redirect()
+
 	reference_document = frappe.get_doc(reference_doctype, reference_name)
 	payment_gateway = None
 	modes_of_payment = get_modes_of_payment(reference_document.get("company"))
@@ -142,11 +151,7 @@ def get_payment_url(reference_doctype: str, reference_name: str, mode_of_payment
 		from payments.controllers import PaymentController
 
 		if _already_paid_by_open_attempt(reference_doctype, reference_name):
-			return frappe.redirect_to_message(
-				_("Payment already received"),
-				_("We have already received a payment for this request. There is nothing left to pay."),
-				context=dict(primary_action="/me", primary_label=_("My Account"), fullpage=True),
-			)
+			return already_paid_redirect()
 
 		tx_data = reference_document.get_tx_data()
 		tx_data.mode_of_payment = mode_of_payment
