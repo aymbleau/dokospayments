@@ -47,10 +47,12 @@ class TestPaymentPageGuard(FrappeTestCase):
 		self.assertEqual(frappe.local.flags.redirect_location, "https://gateway.test/checkout")
 
 	def test_get_payment_url_refuses_paid_request(self):
-		with _payment_request("Paid"), patch("frappe.get_doc") as get_doc:
-			url = index.get_payment_url("Payment Request", PR, "Credit Card")
+		doc = MagicMock(doctype="Payment Request", docstatus=1)
+		doc.name = PR
+		with _payment_request("Paid"), patch("frappe.get_doc", return_value=doc):
+			url = index.get_payment_url(mode_of_payment="Card", link=PR)
 
-		get_doc.assert_not_called()
+		doc.db_set.assert_not_called()
 		self.assertIn("/message", url)
 
 
@@ -90,7 +92,7 @@ def _portal(payment_key):
 			index, "get_modes_of_payment", return_value=[frappe._dict(name="Card", payment_gateway="gw")]
 		),
 		patch.object(
-			index, "get_payment_url", return_value="https://gateway.test/checkout"
+			index, "_get_payment_url", return_value="https://gateway.test/checkout"
 		) as get_payment_url,
 		patch("frappe.db.commit"),
 	):

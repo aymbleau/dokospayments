@@ -12,6 +12,9 @@ frappe.ready(() => {
 		frappe.call({
 			method: "payments.www.payments.index.get_payment_url",
 			args: {
+				// The payment key identifies the document server side: doctype and name alone are
+				// only honoured for a document the user may read.
+				link: new URLSearchParams(window.location.search).get("link"),
 				reference_doctype: button.getAttribute("data-reference_doctype"),
 				reference_name: button.getAttribute("data-reference_name"),
 				mode_of_payment: button.getAttribute("data-mode-of-payment")
