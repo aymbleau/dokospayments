@@ -23,32 +23,15 @@ def get_context(context):
 	context.show_sidebar = False
 
 	context.enabled_mode_of_payments = []
-	reference_document = None
-
-	if frappe.form_dict.link and frappe.db.exists("Payment Request", dict(payment_key=frappe.form_dict.link)):
-		reference_document = frappe.get_doc("Payment Request", dict(payment_key=frappe.form_dict.link))
-	elif all(k in frappe.form_dict for k in ("reference_doctype", "reference_name")):
-		reference_document = frappe.get_doc(
-			frappe.form_dict.reference_doctype, frappe.form_dict.reference_name
-		)
-
-	if not reference_document or reference_document.docstatus != 1:
+	reference_document = get_reference_document(
+		link=frappe.form_dict.link,
+		reference_doctype=frappe.form_dict.reference_doctype,
+		reference_name=frappe.form_dict.reference_name,
+	)
+	if not reference_document:
 		return
 
-	if reference_document:
-		gateway = None
-		if reference_document.get("payment_gateway"):
-			gateway = reference_document.payment_gateway
-		elif reference_document.get("mode_of_payment"):
-			gateway = frappe.db.get_value(
-				"Mode of Payment Account",
-				dict(parent=reference_document.get("mode_of_payment"), company=reference_document.company),
-				"payment_gateway",
-			)
-
-		context.enabled_mode_of_payments = get_modes_of_payment(
-			company=reference_document.company, gateway=gateway
-		)
+	context.enabled_mode_of_payments = get_allowed_modes_of_payment(reference_document)
 
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
@@ -58,11 +41,7 @@ def get_context(context):
 		raise frappe.Redirect
 
 	if len(context.enabled_mode_of_payments) == 1:
-		if payment_url := get_payment_url(
-			reference_doctype=reference_document.doctype,
-			reference_name=reference_document.name,
-			mode_of_payment=context.enabled_mode_of_payments[0].name,
-		):
+		if payment_url := _get_payment_url(reference_document, context.enabled_mode_of_payments[0].name):
 			# Single-mode auto-redirect on a GET portal request.
 			frappe.db.commit()  # nosemgrep
 			frappe.local.flags.redirect_location = payment_url
@@ -74,6 +53,53 @@ def get_context(context):
 	if amount := reference_document.get("grand_total") or reference_document.get("amount"):
 		context.formattedAmount = fmt_money(amount, currency=reference_document.get("currency"))
 	context.icon_map = ICON_MAP
+
+
+def get_reference_document(link=None, reference_doctype=None, reference_name=None):
+	"""Return the submitted document a payment page may act on, or None.
+
+	A payment link carries the secret payment key of a Payment Request. A reference doctype and name
+	are only accepted when the current user may read that document.
+	"""
+	reference_document = None
+	if link:
+		if not isinstance(link, str):
+			return None
+		if name := frappe.db.exists("Payment Request", {"payment_key": link}):
+			reference_document = frappe.get_doc("Payment Request", name)
+	elif reference_doctype and reference_name:
+		if not isinstance(reference_doctype, str) or not isinstance(reference_name, str):
+			return None
+		if not frappe.db.exists("DocType", reference_doctype) or not frappe.db.exists(
+			reference_doctype, reference_name
+		):
+			return None
+		reference_document = frappe.get_doc(reference_doctype, reference_name)
+		if not (
+			frappe.has_permission(reference_doctype, "read", reference_document)
+			or frappe.has_website_permission(reference_document)
+		):
+			return None
+
+	if not reference_document or reference_document.docstatus != 1:
+		return None
+
+	return reference_document
+
+
+def get_allowed_modes_of_payment(reference_document):
+	"""Modes of payment offered for this document, limited to its gateway when one is set."""
+	gateway = None
+	if reference_document.get("payment_gateway"):
+		gateway = reference_document.payment_gateway
+	elif reference_document.get("mode_of_payment"):
+		gateway = frappe.db.get_value(
+			"Mode of Payment Account",
+			dict(parent=reference_document.get("mode_of_payment"), company=reference_document.company),
+			"payment_gateway",
+		)
+
+	return get_modes_of_payment(company=reference_document.get("company"), gateway=gateway)
 
 
 def get_modes_of_payment(company=None, gateway=None):
@@ -102,17 +128,35 @@ def get_modes_of_payment(company=None, gateway=None):
 
 # Public portal endpoint: a guest paying via a payment link picks a mode of payment here.
 @frappe.whitelist(allow_guest=True)  # nosemgrep
-def get_payment_url(reference_doctype: str, reference_name: str, mode_of_payment: str):
+def get_payment_url(
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+	mode_of_payment: str | None = None,
+	link: str | None = None,
+):
+	"""Start the payment of the document behind a payment page with the chosen mode of payment.
+
+	The document is resolved like the page does: from the payment key in ``link``, or from a
+	reference the current user may read. A doctype and name alone are not enough.
+	"""
+	reference_document = get_reference_document(link, reference_doctype, reference_name)
+	if not reference_document:
+		frappe.throw(_("This payment link is not valid."), frappe.PermissionError)
+
+	return _get_payment_url(reference_document, mode_of_payment)
+
+
+def _get_payment_url(reference_document, mode_of_payment: str):
+	reference_doctype, reference_name = reference_document.doctype, reference_document.name
 	if is_already_paid(reference_doctype, reference_name):
 		return already_paid_redirect()
 
-	reference_document = frappe.get_doc(reference_doctype, reference_name)
-	payment_gateway = None
-	modes_of_payment = get_modes_of_payment(reference_document.get("company"))
-	if payment_gateways := [
-		mop.get("payment_gateway") for mop in modes_of_payment if mop.name == mode_of_payment
-	]:
-		payment_gateway = payment_gateways[0]
+	modes_of_payment = get_allowed_modes_of_payment(reference_document)
+	allowed = [mop for mop in modes_of_payment if mop.name == mode_of_payment]
+	if not allowed:
+		frappe.throw(_("This payment method is not available for this payment."), frappe.PermissionError)
+
+	payment_gateway = allowed[0].get("payment_gateway")
 
 	if frappe.get_meta(reference_doctype).has_field("mode_of_payment"):
 		reference_document.db_set("mode_of_payment", mode_of_payment)
