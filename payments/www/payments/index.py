@@ -6,6 +6,8 @@ import frappe
 from frappe import _
 from frappe.utils import fmt_money, get_url
 
+from payments.utils.settled import already_paid_redirect, is_already_paid
+
 ICON_MAP = {
 	"Bank Draft": "fas fa-file-invoice",
 	"Cash": "fas fa-money-bill-alt",
@@ -51,6 +53,10 @@ def get_context(context):
 	if hasattr(reference_document, "get_payment_status"):
 		reference_document.run_method("get_payment_status")
 
+	if is_already_paid(reference_document.doctype, reference_document.name):
+		frappe.local.flags.redirect_location = already_paid_redirect()
+		raise frappe.Redirect
+
 	if len(context.enabled_mode_of_payments) == 1:
 		if payment_url := get_payment_url(
 			reference_doctype=reference_document.doctype,
@@ -95,6 +101,9 @@ def get_modes_of_payment(company=None, gateway=None):
 
 @frappe.whitelist(allow_guest=True)
 def get_payment_url(reference_doctype, reference_name, mode_of_payment):
+	if is_already_paid(reference_doctype, reference_name):
+		return already_paid_redirect()
+
 	reference_document = frappe.get_doc(reference_doctype, reference_name)
 	payment_gateway = None
 	modes_of_payment = get_modes_of_payment(reference_document.get("company"))
