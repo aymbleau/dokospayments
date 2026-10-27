@@ -31,6 +31,7 @@ from payments.types import (
 	SessionStates,
 	TxData,
 )
+from payments.utils.settled import already_paid_message, is_already_paid
 
 
 def _as_dict(tx_data) -> dict:
@@ -76,6 +77,11 @@ class PaymentController:
 
 		Returns ``(controller, psl_name)`` — matches ERPNext ``payment_request.py``.
 		"""
+		data = _as_dict(tx_data)
+		if is_already_paid(data.get("reference_doctype"), data.get("reference_docname")):
+			title, message = already_paid_message()
+			frappe.throw(message, title=title)
+
 		controller = cls.for_gateway(gateway)
 		psl = controller._create_psl(tx_data, gateway)
 		controller.psl = psl
