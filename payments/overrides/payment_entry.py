@@ -69,7 +69,7 @@ class PaymentRefund:
 				self.create_return_for_reference()
 
 			self.generate_refund()
-			self.generate_payments()
+			self.book_refund()
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(
@@ -88,7 +88,43 @@ class PaymentRefund:
 		self.return_doc = make_return_doc(self.reference.reference_doctype, self.reference.reference_name)
 		self.return_doc.advances = []
 		self.return_doc.flags.no_reconciliation_message_for_returns = True
+		# Inserted now so it is validated before Stancer moves money; submitted in book_refund, once
+		# we know whether Stancer refunded or voided.
 		self.return_doc.insert()
+
+	def book_refund(self):
+		if self.is_void() and self.cancel_original_payment():
+			self.submit_return(against_invoice=True)
+			return
+		self.submit_return()
+		self.generate_payments()
+
+	def is_void(self) -> bool:
+		"""Did Stancer cancel an authorisation it never captured, rather than refund money?
+
+		Only a full refund can be a void: cancelling the whole receipt for a partial one would be wrong.
+		"""
+		if flt(self.doc.total_allocated_amount) < flt(self.doc.paid_amount):
+			return False
+		return self.stancer_settings.payment_was_voided(self.doc.reference_no)
+
+	def cancel_original_payment(self) -> bool:
+		"""Cancel the receipt of money that never came in. When it cannot be cancelled (a closed period,
+		for instance), fall back to the refund entry: the books still balance."""
+		frappe.db.savepoint("void_payment")
+		try:
+			frappe.get_doc("Payment Entry", self.doc.name).cancel()
+		except frappe.ValidationError:
+			frappe.db.rollback(save_point="void_payment")
+			frappe.log_error(_("Payment void: could not cancel {0}").format(self.doc.name))
+			return False
+		return True
+
+	def submit_return(self, against_invoice: bool = False):
+		if not self.doc.references:
+			return
+		# On a void the receipt is cancelled, so the credit note settles the original invoice directly.
+		self.return_doc.update_outstanding_for_self = 0 if against_invoice else 1
 		self.return_doc.submit()
 
 
