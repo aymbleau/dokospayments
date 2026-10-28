@@ -110,6 +110,15 @@ class TestPaymentRefund(FrappeTestCase):
 		if cancel_error:
 			booked.original_payment.cancel.side_effect = cancel_error
 		return_doc = MagicMock(doctype="Sales Invoice", name="SINV-RET-0001")
+		real_get_doc = frappe.get_doc
+
+		def get_doc(doctype, *args, **kwargs):
+			# Only the receipt is mocked: frappe itself loads other documents (System Settings for
+			# nowdate()) and caches them, and a mock cannot be pickled into the cache.
+			if doctype == "Payment Entry":
+				return booked.original_payment
+			return real_get_doc(doctype, *args, **kwargs)
+
 
 		with (
 			patch.object(PaymentRefund, "validate_refund_prerequisites"),
@@ -121,7 +130,7 @@ class TestPaymentRefund(FrappeTestCase):
 				"erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry",
 				booked.get_payment_entry,
 			),
-			patch(f"{MODULE}.frappe.get_doc", return_value=booked.original_payment),
+			patch(f"{MODULE}.frappe.get_doc", side_effect=get_doc),
 			patch(f"{MODULE}.frappe.db.savepoint"),
 			patch(f"{MODULE}.frappe.db.rollback") as rollback,
 			patch(f"{MODULE}.frappe.log_error", side_effect=_record_traceback) as log_error,
