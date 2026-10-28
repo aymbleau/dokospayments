@@ -269,6 +269,14 @@ class LyraController(PaymentController):
 			comment=_("Refund of {0}").format(psl.reference_docname or psl.name),
 		)
 
+	def _refund_is_void(self, refund_result: dict) -> bool:
+		"""CancelOrRefund answers with a new CREDIT transaction for a refund, and with the original DEBIT
+		transaction, now CANCELLED, for a void."""
+		return (
+			not _is_credit(refund_result)
+			and (refund_result.get("detailedStatus") or "").upper() == "CANCELLED"
+		)
+
 	# ---- off-session charge (card on file) -------------------------------
 	def charge_saved_token(self, tx_data, token: str) -> str:
 		"""Charge a registered card off-session and settle synchronously — Lyra answers with the

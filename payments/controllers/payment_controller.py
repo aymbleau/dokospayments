@@ -429,6 +429,13 @@ class PaymentController:
 	def _refund(self, psl, amount) -> dict:
 		raise NotImplementedError
 
+	def _refund_is_void(self, refund_result: dict) -> bool:
+		"""Did ``_refund`` cancel an uncaptured authorisation instead of refunding money?
+
+		Default False: the refund is booked as money going back out. Gateways that can void override it.
+		"""
+		return False
+
 	def _fetch_payout(self, gateway_payout_id) -> dict:
 		raise NotImplementedError
 
