@@ -1,3 +1,4 @@
+import traceback
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -123,16 +124,24 @@ class TestPaymentRefund(FrappeTestCase):
 			patch(f"{MODULE}.frappe.get_doc", return_value=booked.original_payment),
 			patch(f"{MODULE}.frappe.db.savepoint"),
 			patch(f"{MODULE}.frappe.db.rollback") as rollback,
-			patch(f"{MODULE}.frappe.log_error") as log_error,
+			patch(f"{MODULE}.frappe.log_error", side_effect=_record_traceback) as log_error,
 		):
 			refund.refund()
 
 		if not cancel_error:
 			# refund() swallows errors into the log; a silent failure must not pass as success.
-			log_error.assert_not_called()
+			self.assertFalse(log_error.called, "\n".join(_record_traceback.seen))
 			rollback.assert_not_called()
 		else:
 			# Only the cancellation is undone, not the whole refund.
 			rollback.assert_called_once_with(save_point="void_payment")
 		return_doc.insert.assert_called_once()
 		return booked
+
+
+def _record_traceback(*args, **kwargs):
+	"""Keep the traceback refund() swallows, so a failing assertion shows the real error."""
+	_record_traceback.seen.append(traceback.format_exc())
+
+
+_record_traceback.seen = []
