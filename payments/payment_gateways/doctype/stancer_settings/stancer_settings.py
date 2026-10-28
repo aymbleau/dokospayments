@@ -126,6 +126,10 @@ class StancerSettings(PaymentGatewayController):
 		refunds_api = self.get_refunds_api()
 		return refunds_api.create(data=dict(**refund))
 
+	def payment_was_voided(self, payment_id) -> bool:
+		"""Stancer cancels a payment it has not captured yet instead of refunding it."""
+		return self.get_payments_api().get_one(payment_id).get("status") == "canceled"
+
 	def get_payment_url(self, **kwargs):
 		data = kwargs
 
