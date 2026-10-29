@@ -499,6 +499,15 @@ msgstr "La méthode de contrôleur get_razorpay_order est manquante"
 msgid "Copy Notification URL"
 msgstr "Copier l'URL de notification"
 
+#. Description of the 'Webhook URL' (Data) field in DocType 'GoCardless Settings'
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.json
+msgid "Copy this URL into GoCardless (Developers > Webhooks > Create a webhook endpoint), then paste the secret GoCardless gives you in Webhooks Secret."
+msgstr "Copiez cette URL dans GoCardless (Développeurs > Webhooks > Créer un endpoint de webhook), puis collez le secret fourni par GoCardless dans Secret de webhook."
+
+#: payments/payment_gateways/doctype/gocardless_settings/gocardless_settings.js
+msgid "Copy Webhook URL"
+msgstr "Copier l'URL du webhook"
+
 #. Label of the correlation_id (Data) field in DocType 'Payment Session Log'
 #: payments/payments/doctype/payment_session_log/payment_session_log.json
 msgid "Correlation ID"

@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import frappe
 import gocardless_pro
@@ -26,8 +26,19 @@ from payments.utils.currency import to_minor_units
 from payments.utils.utils import PaymentGatewayController
 
 
+WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.gocardless_settings.webhooks?account="
+
+
 class GoCardlessSettings(PaymentGatewayController):
 	supported_currencies = ["AUD", "CAD", "DKK", "EUR", "GBP", "NZD", "SEK", "USD"]  # noqa: RUF012
+
+	@property
+	def webhook_url(self):
+		"""URL to register in GoCardless, so that its events reach this account."""
+		if self.is_new():
+			return None
+
+		return get_url(WEBHOOK_ENDPOINT + quote(self.name, safe=""))
 
 	def __init__(self, *args, **kwargs):
 		super().__init__(*args, **kwargs)
