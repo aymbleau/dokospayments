@@ -307,10 +307,7 @@ class StripeSettings(PaymentGatewayController):
 			payment_intent_data["setup_future_usage"] = "off_session"
 			# more_options["customer_creation"] = "required"
 			# more_options["consent_collection"] = { "terms_of_service": "required" }
-			custom_text = _("This payment method will be used for subsequent recurring payments.")
-			more_options["custom_text"] = {"submit": {"message": custom_text}}
-			if not customer:
-				raise ValueError("The `customer` parameter is required with also_setup_future_usage=True")
+			more_options.update(self.get_future_usage_options(customer))
 		else:
 			if not customer and check_format(customer_email):
 				more_options["customer_email"] = customer_email
@@ -336,9 +333,23 @@ class StripeSettings(PaymentGatewayController):
 		also_setup_future_usage=False,
 		payment_method_types=None,
 	):
+		# A setup session always saves the payment method for off-session use (SetupIntent `usage`
+		# defaults to `off_session`), so the flag only controls what the customer is told.
+		more_options = self.get_future_usage_options(customer) if also_setup_future_usage else {}
 		base_options = self.get_base_options(customer, redirect_urls, metadata, payment_method_types)
 
-		return dict(**base_options, **dict(mode="setup", setup_intent_data={"metadata": metadata}))
+		return dict(
+			**base_options,
+			**dict(mode="setup", setup_intent_data={"metadata": metadata}, **more_options),
+		)
+
+	def get_future_usage_options(self, customer):
+		"""Checkout options for a session that saves the payment method for later payments."""
+		if not customer:
+			raise ValueError("The `customer` parameter is required with also_setup_future_usage=True")
+
+		custom_text = _("This payment method will be used for subsequent recurring payments.")
+		return {"custom_text": {"submit": {"message": custom_text}}}
 
 	def create_payment_checkout_session(self, **kwargs):
 		options = self.get_payment_options(**kwargs)
