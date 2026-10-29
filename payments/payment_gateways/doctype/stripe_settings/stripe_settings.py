@@ -66,6 +66,16 @@ class StripeSettings(PaymentGatewayController):
 	def before_insert(self):
 		self.gateway_name = frappe.scrub(self.gateway_name)
 
+	def before_rename(self, old_name, new_name, merge=False):
+		# The name is in the webhook URL registered in Stripe (`?account=<name>`) and in the
+		# "Stripe-<name>" Payment Gateway. A rename would make Stripe call a URL that no longer
+		# matches any account, so its events would be refused.
+		frappe.throw(
+			_(
+				"A Stripe account cannot be renamed: its name is part of the webhook URL registered in Stripe. Create a new account instead."
+			)
+		)
+
 	def validate(self):
 		if self.name:
 			self.webhook_url = f"{frappe.utils.get_url(WEBHOOK_ENDPOINT)}{self.name}"

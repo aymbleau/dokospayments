@@ -64,3 +64,16 @@ class TestStripeSettings(PaymentsTestSuite):
 			response["redirect_to"],
 			"/payment-failed?redirect_to=%2Forders&redirect_message=Card+declined",
 		)
+
+	def test_stripe_account_cannot_be_renamed(self):
+		"""The name is in the webhook URL registered in Stripe: a rename would break the webhooks."""
+		doctype = frappe.get_file_json(
+			frappe.get_app_path(
+				"payments", "payment_gateways", "doctype", "stripe_settings", "stripe_settings.json"
+			)
+		)
+		self.assertFalse(doctype.get("allow_rename"))
+
+		settings = self._settings()
+		with self.assertRaises(frappe.ValidationError):
+			settings.before_rename(settings.gateway_name, "_test_renamed")
