@@ -77,3 +77,26 @@ class TestStripeSettings(PaymentsTestSuite):
 		settings = self._settings()
 		with self.assertRaises(frappe.ValidationError):
 			settings.before_rename(settings.gateway_name, "_test_renamed")
+
+	def _setup_options(self, **kwargs):
+		return self._settings().get_setup_options(
+			redirect_urls={"cancel": "/payment-cancel"},
+			metadata={"reference_doctype": "Payment Request", "reference_name": "_test-pr-0001"},
+			**kwargs,
+		)
+
+	def test_setup_options_tell_the_customer_about_future_usage(self):
+		options = self._setup_options(customer="cus_test", also_setup_future_usage=True)
+
+		self.assertEqual(options["mode"], "setup")
+		self.assertIn("submit", options.get("custom_text", {}))
+
+	def test_setup_options_without_future_usage_add_no_text(self):
+		options = self._setup_options(customer="cus_test")
+
+		self.assertEqual(options["mode"], "setup")
+		self.assertNotIn("custom_text", options)
+
+	def test_setup_options_require_a_customer_for_future_usage(self):
+		with self.assertRaises(ValueError):
+			self._setup_options(customer=None, also_setup_future_usage=True)
