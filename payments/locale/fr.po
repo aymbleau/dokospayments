@@ -2749,6 +2749,10 @@ msgstr "Erreur de passerelle Stripe"
 msgid "Stripe Settings"
 msgstr "Paramètres Stripe"
 
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py
+msgid "A Stripe account cannot be renamed: its name is part of the webhook URL registered in Stripe. Create a new account instead."
+msgstr "Un compte Stripe ne peut pas être renommé : son nom fait partie de l'URL de webhook enregistrée chez Stripe. Créez plutôt un nouveau compte."
+
 #: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:121
 #, python-brace-format
 msgid "Stripe connection could not be initialized.<br>Error: {0}"
