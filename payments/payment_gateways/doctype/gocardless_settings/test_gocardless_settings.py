@@ -14,7 +14,18 @@ from payments.tests.utils import PaymentsTestSuite
 
 
 class TestGoCardlessSettings(PaymentsTestSuite):
-	pass
+	def test_webhook_url_points_to_this_account(self):
+		settings = frappe.new_doc("GoCardless Settings")
+		self.assertIsNone(settings.webhook_url)
+
+		settings.name = "My Account"
+		settings.set("__islocal", 0)
+		self.assertEqual(
+			settings.webhook_url,
+			frappe.utils.get_url(
+				"/api/method/payments.payment_gateways.doctype.gocardless_settings.webhooks?account=My%20Account"
+			),
+		)
 
 
 class TestGoCardlessChargeDate(PaymentsTestSuite):
