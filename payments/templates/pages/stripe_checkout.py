@@ -111,6 +111,7 @@ def get_context(context):
 				customer=stripe_customer_id,
 				metadata=metadata,
 				redirect_urls=redirect_urls,
+				also_setup_future_usage=True,
 			)
 		case _:
 			raise ValueError("Invalid checkout mode: " + mode)
