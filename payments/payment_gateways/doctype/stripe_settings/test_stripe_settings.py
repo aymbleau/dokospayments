@@ -87,3 +87,16 @@ class TestStripeSettings(PaymentsTestSuite):
 	def test_setup_options_require_a_customer_for_future_usage(self):
 		with self.assertRaises(ValueError):
 			self._setup_options(customer=None, also_setup_future_usage=True)
+
+	def test_stripe_account_cannot_be_renamed(self):
+		"""The name is in the webhook URL registered in Stripe: a rename would break the webhooks."""
+		doctype = frappe.get_file_json(
+			frappe.get_app_path(
+				"payments", "payment_gateways", "doctype", "stripe_settings", "stripe_settings.json"
+			)
+		)
+		self.assertFalse(doctype.get("allow_rename"))
+
+		settings = self._settings()
+		with self.assertRaises(frappe.ValidationError):
+			settings.before_rename(settings.gateway_name, "_test_renamed")
