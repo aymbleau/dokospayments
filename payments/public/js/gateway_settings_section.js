@@ -166,7 +166,7 @@ payments._build_mop_section = function (data) {
 								${feeChip}
 								${taxChip}
 							</span>
-							<a href="${mopLink}" target="_blank" class="gws-icon-btn" title="${__("Open")}">
+							<a href="${mopLink}" target="_blank" class="gws-icon-btn" title="${__("Open", null, "Open the mode of payment")}">
 								${frappe.utils.icon("arrow-right", "xs")}
 							</a>
 						</div>`;

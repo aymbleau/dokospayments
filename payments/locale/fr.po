@@ -918,6 +918,7 @@ msgid "Not set"
 msgstr "Non défini"
 
 #: payments/public/js/gateway_settings_section.js:169
+msgctxt "Open the mode of payment"
 msgid "Open"
 msgstr "Ouvrir"
 
