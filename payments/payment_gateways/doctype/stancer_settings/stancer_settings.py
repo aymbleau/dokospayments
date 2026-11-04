@@ -32,7 +32,10 @@ if TYPE_CHECKING:
 	from erpnext.accounts.doctype.mode_of_payment_account.mode_of_payment_account import ModeofPaymentAccount
 	from erpnext.accounts.doctype.payment_entry.payment_entry import PaymentEntry
 
-WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
+# v2 webhook ingress (payments.webhooks.handle): StancerController verifies the Stancer-Signature header.
+WEBHOOK_ENDPOINT = "/api/method/payments.webhooks.handle?gateway="
+# Endpoint of the v1 integration. Webhooks registered on it are removed with the new ones.
+LEGACY_WEBHOOK_ENDPOINT = "/api/method/payments.payment_gateways.doctype.stancer_settings.webhooks?account="
 
 # Stancer only accepts these currencies on the payment / payment intent endpoints
 STANCER_SUPPORTED_CURRENCIES = ("EUR", "USD", "GBP")
@@ -583,51 +586,84 @@ class StancerSettings(PaymentGatewayController):
 		return doc
 
 
+def get_webhook_url(stancer_settings) -> str:
+	"""Return the URL that Stancer must call for this account (v2 webhook ingress)."""
+	return get_url(f"{WEBHOOK_ENDPOINT}{quote_plus('Stancer-' + stancer_settings.gateway_name)}")
+
+
+def get_legacy_webhook_url(stancer_settings) -> str:
+	return get_url(f"{LEGACY_WEBHOOK_ENDPOINT}{stancer_settings.name}")
+
+
+def _get_settings_for_webhooks(settings):
+	stancer_settings = frappe.get_doc("Stancer Settings", settings)
+	# The webhook secret is a credential: only users who can edit the account may manage it.
+	stancer_settings.check_permission("write")
+	return stancer_settings
+
+
 @frappe.whitelist()
 def create_delete_webhooks(settings, action="create"):
-	stancer_settings = frappe.get_doc("Stancer Settings", settings)
-	url = f"{frappe.utils.get_url(WEBHOOK_ENDPOINT)}{stancer_settings.name}"
+	stancer_settings = _get_settings_for_webhooks(settings)
 
 	if action == "create":
-		return create_webhooks(stancer_settings, url)
+		return create_webhooks(stancer_settings)
 	elif action == "delete":
-		return delete_webhooks(stancer_settings, url)
+		return delete_webhooks(stancer_settings)
 
 
-def create_webhooks(stancer_settings, url):
+def create_webhooks(stancer_settings):
+	"""Register the webhook endpoint on Stancer (POST /v2/webhooks/) and store its signing secret.
+
+	If an endpoint with the same URL already exists, it is reused: Stancer returns its secret in the list.
+	"""
+	url = get_webhook_url(stancer_settings)
 	try:
 		webhooks_api = StancerWebhooksAPI(stancer_settings)
-		webhook = StancerWebhook(url=url)
-		result = webhooks_api.create(data=dict(**webhook))
-		if result:
-			frappe.db.set_value(
-				"Stancer Settings", stancer_settings.name, "webhook_secret_key", result.get("secret")
-			)
-		return result
+		existing = [
+			webhook for webhook in webhooks_api.list_all("webhook_endpoints") if webhook.get("url") == url
+		]
+		result = existing[0] if existing else webhooks_api.create(data=dict(**StancerWebhook(url=url)))
+		if result and result.get("secret"):
+			stancer_settings.db_set("webhook_secret_key", result.get("secret"))
+		return {"url": result.get("url"), "enabled": result.get("enabled")} if result else None
 	except Exception:
 		frappe.log_error(_("Stancer webhook creation error"))
 
 
-def delete_webhooks(stancer_settings, url):
+def delete_webhooks(stancer_settings):
+	"""Delete the endpoints of this account on Stancer: the v2 one and the v1 (legacy) one."""
+	urls = (get_webhook_url(stancer_settings), get_legacy_webhook_url(stancer_settings))
 	webhooks_api = StancerWebhooksAPI(stancer_settings)
-	webhooks_list = webhooks_api.get_list()
+	deleted = []
 
-	for webhook in webhooks_list.get("webhook_endpoints", []):
-		if webhook.get("url") == url:
-			try:
-				webhooks_api.delete(webhook.get("id"))
-				frappe.db.set_value("Stancer Settings", stancer_settings.name, "webhook_secret_key", "")
-			except Exception:
-				frappe.log_error(_("Stancer webhook deletion error"))
+	for webhook in webhooks_api.list_all("webhook_endpoints"):
+		if webhook.get("url") not in urls:
+			continue
+		try:
+			webhooks_api.delete(webhook.get("id"))
+			deleted.append(webhook.get("url"))
+		except Exception:
+			frappe.log_error(_("Stancer webhook deletion error"))
 
-	return webhooks_list
+	if deleted:
+		stancer_settings.db_set("webhook_secret_key", "")
+
+	return {"deleted": deleted}
 
 
 @frappe.whitelist()
 def get_webhooks(settings):
-	stancer_settings = frappe.get_doc("Stancer Settings", settings)
+	stancer_settings = _get_settings_for_webhooks(settings)
 	webhooks_api = StancerWebhooksAPI(stancer_settings)
-	return webhooks_api.get_list()
+	# Never send the signing secrets to the browser.
+	return {
+		"webhook_url": get_webhook_url(stancer_settings),
+		"webhook_endpoints": [
+			{"url": webhook.get("url"), "enabled": webhook.get("enabled")}
+			for webhook in webhooks_api.list_all("webhook_endpoints")
+		],
+	}
 
 
 def handle_webhooks(**kwargs):

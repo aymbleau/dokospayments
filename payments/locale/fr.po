@@ -1556,6 +1556,10 @@ msgstr "Aucun compte de taxes"
 msgid "No v2 payment controller is registered for gateway {0}"
 msgstr "Aucun contrôleur de paiement v2 n'est enregistré pour la passerelle {0}"
 
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:105
+msgid "Expected webhook URL"
+msgstr "URL de webhook attendue"
+
 #: payments/payment_gateways/doctype/stancer_settings/stancer_settings.js:106
 msgid "No webhooks configured"
 msgstr "Aucun webhook n'est configuré"
