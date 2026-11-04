@@ -11,14 +11,24 @@ class StancerWebhooksAPI(StancerAPI):
 		self.url = "webhooks"
 
 	def enable(self, id):
-		return self.update(id, dict(enabled=1))
+		return self._update(id, dict(enabled=True))
 
 	def disable(self, id):
-		return self.update(id, dict(enabled=0))
+		return self._update(id, dict(enabled=False))
 
 	def delete(self, id):
 		self.url = f"webhooks/{id}"
-		return super().delete()
+		try:
+			return super().delete()
+		finally:
+			self.url = "webhooks"
+
+	def _update(self, id, data):
+		self.url = f"webhooks/{id}"
+		try:
+			return self.update(data)
+		finally:
+			self.url = "webhooks"
 
 
 @dataclass
