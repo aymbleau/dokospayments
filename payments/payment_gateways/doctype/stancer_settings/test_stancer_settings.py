@@ -401,3 +401,71 @@ successful_payment_intent_object = {
 		}
 	],
 }
+
+
+class TestStancerWebhookRegistration(PaymentsTestSuite):
+	"""Stancer webhooks are created through POST /v2/webhooks/ and point at the v2 ingress."""
+
+	def setUp(self):
+		self.settings = frappe.get_doc(
+			{
+				"doctype": "Stancer Settings",
+				"gateway_name": "Stancer Webhooks",
+				"public_key": "ptest_xoSJDtq5YgZ2VPOe3ppcrnZS",
+				"private_key": "stest_xoSJDtq5YgZ2VPOe3ppcrnZS",
+				"card": 1,
+			}
+		).insert(ignore_if_duplicate=True)
+
+	def test_webhook_url_targets_the_v2_ingress(self):
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import get_webhook_url
+
+		url = get_webhook_url(self.settings)
+		self.assertIn("/api/method/payments.webhooks.handle?gateway=Stancer-Stancer+Webhooks", url)
+
+	def test_create_stores_the_signing_secret(self):
+		from payments.payment_gateways.doctype.stancer_settings.api import StancerWebhooksAPI
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import (
+			create_webhooks,
+			get_webhook_url,
+		)
+
+		url = get_webhook_url(self.settings)
+		created = {"id": "we_" + "a" * 24, "url": url, "enabled": True, "secret": "ab" * 32}
+		with (
+			patch.object(StancerWebhooksAPI, "list_all", return_value=[]),
+			patch.object(StancerWebhooksAPI, "create", return_value=created) as create,
+		):
+			result = create_webhooks(self.settings)
+
+		create.assert_called_once_with(data={"url": url, "enabled": True})
+		self.assertEqual(result, {"url": url, "enabled": True})
+		self.settings.reload()
+		self.assertEqual(self.settings.get_password("webhook_secret_key"), "ab" * 32)
+
+	def test_existing_endpoint_is_reused(self):
+		from payments.payment_gateways.doctype.stancer_settings.api import StancerWebhooksAPI
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import (
+			create_webhooks,
+			get_webhook_url,
+		)
+
+		url = get_webhook_url(self.settings)
+		existing = {"id": "we_" + "b" * 24, "url": url, "enabled": True, "secret": "cd" * 32}
+		with (
+			patch.object(StancerWebhooksAPI, "list_all", return_value=[existing]),
+			patch.object(StancerWebhooksAPI, "create") as create,
+		):
+			create_webhooks(self.settings)
+
+		create.assert_not_called()
+
+	def test_list_does_not_expose_secrets(self):
+		from payments.payment_gateways.doctype.stancer_settings.api import StancerWebhooksAPI
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import get_webhooks
+
+		endpoint = {"id": "we_" + "c" * 24, "url": "https://example.org/x", "enabled": True, "secret": "ef"}
+		with patch.object(StancerWebhooksAPI, "list_all", return_value=[endpoint]):
+			result = get_webhooks(self.settings.name)
+
+		self.assertNotIn("secret", result["webhook_endpoints"][0])
