@@ -317,7 +317,7 @@
  "Off-session payment requested": "Paiement hors session demandé",
  "Offer SEPA direct debit alongside card payment at the HelloAsso checkout.": "Proposer le prélèvement SEPA en plus du paiement par carte dans le processus de paiement HelloAsso.",
  "Only captured payments can be refunded": "Seuls les paiements capturés peuvent être remboursés",
- "Open": "Ouvrir",
+ "Open": "Ouvert",
  "Open or create a {0}.": "Ouvrez ou créez un(e) {0}.",
  "Open reconciliation issues": "Ouvrir les problèmes de rapprochement",
  "Open record": "Ouvrir l'enregistrement",

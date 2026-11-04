@@ -1624,7 +1624,11 @@ msgstr "Seuls les paiements capturés peuvent être remboursés"
 #. Default value of the status (Select) field in DocType 'Payment
 #. Reconciliation Issue'
 #: payments/payments/doctype/payment_reconciliation_issue/payment_reconciliation_issue.json
+msgid "Open"
+msgstr "Ouvert"
+
 #: payments/public/js/gateway_settings_section.js:169
+msgctxt "Open the mode of payment"
 msgid "Open"
 msgstr "Ouvrir"
 
