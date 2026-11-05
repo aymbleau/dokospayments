@@ -229,10 +229,9 @@ def retry_invoice(**kwargs):
 	invoice = StripeInvoice(payment_gateway).retrieve(kwargs.get("invoiceId"), expand=["payment_intent"])
 	return invoice
 
-
-def _update_payment_method(**kwargs):
-	if not kwargs.get("payment_key"):
-		return
+	# Also reachable over GET, which Frappe does not commit, and the payment must be recorded.
+	frappe.db.commit()  # nosemgrep
+	return data
 
 	payment_request = frappe.get_doc("Payment Request", {"payment_key": kwargs.get("payment_key")})
 	gateway_controller_name = get_gateway_controller("Payment Request", payment_request.name)
