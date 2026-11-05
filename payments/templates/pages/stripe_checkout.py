@@ -152,31 +152,16 @@ def get_api_key(gateway_controller):
 # 	return frappe.db.get_value("Stripe Settings", gateway_controller, "header_img")
 
 
-@frappe.whitelist(allow_guest=True)
-def make_payment_intent(
-	payment_key,
-	customer=None,
-	reference_doctype=None,
-	reference_docname=None,
-	webform=None,
-	grand_total=None,
-	currency=None,
+# Guest checkout: buyers pay without a site account.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def make_payment(
+	stripe_token_id: str,
+	data: str,
+	reference_doctype: str | None = None,
+	reference_docname: str | None = None,
+	payment_gateway: str | None = None,
 ):
-	if frappe.db.exists("Payment Request", {"payment_key": payment_key}):
-		payment_request = frappe.get_doc("Payment Request", {"payment_key": payment_key})
-		gateway_controller_name = get_gateway_controller("Payment Request", payment_request.name)
-		gateway_controller = frappe.get_doc("Stripe Settings", gateway_controller_name)
-
-	elif webform and reference_doctype and reference_docname:
-		gateway_controller_name = get_gateway_controller("Web Form", webform)
-		gateway_controller = frappe.get_doc("Stripe Settings", gateway_controller_name)
-		payment_request = create_payment_request(
-			reference_doctype=reference_doctype,
-			reference_name=reference_docname,
-			grand_total=grand_total,
-			currency=currency,
-			payment_gateway=frappe.db.get_value("Web Form", webform, "payment_gateway"),
-		)
+	data = json.loads(data)
 
 	payment_intent_object = dict(
 		metadata={
