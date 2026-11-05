@@ -152,6 +152,7 @@ def get_api_key(gateway_controller):
 # 	return frappe.db.get_value("Stripe Settings", gateway_controller, "header_img")
 
 
+# @dokos: Stripe checkout uses payment intents rather than upstream's token endpoint.
 @frappe.whitelist(allow_guest=True)
 def make_payment_intent(
 	payment_key,
@@ -224,12 +225,13 @@ def create_payment_request(
 
 @frappe.whitelist(allow_guest=True)
 def retry_invoice(**kwargs):
-	payment_request, payment_gateway = _update_payment_method(**kwargs)
+	_payment_request, payment_gateway = _update_payment_method(**kwargs)
 
 	invoice = StripeInvoice(payment_gateway).retrieve(kwargs.get("invoiceId"), expand=["payment_intent"])
 	return invoice
 
 
+# @dokos: invoice retries and payment-method updates share this helper.
 def _update_payment_method(**kwargs):
 	if not kwargs.get("payment_key"):
 		return

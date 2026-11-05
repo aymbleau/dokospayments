@@ -52,6 +52,7 @@ def get_context(context):
 		raise frappe.Redirect
 
 
+# @dokos: v2 checkout reads its trusted payment details from the session, not the URL.
 def set_v2_context(context, correlation_id):
 	"""Render the checkout page from the Payment Session Log rather than from query-string parameters."""
 	from payments.controllers import PaymentController
@@ -97,7 +98,8 @@ def make_payment_v2(psl: str, nonce: str):
 	return {"redirect_to": proceeded.redirect_to, "message": proceeded.message}
 
 
-# Legacy v1 endpoint. Guest-accessible for the same reason as make_payment_v2 — the payer is
+# @dokos: Legacy v1 takes reference details from data, unlike upstream's endpoint.
+# Guest-accessible for the same reason as make_payment_v2 — the payer is
 # anonymous — and kept until Braintree sites have moved to the v2 flow above.
 @frappe.whitelist(allow_guest=True)  # nosemgrep
 def make_payment(payload_nonce: str, data: str):
