@@ -17,6 +17,7 @@ Braintree checkout (templates/pages/braintree_checkout.*, templates/includes/bra
 - Required billing fields gate the submit button                 -> inline // @dokos in templates/includes/braintree_checkout.js
 - v2 page rendered from the Payment Session Log (?psl=)          -> test_braintree_controller.py
                                                                     (test_return_page_context_comes_from_the_session)
+- v1 and v2 payment endpoints and customer data                  -> HERE (TestDokosCheckoutEndpoints)
 
 Stripe (payment_gateways/doctype/stripe_settings) — a dokos rewrite, not upstream's controller
 - get_payment_intent_status maps an intent to Paid/Failed/Pending
@@ -26,6 +27,7 @@ Stripe (payment_gateways/doctype/stripe_settings) — a dokos rewrite, not upstr
 - finalize_request is inherited from PaymentGatewayController;
   redirect_message opens the query string when it is first
   (frappe/payments#278, ported into payments/utils/utils.py)     -> HERE (TestDokosStripeSettings)
+- payment intents and payment-method updates                     -> HERE (TestDokosCheckoutEndpoints)
 
 Mpesa (payment_gateways/doctype/mpesa_settings)
 - STK callback re-queried with the STK Push Query API, also when
@@ -34,6 +36,7 @@ Mpesa (payment_gateways/doctype/mpesa_settings)
 """
 
 from pathlib import Path
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -87,3 +90,30 @@ class TestDokosBraintreeCheckout(FrappeTestCase):
 		js = _read_template("includes/braintree_checkout.js")
 		self.assertIn("gatewayConfiguration.paypalEnabled", js)
 		self.assertIn("createPayment({ flow: 'vault' })", js)
+
+
+class TestDokosCheckoutEndpoints(FrappeTestCase):
+	"""@dokos: checkout endpoints retain the fork's session and intent flows."""
+
+	def test_braintree_legacy_endpoint_uses_reference_from_data(self):
+		from payments.templates.pages import braintree_checkout as checkout
+
+		with patch.object(checkout, "get_gateway_controller", return_value="gateway") as gateway:
+			with patch.object(checkout.frappe, "get_doc") as get_doc:
+				checkout.make_payment("nonce", '{"reference_doctype":"Order","reference_docname":"ORD-1"}')
+		gateway.assert_called_once_with("Order", "ORD-1")
+		get_doc.return_value.create_payment_request.assert_called_once_with(
+			{"reference_doctype": "Order", "reference_docname": "ORD-1", "payload_nonce": "nonce"}
+		)
+
+	def test_braintree_session_and_customer_helpers_exist(self):
+		from payments.templates.pages import braintree_checkout as checkout
+
+		for name in ("set_v2_context", "make_payment_v2", "get_customer_data"):
+			self.assertTrue(callable(getattr(checkout, name, None)), name)
+
+	def test_stripe_intent_and_payment_method_helpers_exist(self):
+		from payments.templates.pages import stripe_checkout as checkout
+
+		for name in ("make_payment_intent", "_update_payment_method"):
+			self.assertTrue(callable(getattr(checkout, name, None)), name)

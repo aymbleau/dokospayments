@@ -152,16 +152,32 @@ def get_api_key(gateway_controller):
 # 	return frappe.db.get_value("Stripe Settings", gateway_controller, "header_img")
 
 
-# Guest checkout: buyers pay without a site account.
-@frappe.whitelist(allow_guest=True)  # nosemgrep
-def make_payment(
-	stripe_token_id: str,
-	data: str,
-	reference_doctype: str | None = None,
-	reference_docname: str | None = None,
-	payment_gateway: str | None = None,
+# @dokos: Stripe checkout uses payment intents rather than upstream's token endpoint.
+@frappe.whitelist(allow_guest=True)
+def make_payment_intent(
+	payment_key,
+	customer=None,
+	reference_doctype=None,
+	reference_docname=None,
+	webform=None,
+	grand_total=None,
+	currency=None,
 ):
-	data = json.loads(data)
+	if frappe.db.exists("Payment Request", {"payment_key": payment_key}):
+		payment_request = frappe.get_doc("Payment Request", {"payment_key": payment_key})
+		gateway_controller_name = get_gateway_controller("Payment Request", payment_request.name)
+		gateway_controller = frappe.get_doc("Stripe Settings", gateway_controller_name)
+
+	elif webform and reference_doctype and reference_docname:
+		gateway_controller_name = get_gateway_controller("Web Form", webform)
+		gateway_controller = frappe.get_doc("Stripe Settings", gateway_controller_name)
+		payment_request = create_payment_request(
+			reference_doctype=reference_doctype,
+			reference_name=reference_docname,
+			grand_total=grand_total,
+			currency=currency,
+			payment_gateway=frappe.db.get_value("Web Form", webform, "payment_gateway"),
+		)
 
 	payment_intent_object = dict(
 		metadata={
@@ -209,14 +225,16 @@ def create_payment_request(
 
 @frappe.whitelist(allow_guest=True)
 def retry_invoice(**kwargs):
-	payment_request, payment_gateway = _update_payment_method(**kwargs)
+	_payment_request, payment_gateway = _update_payment_method(**kwargs)
 
 	invoice = StripeInvoice(payment_gateway).retrieve(kwargs.get("invoiceId"), expand=["payment_intent"])
 	return invoice
 
-	# Also reachable over GET, which Frappe does not commit, and the payment must be recorded.
-	frappe.db.commit()  # nosemgrep
-	return data
+
+# @dokos: invoice retries and payment-method updates share this helper.
+def _update_payment_method(**kwargs):
+	if not kwargs.get("payment_key"):
+		return
 
 	payment_request = frappe.get_doc("Payment Request", {"payment_key": kwargs.get("payment_key")})
 	gateway_controller_name = get_gateway_controller("Payment Request", payment_request.name)

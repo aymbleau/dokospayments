@@ -52,15 +52,84 @@ def get_context(context):
 		raise frappe.Redirect
 
 
-# Guest checkout: buyers pay without a site account.
-@frappe.whitelist(allow_guest=True)  # nosemgrep
-def make_payment(payload_nonce: str, data: str, reference_doctype: str, reference_docname: str):
-	data = json.loads(data)
+# @dokos: v2 checkout reads its trusted payment details from the session, not the URL.
+def set_v2_context(context, correlation_id):
+	"""Render the checkout page from the Payment Session Log rather than from query-string parameters."""
+	from payments.controllers import PaymentController
 
+	psl = frappe.get_doc("Payment Session Log", {"correlation_id": correlation_id})
+	controller = PaymentController.for_gateway(psl.payment_gateway)
+	settings = controller.settings
+
+	tx_data = frappe.parse_json(psl.tx_data or "{}")
+
+	context.psl = psl.correlation_id
+	context.amount = psl.amount
+	context.currency = psl.currency
+	context.reference_doctype = psl.reference_doctype
+	context.reference_docname = psl.reference_docname
+	context.title = tx_data.get("payer_name")
+	context.description = tx_data.get("description")
+	context.payer_name = tx_data.get("payer_name")
+	context.payer_email = tx_data.get("payer_email")
+	context.order_id = psl.correlation_id
+
+	context.formatted_amount = fmt_money(amount=psl.amount, currency=psl.currency)
+	context.locale = frappe.local.lang
+	context.header_img = settings.get("header_img")
+	context.client_token = settings.generate_token(context)
+
+	context["customer_data"] = {}
+	if psl.reference_doctype == "Payment Request":
+		context["customer_data"] = get_customer_data(psl.reference_docname)
+
+
+# The payer completes the checkout as a guest; the session is identified by its unguessable
+# correlation_id and process_sale refuses to charge the same session twice.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def make_payment_v2(psl: str, nonce: str):
+	"""Charge the nonce the Client SDK collected against the session identified by ``psl``."""
+	from payments.controllers import PaymentController
+
+	session = frappe.get_doc("Payment Session Log", {"correlation_id": psl})
+	controller = PaymentController.for_gateway(session.payment_gateway)
+	controller.psl = session
+	proceeded = controller.process_sale(session, nonce)
+	return {"redirect_to": proceeded.redirect_to, "message": proceeded.message}
+
+
+# @dokos: Legacy v1 takes reference details from data, unlike upstream's endpoint.
+# Guest-accessible for the same reason as make_payment_v2 — the payer is
+# anonymous — and kept until Braintree sites have moved to the v2 flow above.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def make_payment(payload_nonce: str, data: str):
+	data = frappe.parse_json(data)
 	data.update({"payload_nonce": payload_nonce})
 
-	gateway_controller = get_gateway_controller(reference_docname)
-	data = frappe.get_doc("Braintree Settings", gateway_controller).create_payment_request(data)
-	# Also reachable over GET, which Frappe does not commit, and the payment must be recorded.
-	frappe.db.commit()  # nosemgrep
-	return data
+	gateway_controller = get_gateway_controller(data["reference_doctype"], data["reference_docname"])
+	return frappe.get_doc("Braintree Settings", gateway_controller).create_payment_request(data)
+
+
+def get_customer_data(payment_request):
+	pr = frappe.db.get_value(
+		"Payment Request", payment_request, ["reference_doctype", "reference_name"], as_dict=True
+	)
+	reference = frappe.get_cached_doc(pr.reference_doctype, pr.reference_name)
+	contact, address = {}, {}
+	if reference.get("contact_person"):
+		contact = frappe.get_cached_doc("Contact", reference.contact_person)
+	if reference.get("customer_address"):
+		address = frappe.get_cached_doc("Address", reference.customer_address)
+
+	output = {}
+	output["email"] = contact.get("email_id")
+	output["billing-phone"] = contact.get("mobile_no") or contact.get("phone")
+	output["billing-surname"] = contact.get("last_name")
+	output["billing-given-name"] = contact.get("first_name")
+
+	output["billing-street-address"] = address.get("address_line1")
+	output["billing-extended-address"] = address.get("address_line2")
+	output["billing-postal-code"] = address.get("pincode")
+	output["billing-locality"] = address.get("city")
+
+	return output
