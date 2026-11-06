@@ -1,4 +1,6 @@
-from payments.utils.utils import (  # noqa
+from payments.utils.utils import (
+	add_payment_gateway_account_child_columns,
+	after_install,
 	before_install,
 	create_missing_custom_fields,
 	create_payment_gateway,
@@ -6,5 +8,6 @@ from payments.utils.utils import (  # noqa
 	get_payment_gateway_controller,
 	is_v2_gateway,
 	make_custom_fields,
-	erpnext_app_import_guard,
+	make_payments_erpnext_custom_fields,
+	validate_erpnext_compatibility,
 )
