@@ -78,10 +78,12 @@ def _resolve_psl(doc):
 	return frappe.get_doc("Payment Session Log", psl_name) if psl_name else None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def refund_payment(doc: str):
-	doc = frappe._dict(frappe.parse_json(doc))
-	PaymentRefund(doc).refund()
+	# Only trust the name from the request: amounts, references and gateway links come from storage.
+	payment_entry = frappe.get_doc("Payment Entry", frappe.parse_json(doc)["name"])
+	payment_entry.check_permission("write")
+	PaymentRefund(payment_entry.as_dict()).refund()
 
 
 class PaymentRefund:
