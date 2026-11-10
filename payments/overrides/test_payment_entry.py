@@ -4,10 +4,87 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from payments.overrides.payment_entry import PaymentRefund
+from payments.overrides.payment_entry import PaymentRefund, refund_payment
 from payments.payment_gateways.doctype.lyra_settings.lyra_controller import LyraController
+from payments.tests.utils import PaymentsTestSuite
 
 MODULE = "payments.overrides.payment_entry"
+
+
+class TestRefundPaymentPermissions(PaymentsTestSuite):
+	"""Refund authorization must happen before any gateway or accounting work."""
+
+	def test_write_permission_is_required_before_initializing_a_refund(self):
+		payment_entry = MagicMock()
+		payment_entry.check_permission.side_effect = frappe.PermissionError
+		with (
+			patch(f"{MODULE}.frappe.get_doc", return_value=payment_entry) as get_doc,
+			patch(f"{MODULE}.PaymentRefund") as payment_refund,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				refund_payment(frappe.as_json({"name": "ACC-PAY-TEST-0001"}))
+
+		get_doc.assert_called_once_with("Payment Entry", "ACC-PAY-TEST-0001")
+		payment_entry.check_permission.assert_called_once_with("write")
+		payment_entry.as_dict.assert_not_called()
+		payment_refund.assert_not_called()
+
+	def test_authorized_refund_uses_only_stored_payment_data(self):
+		payment_entry = self._payment_entry()
+		payloads = [
+			{"name": payment_entry.name},
+			{
+				"name": payment_entry.name,
+				"doctype": "Sales Invoice",
+				"payment_request": "PR-OTHER",
+				"reference_no": "paym_other",
+				"paid_amount": 999,
+				"total_allocated_amount": 999,
+				"references": [],
+			},
+		]
+		for payload in payloads:
+			refund = MagicMock()
+			with (
+				self.subTest(payload=payload),
+				patch(f"{MODULE}.frappe.get_doc", return_value=payment_entry) as get_doc,
+				patch.object(payment_entry, "check_permission") as check_permission,
+				patch(f"{MODULE}.PaymentRefund") as payment_refund,
+			):
+				# Assert the ordering, not just that permission was eventually checked.
+				payment_refund.side_effect = lambda doc: (
+					check_permission.assert_called_once_with("write") or refund
+				)
+				refund_payment(frappe.as_json(payload))
+
+				get_doc.assert_called_once_with("Payment Entry", payment_entry.name)
+				payment_refund.assert_called_once_with(payment_entry.as_dict())
+				refund.refund.assert_called_once_with()
+
+	def test_missing_payment_does_not_initialize_a_refund(self):
+		with (
+			patch(f"{MODULE}.frappe.get_doc", side_effect=frappe.DoesNotExistError),
+			patch(f"{MODULE}.PaymentRefund") as payment_refund,
+		):
+			with self.assertRaises(frappe.DoesNotExistError):
+				refund_payment(frappe.as_json({"name": "ACC-PAY-MISSING"}))
+
+		payment_refund.assert_not_called()
+
+	def _payment_entry(self):
+		payment_entry = frappe.new_doc("Payment Entry")
+		payment_entry.update(
+			{
+				"name": "ACC-PAY-TEST-0001",
+				"payment_type": "Receive",
+				"payment_request": "PR-TEST-0001",
+				"reference_no": "paym_stored",
+				"paid_amount": 100,
+				"total_allocated_amount": 100,
+				"references": [{"reference_doctype": "Sales Invoice", "reference_name": "SINV-STORED"}],
+			}
+		)
+		return payment_entry
 
 
 class TestPaymentRefund(FrappeTestCase):
@@ -118,7 +195,6 @@ class TestPaymentRefund(FrappeTestCase):
 			if doctype == "Payment Entry":
 				return booked.original_payment
 			return real_get_doc(doctype, *args, **kwargs)
-
 
 		with (
 			patch.object(PaymentRefund, "validate_refund_prerequisites"),
