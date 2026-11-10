@@ -598,9 +598,11 @@ def handle_webhooks(**kwargs):
 		integration_request.handle_failure({"message": _("This type of event is not handled")}, "Not Handled")
 
 
-@frappe.whitelist()
-def create_delete_webhooks(settings, action="create"):
+@frappe.whitelist(methods=["POST"])
+def create_delete_webhooks(settings: str, action: str = "create"):
 	stripe_settings = frappe.get_doc("Stripe Settings", settings)
+	# Managing a webhook also grants access to its signing credential.
+	stripe_settings.check_permission("write")
 	url = f"{frappe.utils.get_url(WEBHOOK_ENDPOINT)}{stripe_settings.name}"
 
 	if action == "create":
