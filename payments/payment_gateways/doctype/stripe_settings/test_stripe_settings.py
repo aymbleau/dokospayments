@@ -1,8 +1,11 @@
 # Copyright (c) 2018, Frappe Technologies and Contributors
 # See license.txt
 
+from unittest.mock import MagicMock, patch
+
 import frappe
 
+from payments.payment_gateways.doctype.stripe_settings import stripe_settings
 from payments.payment_gateways.doctype.stripe_settings.stripe_data_handler import StripeDataHandler
 from payments.tests.utils import PaymentsTestSuite
 
@@ -100,3 +103,58 @@ class TestStripeSettings(PaymentsTestSuite):
 		settings = self._settings()
 		with self.assertRaises(frappe.ValidationError):
 			settings.before_rename(settings.gateway_name, "_test_renamed")
+
+
+class TestStripeWebhookPermissions(PaymentsTestSuite):
+	"""Only users who can edit the account may manage its webhooks and signing secret."""
+
+	def test_webhook_actions_require_write_permission(self):
+		for action in ("create", "delete"):
+			settings = MagicMock()
+			settings.check_permission.side_effect = frappe.PermissionError
+			with (
+				self.subTest(action=action),
+				patch.object(stripe_settings.frappe, "get_doc", return_value=settings) as get_doc,
+				patch.object(stripe_settings, "create_webhooks") as create,
+				patch.object(stripe_settings, "delete_webhooks") as delete,
+			):
+				with self.assertRaises(frappe.PermissionError):
+					stripe_settings.create_delete_webhooks("_test_stripe", action)
+
+				get_doc.assert_called_once_with("Stripe Settings", "_test_stripe")
+				settings.check_permission.assert_called_once_with("write")
+				create.assert_not_called()
+				delete.assert_not_called()
+
+	def test_authorized_users_can_create_and_delete_webhooks(self):
+		for action in ("create", "delete"):
+			settings = MagicMock()
+			settings.name = "_test_stripe"
+			with (
+				self.subTest(action=action),
+				patch.object(stripe_settings.frappe, "get_doc", return_value=settings),
+				patch.object(
+					stripe_settings.frappe.utils, "get_url", return_value="https://example.com/hook"
+				),
+				patch.object(stripe_settings, "create_webhooks") as create,
+				patch.object(stripe_settings, "delete_webhooks") as delete,
+			):
+				result = stripe_settings.create_delete_webhooks(settings.name, action)
+
+				settings.check_permission.assert_called_once_with("write")
+				selected, other = (create, delete) if action == "create" else (delete, create)
+				selected.assert_called_once_with(settings, "https://example.com/hook_test_stripe")
+				other.assert_not_called()
+				self.assertIs(result, selected.return_value)
+
+	def test_missing_settings_do_not_manage_webhooks(self):
+		with (
+			patch.object(stripe_settings.frappe, "get_doc", side_effect=frappe.DoesNotExistError),
+			patch.object(stripe_settings, "create_webhooks") as create,
+			patch.object(stripe_settings, "delete_webhooks") as delete,
+		):
+			with self.assertRaises(frappe.DoesNotExistError):
+				stripe_settings.create_delete_webhooks("_test_missing_stripe")
+
+		create.assert_not_called()
+		delete.assert_not_called()
