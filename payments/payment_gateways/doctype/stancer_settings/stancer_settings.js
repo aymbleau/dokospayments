@@ -1,12 +1,10 @@
 // Copyright (c) 2024, Frappe Technologies and contributors
 // For license information, please see license.txt
-/* eslint-disable no-unreachable */
 
 frappe.ui.form.on("Stancer Settings", {
   refresh(frm) {
     payments.render_gateway_setup_section(frm);
     if (!frm.is_new()) {
-      return; // Webhooks are not yet available
       frm.add_custom_button(
         __("Create Stancer Webhooks"),
         () => {
@@ -100,10 +98,17 @@ frappe.ui.form.on("Stancer Settings", {
                       ep.enabled ? "green" : "red"
                     } mr-2">${
                       ep.enabled ? __("Enabled") : __("Disabled")
-                    }</span>${ep.url}</div>`;
+                    }</span>${frappe.utils.escape_html(ep.url)}</div>`;
                   })
                   .join("");
-                frappe.msgprint(message || __("No webhooks configured"));
+                const expected_url = `<p>${__(
+                  "Expected webhook URL"
+                )}: <code>${frappe.utils.escape_html(
+                  r.message.webhook_url
+                )}</code></p>`;
+                frappe.msgprint(
+                  expected_url + (message || __("No webhooks configured"))
+                );
               } else {
                 frappe.show_alert({
                   message: __(
