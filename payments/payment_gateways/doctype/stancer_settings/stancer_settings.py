@@ -598,7 +598,7 @@ def _get_settings_for_webhooks(settings):
 
 
 @frappe.whitelist()
-def create_delete_webhooks(settings, action="create"):
+def create_delete_webhooks(settings: str, action: str = "create"):
 	stancer_settings = _get_settings_for_webhooks(settings)
 
 	if action == "create":
@@ -648,7 +648,7 @@ def delete_webhooks(stancer_settings):
 
 
 @frappe.whitelist()
-def get_webhooks(settings):
+def get_webhooks(settings: str):
 	stancer_settings = _get_settings_for_webhooks(settings)
 	webhooks_api = StancerWebhooksAPI(stancer_settings)
 	# Never send the signing secrets to the browser.
