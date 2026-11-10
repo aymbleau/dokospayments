@@ -40,12 +40,12 @@ def is_available_for_refund(doc):
 	return False
 
 
-@frappe.whitelist()
-def refund_payment(doc):
-	doc = frappe._dict(
-		frappe.parse_json(doc)
-	)
-	PaymentRefund(doc).refund()
+@frappe.whitelist(methods=["POST"])
+def refund_payment(doc: str):
+	# Only trust the name from the request: amounts, references and gateway links come from storage.
+	payment_entry = frappe.get_doc("Payment Entry", frappe.parse_json(doc)["name"])
+	payment_entry.check_permission("write")
+	PaymentRefund(payment_entry.as_dict()).refund()
 
 
 
