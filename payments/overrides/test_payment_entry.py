@@ -5,7 +5,6 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from payments.overrides.payment_entry import PaymentRefund, refund_payment
-from payments.payment_gateways.doctype.lyra_settings.lyra_controller import LyraController
 from payments.tests.utils import PaymentsTestSuite
 
 MODULE = "payments.overrides.payment_entry"
