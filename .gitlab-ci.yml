@@ -2,6 +2,9 @@ include:
   - project: "dokos/docli"
     ref: develop
     file: "/.gitlab-ci.base.yml"
+  - project: "dokos/marketplace"
+    ref: main
+    file: "/ci/publish-release.gitlab-ci.yml"
 
 stages:
   - Semgrep
