@@ -1118,6 +1118,22 @@ msgstr "Fournisseurs de paiement"
 msgid "Payment Refund Error"
 msgstr "Erreur de remboursement"
 
+#: payments/overrides/payment_entry.py
+msgid "Refund not possible"
+msgstr "Remboursement impossible"
+
+#: payments/overrides/payment_entry.py
+msgid "Refund not booked"
+msgstr "Remboursement non comptabilisé"
+
+#: payments/overrides/payment_entry.py
+msgid "The payment gateway refunded {0} for {1}, but the refund could not be booked. Book it by hand."
+msgstr "La passerelle de paiement a remboursé {0} pour {1}, mais le remboursement n'a pas pu être comptabilisé. Comptabilisez-le manuellement."
+
+#: payments/overrides/payment_entry.py
+msgid "Nothing is left to refund on {0}: credit notes already cover all of it."
+msgstr "Il ne reste rien à rembourser sur {0} : des avoirs le couvrent déjà entièrement."
+
 #. Header text in the Payment Analytics Workspace
 #. Label of a Workspace Sidebar Item
 #: payments/payments/workspace/payment_analytics/payment_analytics.json

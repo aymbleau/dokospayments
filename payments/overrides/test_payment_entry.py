@@ -4,9 +4,86 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from payments.overrides.payment_entry import PaymentRefund
+from payments.overrides.payment_entry import PaymentRefund, refund_payment
+from payments.tests.utils import PaymentsTestSuite
 
 MODULE = "payments.overrides.payment_entry"
+
+
+class TestRefundPaymentPermissions(PaymentsTestSuite):
+	"""Refund authorization must happen before any gateway or accounting work."""
+
+	def test_write_permission_is_required_before_initializing_a_refund(self):
+		payment_entry = MagicMock()
+		payment_entry.check_permission.side_effect = frappe.PermissionError
+		with (
+			patch(f"{MODULE}.frappe.get_doc", return_value=payment_entry) as get_doc,
+			patch(f"{MODULE}.PaymentRefund") as payment_refund,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				refund_payment(frappe.as_json({"name": "ACC-PAY-TEST-0001"}))
+
+		get_doc.assert_called_once_with("Payment Entry", "ACC-PAY-TEST-0001")
+		payment_entry.check_permission.assert_called_once_with("write")
+		payment_entry.as_dict.assert_not_called()
+		payment_refund.assert_not_called()
+
+	def test_authorized_refund_uses_only_stored_payment_data(self):
+		payment_entry = self._payment_entry()
+		payloads = [
+			{"name": payment_entry.name},
+			{
+				"name": payment_entry.name,
+				"doctype": "Sales Invoice",
+				"payment_request": "PR-OTHER",
+				"reference_no": "paym_other",
+				"paid_amount": 999,
+				"total_allocated_amount": 999,
+				"references": [],
+			},
+		]
+		for payload in payloads:
+			refund = MagicMock()
+			with (
+				self.subTest(payload=payload),
+				patch(f"{MODULE}.frappe.get_doc", return_value=payment_entry) as get_doc,
+				patch.object(payment_entry, "check_permission") as check_permission,
+				patch(f"{MODULE}.PaymentRefund") as payment_refund,
+			):
+				# Assert the ordering, not just that permission was eventually checked.
+				payment_refund.side_effect = lambda doc: (
+					check_permission.assert_called_once_with("write") or refund
+				)
+				refund_payment(frappe.as_json(payload))
+
+				get_doc.assert_called_once_with("Payment Entry", payment_entry.name)
+				payment_refund.assert_called_once_with(payment_entry.as_dict())
+				refund.refund.assert_called_once_with()
+
+	def test_missing_payment_does_not_initialize_a_refund(self):
+		with (
+			patch(f"{MODULE}.frappe.get_doc", side_effect=frappe.DoesNotExistError),
+			patch(f"{MODULE}.PaymentRefund") as payment_refund,
+		):
+			with self.assertRaises(frappe.DoesNotExistError):
+				refund_payment(frappe.as_json({"name": "ACC-PAY-MISSING"}))
+
+		payment_refund.assert_not_called()
+
+	def _payment_entry(self):
+		payment_entry = frappe.new_doc("Payment Entry")
+		payment_entry.update(
+			{
+				"name": "ACC-PAY-TEST-0001",
+				"payment_type": "Receive",
+				"payment_request": "PR-TEST-0001",
+				"reference_no": "paym_stored",
+				"paid_amount": 100,
+				"total_allocated_amount": 100,
+				"references": [{"reference_doctype": "Sales Invoice", "reference_name": "SINV-STORED"}],
+			}
+		)
+		return payment_entry
 
 
 class TestPaymentRefund(FrappeTestCase):
@@ -58,6 +135,73 @@ class TestPaymentRefund(FrappeTestCase):
 
 		refund.stancer_settings.payment_was_voided.assert_called_once_with("paym_1")
 
+	def test_full_credit_note_refunds_the_whole_payment(self):
+		refund = self._refund(is_void=False)
+
+		booked = self._run(refund, returnable=100.0)
+
+		self._assert_refunded(refund, booked, 100.0)
+
+	def test_partial_credit_note_refunds_only_what_the_new_credit_note_covers(self):
+		"""A credit note of 20 already covers part of a 100 invoice: the new one covers 80."""
+		refund = self._refund(is_void=True)
+
+		booked = self._run(refund, returnable=80.0)
+
+		self._assert_refunded(refund, booked, 80.0)
+		# A partial refund is never a void, whatever Stancer reports.
+		refund.stancer_settings.payment_was_voided.assert_not_called()
+		booked.original_payment.cancel.assert_not_called()
+
+	def test_second_partial_credit_note_refunds_only_the_rest(self):
+		"""Credit notes of 20 and 30 already cover part of a 100 invoice: the new one covers 50."""
+		refund = self._refund(is_void=False)
+
+		booked = self._run(refund, returnable=50.0)
+
+		self._assert_refunded(refund, booked, 50.0)
+
+	def test_refund_never_exceeds_the_payment(self):
+		"""The credit note covers 120 (the invoice was not fully paid): only the 100 paid go back."""
+		refund = self._refund(is_void=False)
+
+		booked = self._run(refund, returnable=120.0)
+
+		self._assert_refunded(refund, booked, 100.0)
+
+	def test_nothing_left_to_refund_is_refused_before_stancer(self):
+		refund = self._refund(is_void=False)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._run(refund, returnable=0.0)
+
+		refund.stancer_settings.create_refund.assert_not_called()
+
+	def _assert_refunded(self, refund, booked, amount: float):
+		refund.stancer_settings.create_refund.assert_called_once_with(payment_id="paym_1", amount=amount)
+		self.assertEqual(booked.get_payment_entry.call_args.kwargs["party_amount"], -amount)
+		booked.refund_entry.submit.assert_called_once()
+
+	def test_failure_before_stancer_is_shown_and_moves_no_money(self):
+		refund = self._refund(is_void=False)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._run(refund, return_error=frappe.ValidationError("nothing left to return"))
+
+		refund.stancer_settings.create_refund.assert_not_called()
+
+	def test_booking_failure_after_the_stancer_refund_is_raised(self):
+		refund = self._refund(is_void=False)
+		booking_error = frappe.ValidationError("Allocated Amount cannot be greater than outstanding amount")
+
+		with patch(f"{MODULE}.frappe.db.commit") as commit:
+			with self.assertRaises(frappe.ValidationError) as raised:
+				self._run(refund, booking_error=booking_error)
+
+		refund.stancer_settings.create_refund.assert_called_once()
+		self.assertIn("could not be booked", str(raised.exception))
+		commit.assert_called_once()
+
 	# ---- helpers ---------------------------------------------------------
 	def _refund(self, is_void: bool, allocated: float = 100.0) -> PaymentRefund:
 		"""A Stancer PaymentRefund, built without touching the database."""
@@ -80,9 +224,17 @@ class TestPaymentRefund(FrappeTestCase):
 		refund.reference = frappe._dict()
 		refund.return_doc = frappe._dict()
 		refund.refund_doc = {}
+		refund.refund_amount = allocated
 		return refund
 
-	def _run(self, refund: PaymentRefund, cancel_error: Exception | None = None) -> frappe._dict:
+	def _run(
+		self,
+		refund: PaymentRefund,
+		cancel_error: Exception | None = None,
+		returnable: float = 100.0,
+		return_error: Exception | None = None,
+		booking_error: Exception | None = None,
+	) -> frappe._dict:
 		booked = frappe._dict(
 			original_payment=MagicMock(),
 			refund_entry=MagicMock(paid_amount=100.0, received_amount=100.0),
@@ -91,7 +243,10 @@ class TestPaymentRefund(FrappeTestCase):
 		booked.get_payment_entry.return_value = booked.refund_entry
 		if cancel_error:
 			booked.original_payment.cancel.side_effect = cancel_error
+		if booking_error:
+			booked.get_payment_entry.side_effect = booking_error
 		return_doc = MagicMock(doctype="Sales Invoice", name="SINV-RET-0001")
+		return_doc.get = {"grand_total": -returnable, "rounded_total": 0}.get
 		real_get_doc = frappe.get_doc
 
 		def get_doc(doctype, *args, **kwargs):
@@ -101,12 +256,12 @@ class TestPaymentRefund(FrappeTestCase):
 				return booked.original_payment
 			return real_get_doc(doctype, *args, **kwargs)
 
-
 		with (
 			patch.object(PaymentRefund, "validate_refund_prerequisites"),
 			patch(
 				"erpnext.controllers.sales_and_purchase_return.make_return_doc",
 				return_value=return_doc,
+				side_effect=return_error,
 			),
 			patch(
 				"erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry",
@@ -120,7 +275,6 @@ class TestPaymentRefund(FrappeTestCase):
 			refund.refund()
 
 		if not cancel_error:
-			# refund() swallows errors into the log; a silent failure must not pass as success.
 			self.assertFalse(log_error.called, "\n".join(_record_traceback.seen))
 			rollback.assert_not_called()
 		else:
@@ -131,7 +285,7 @@ class TestPaymentRefund(FrappeTestCase):
 
 
 def _record_traceback(*args, **kwargs):
-	"""Keep the traceback refund() swallows, so a failing assertion shows the real error."""
+	"""Keep the traceback of a logged error, so a failing assertion shows the real error."""
 	_record_traceback.seen.append(traceback.format_exc())
 
 

@@ -40,12 +40,12 @@ def is_available_for_refund(doc):
 	return False
 
 
-@frappe.whitelist()
-def refund_payment(doc):
-	doc = frappe._dict(
-		frappe.parse_json(doc)
-	)
-	PaymentRefund(doc).refund()
+@frappe.whitelist(methods=["POST"])
+def refund_payment(doc: str):
+	# Only trust the name from the request: amounts, references and gateway links come from storage.
+	payment_entry = frappe.get_doc("Payment Entry", frappe.parse_json(doc)["name"])
+	payment_entry.check_permission("write")
+	PaymentRefund(payment_entry.as_dict()).refund()
 
 
 
@@ -61,25 +61,60 @@ class PaymentRefund:
 		self.reference = frappe._dict()
 		self.return_doc = frappe._dict()
 		self.refund_doc = {}
+		# What Stancer is asked to refund: the whole allocation, unless a credit note limits it.
+		self.refund_amount = flt(self.doc.get("total_allocated_amount"))
 
 	def refund(self):
-		try:
-			if self.doc.references:
-				self.validate_refund_prerequisites()
-				self.create_return_for_reference()
+		"""Validate everything that can be validated, ask Stancer to refund, then book the refund.
 
-			self.generate_refund()
+		A failure before the Stancer call moves no money: it is raised as is, so the user sees why the
+		refund was refused. A failure after it cannot be undone at Stancer: it is logged and raised with
+		that fact, instead of being swallowed while the desk reports a success.
+		"""
+		if self.doc.references:
+			self.validate_refund_prerequisites()
+			self.create_return_for_reference()
+			self.validate_refund_amount()
+
+		self.generate_refund()
+		try:
 			self.book_refund()
-		except Exception:
+		except Exception as exception:
 			frappe.db.rollback()
-			frappe.log_error(
-				_("Payment Refund Error")
-			)
+			self._report_unbooked_refund(exception)
 
 
 	def validate_refund_prerequisites(self):
 		if not is_available_for_refund(self.doc):
 			frappe.throw(_("This document is not available for refund."))
+
+	def validate_refund_amount(self):
+		"""Refund only what the credit note covers, and decide it before Stancer moves any money.
+
+		The credit note only returns what is not credited yet. When credit notes already cover part of
+		the invoice, it is smaller than the payment: the refund is then limited to it, so that what
+		Stancer refunds is what the refund entry books. The refund never exceeds the payment either.
+		"""
+		returnable = abs(flt(self.return_doc.get("rounded_total") or self.return_doc.get("grand_total")))
+		self.refund_amount = min(flt(self.doc.total_allocated_amount), returnable)
+		if self.refund_amount <= 0:
+			frappe.throw(
+				_("Nothing is left to refund on {0}: credit notes already cover all of it.").format(
+					frappe.bold(self.reference.reference_name)
+				),
+				title=_("Refund not possible"),
+			)
+
+	def _report_unbooked_refund(self, exception: Exception):
+		"""Stancer refunded the money but its booking failed: keep a durable trace, then tell the user."""
+		details = _(
+			"The payment gateway refunded {0} for {1}, but the refund could not be booked. "
+			"Book it by hand."
+		).format(self.refund_amount, self.doc.name)
+		frappe.log_error(_("Payment Refund Error"))
+		# Durable on its own: the error raised below rolls back the rest of the request.
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		frappe.throw(f"{details}<br><br>{exception}", title=_("Refund not booked"))
 
 
 	def create_return_for_reference(self):
@@ -104,7 +139,7 @@ class PaymentRefund:
 
 		Only a full refund can be a void: cancelling the whole receipt for a partial one would be wrong.
 		"""
-		if flt(self.doc.total_allocated_amount) < flt(self.doc.paid_amount):
+		if flt(self.refund_amount) < flt(self.doc.paid_amount):
 			return False
 		return self.stancer_settings.payment_was_voided(self.doc.reference_no)
 
@@ -131,7 +166,7 @@ class PaymentRefund:
 	def generate_refund(self):
 		self.refund_doc = self.stancer_settings.create_refund(
 			payment_id=self.doc.reference_no,
-			amount=self.doc.total_allocated_amount
+			amount=self.refund_amount
 		)
 
 		if self.refund_doc.get("error"):
@@ -143,7 +178,7 @@ class PaymentRefund:
 			payment_entry = get_payment_entry(
 				dt=self.return_doc.doctype,
 				dn=self.return_doc.name,
-				party_amount=self.doc.total_allocated_amount * -1
+				party_amount=self.refund_amount * -1
 			)
 			payment_entry.payment_type = "Pay"
 
