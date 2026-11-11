@@ -1901,6 +1901,28 @@ msgstr "Problème de rapprochement de paiement"
 msgid "Payment Refund Error"
 msgstr "Erreur de remboursement"
 
+#: payments/overrides/payment_entry.py
+msgid "Refund not possible"
+msgstr "Remboursement impossible"
+
+#: payments/overrides/payment_entry.py
+msgid "Refund not booked"
+msgstr "Remboursement non comptabilisé"
+
+#. Option for the 'Issue Type' (Select) field in DocType 'Payment
+#. Reconciliation Issue'
+#: payments/payments/doctype/payment_reconciliation_issue/payment_reconciliation_issue.json
+msgid "Refund Booking Failure"
+msgstr "Échec de comptabilisation du remboursement"
+
+#: payments/overrides/payment_entry.py
+msgid "The payment gateway refunded {0} for {1}, but the refund could not be booked. Book it by hand."
+msgstr "La passerelle de paiement a remboursé {0} pour {1}, mais le remboursement n'a pas pu être comptabilisé. Comptabilisez-le manuellement."
+
+#: payments/overrides/payment_entry.py
+msgid "This payment allocated {0} to {1}, but only {2} can still be credited on it: a credit note already covers part of it. Refund this payment from the payment gateway, then book the refund by hand."
+msgstr "Ce paiement affecte {0} à {1}, mais seuls {2} peuvent encore être crédités : un avoir en couvre déjà une partie. Remboursez ce paiement depuis la passerelle de paiement, puis comptabilisez le remboursement manuellement."
+
 #. Header text in the Payment Analytics Workspace
 #. Label of a Workspace Sidebar Item
 #: payments/payments/workspace/payment_analytics/payment_analytics.json

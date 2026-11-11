@@ -112,22 +112,83 @@ class PaymentRefund:
 		self.refund_reference = None
 
 	def refund(self):
-		try:
-			if self.doc.references:
-				self.validate_refund_prerequisites()
-				self.create_return_for_reference()
+		"""Validate everything that can be validated, ask the gateway to refund, then book the refund.
 
-			self.generate_refund()
+		A failure before the gateway call moves no money: it is raised as is, so the user sees why the
+		refund was refused. A failure after it cannot be undone at the gateway: it is recorded and
+		raised with that fact, instead of being swallowed while the desk reports a success.
+		"""
+		if self.doc.references:
+			self.validate_refund_prerequisites()
+			self.create_return_for_reference()
+			self.validate_refund_amount()
+
+		self.generate_refund()
+		try:
 			self.book_refund()
-			if self.is_v2:
-				self._settle_v2_session()
-		except Exception:
+		except Exception as exception:
 			frappe.db.rollback()
-			frappe.log_error(_("Payment Refund Error"))
+			self._report_unbooked_refund(exception)
+
+		if self.is_v2:
+			self._settle_v2_session()
 
 	def validate_refund_prerequisites(self):
 		if not is_available_for_refund(self.doc):
 			frappe.throw(_("This document is not available for refund."))
+
+	def validate_refund_amount(self):
+		"""Refuse a refund the credit note cannot carry, before the gateway moves any money.
+
+		The credit note only returns what is not credited yet. When a credit note already covers part
+		of the invoice, it is smaller than the payment, and the refund entry for the full payment would
+		be refused once the gateway had already refunded it.
+		"""
+		returnable = max(
+			abs(flt(self.return_doc.get("grand_total"))), abs(flt(self.return_doc.get("rounded_total")))
+		)
+		refund_amount = flt(self.doc.total_allocated_amount)
+		if refund_amount - returnable > 0.005:
+			frappe.throw(
+				_(
+					"This payment allocated {0} to {1}, but only {2} can still be credited on it: a credit "
+					"note already covers part of it. Refund this payment from the payment gateway, then "
+					"book the refund by hand."
+				).format(
+					frappe.bold(refund_amount),
+					frappe.bold(self.reference.reference_name),
+					frappe.bold(returnable),
+				),
+				title=_("Refund not possible"),
+			)
+
+	def _report_unbooked_refund(self, exception: Exception):
+		"""The gateway refunded the money but its booking failed: keep a durable trace, then tell the user.
+
+		On a v2 gateway, the session is moved to (Partially) Refunded and a Payment Reconciliation Issue
+		is opened, so that the refund button is no longer offered for money already given back.
+		"""
+		details = _(
+			"The payment gateway refunded {0} for {1}, but the refund could not be booked. "
+			"Book it by hand."
+		).format(self.doc.total_allocated_amount, self.doc.name)
+		error_log = frappe.log_error(_("Payment Refund Error"))
+		if self.is_v2 and self.psl:
+			from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
+				PaymentReconciliationIssue,
+			)
+
+			self.psl.reload()
+			self._settle_v2_session()
+			PaymentReconciliationIssue.open_for_session(
+				self.psl,
+				f"{details}\n\n{exception}",
+				issue_type="Refund Booking Failure",
+				error_log=getattr(error_log, "name", None),
+			)
+		# Durable on its own: the error raised below rolls back the rest of the request.
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		frappe.throw(f"{details}<br><br>{exception}", title=_("Refund not booked"))
 
 	def create_return_for_reference(self):
 		from erpnext.controllers.sales_and_purchase_return import make_return_doc
