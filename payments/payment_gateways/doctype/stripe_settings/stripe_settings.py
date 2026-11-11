@@ -451,11 +451,33 @@ class StripeSettings(PaymentGatewayController):
 			else 1.0,
 		)
 
-	def get_customer_id(self, payment_intent):
-		stripe_payment_intent_object = self.stripe.PaymentIntent.retrieve(payment_intent)
-		if stripe_payment_intent_object:
-			return stripe_payment_intent_object.customer
-		else:
+	def get_customer_id(self, reference):
+		"""The Stripe customer behind a payment, from the reference the payment was booked under.
+
+		On v1 that reference is a PaymentIntent (``pi_…``). A v2 session books under its Checkout
+		Session (``cs_…``), which ``PaymentIntent.retrieve`` answers with a 404. Recording the customer
+		is a side note to booking the payment, so a lookup that fails returns None instead of raising.
+		"""
+		if not reference:
+			return None
+
+		self.configure_stripe()
+		try:
+			if reference.startswith("cs_"):
+				checkout_session = self.stripe.checkout.Session.retrieve(reference)
+				if customer := checkout_session.get("customer"):
+					return _object_id(customer)
+				reference = _object_id(checkout_session.get("payment_intent"))
+				if not reference:
+					return None
+
+			payment_intent = self.stripe.PaymentIntent.retrieve(reference)
+			return _object_id(payment_intent.get("customer")) if payment_intent else None
+		except stripe.error.StripeError:
+			frappe.log_error(
+				_("Stripe: the customer of {0} could not be read").format(reference),
+				message=frappe.get_traceback(),
+			)
 			return None
 
 	def get_processed_payment_intent(self, reference_no):
@@ -585,6 +607,13 @@ class StripeSettings(PaymentGatewayController):
 
 		if not frappe.db.get_value("Customer", customer, "mode_of_payment"):
 			frappe.db.set_value("Customer", customer, "mode_of_payment", payment_method)
+
+
+def _object_id(value):
+	"""A Stripe field holds either an object id or, when expanded, the object itself."""
+	if isinstance(value, dict):
+		return value.get("id")
+	return value or None
 
 
 def handle_webhooks(**kwargs):

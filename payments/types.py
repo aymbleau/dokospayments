@@ -63,6 +63,18 @@ TERMINAL_STATES: frozenset[str] = frozenset(
 	}
 )
 
+# Terminal states a gateway can still overturn with a payment. They are our own conclusions ("the
+# payer left", "the card was declined", "no answer in time"), not the gateway's: a payer can pay a
+# Checkout page after a decline, or pay from the e-mailed link after the session was swept. The
+# money is the gateway's truth, so a later ``Paid`` must be accepted and booked from these states.
+LATE_PAYABLE_STATES: frozenset[str] = frozenset(
+	{
+		SessionStates.FAILED.value,
+		SessionStates.ERROR.value,
+		SessionStates.ABANDONED.value,
+	}
+)
+
 
 class FlowType(str, Enum):
 	CHECKOUT = "Checkout"

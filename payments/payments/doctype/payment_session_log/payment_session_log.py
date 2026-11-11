@@ -8,7 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import now_datetime
 
-from payments.types import STATE_RANK, TERMINAL_STATES, SessionStates
+from payments.types import LATE_PAYABLE_STATES, STATE_RANK, TERMINAL_STATES, SessionStates
 
 
 def _state_value(state) -> str:
@@ -70,9 +70,11 @@ class PaymentSessionLog(Document):
 			SessionStates.REFUNDED.value,
 			SessionStates.PARTIALLY_REFUNDED.value,
 		},
-		SessionStates.FAILED.value: set(),
-		SessionStates.ERROR.value: set(),
-		SessionStates.ABANDONED.value: set(),
+		# A payment the gateway confirms after we closed the attempt is still a payment: see
+		# LATE_PAYABLE_STATES.
+		SessionStates.FAILED.value: {SessionStates.PAID.value},
+		SessionStates.ERROR.value: {SessionStates.PAID.value},
+		SessionStates.ABANDONED.value: {SessionStates.PAID.value},
 		SessionStates.REFUNDED.value: set(),
 	}
 
@@ -161,6 +163,9 @@ class PaymentSessionLog(Document):
 				message or _("Rejected transition {0} → {1}").format(current, to_state),
 			)
 			return False
+
+		if current in LATE_PAYABLE_STATES and not message:
+			message = _("Paid after the attempt was closed as {0}").format(_(current))
 
 		self.status = to_state
 		if to_state in TERMINAL_STATES:
