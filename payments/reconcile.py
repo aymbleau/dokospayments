@@ -188,6 +188,26 @@ def schedule_booking_retry(name):
 	_schedule_next(name)
 
 
+def sessions_awaiting_booking_query():
+	"""Paid sessions without a Payment Entry that still have an open "Booking Failure" issue.
+
+	Returns the two tables and the query, without a ``select``, so callers add the columns and the
+	filters they need.
+	"""
+	log = frappe.qb.DocType("Payment Session Log")
+	issue = frappe.qb.DocType("Payment Reconciliation Issue")
+	query = (
+		frappe.qb.from_(log)
+		.join(issue)
+		.on(issue.payment_session_log == log.name)
+		.where(log.status == SessionStates.PAID.value)
+		.where(log.payment_entry.isnull() | (log.payment_entry == ""))
+		.where(issue.issue_type == "Booking Failure")
+		.where(issue.status == "Open")
+	)
+	return log, issue, query
+
+
 def retry_failed_bookings():
 	"""Book again the paid sessions whose booking failed, once their retry is due.
 
@@ -196,21 +216,8 @@ def retry_failed_bookings():
 	ingress drops the gateway's next delivery of the same event as a duplicate. On success, ``_settle``
 	resolves the issue and clears ``next_poll_at``; on failure, it schedules the next attempt.
 	"""
-	log = frappe.qb.DocType("Payment Session Log")
-	issue = frappe.qb.DocType("Payment Reconciliation Issue")
-	names = (
-		frappe.qb.from_(log)
-		.join(issue)
-		.on(issue.payment_session_log == log.name)
-		.select(log.name)
-		.distinct()
-		.where(log.status == SessionStates.PAID.value)
-		.where(log.payment_entry.isnull() | (log.payment_entry == ""))
-		.where(log.next_poll_at <= now_datetime())
-		.where(issue.issue_type == "Booking Failure")
-		.where(issue.status == "Open")
-		.run(pluck=True)
-	)
+	log, _issue, query = sessions_awaiting_booking_query()
+	names = query.select(log.name).distinct().where(log.next_poll_at <= now_datetime()).run(pluck=True)
 	for name in names:
 		try:
 			_retry_booking(name)

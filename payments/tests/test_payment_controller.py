@@ -416,6 +416,53 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 
 		self.assertEqual(calls["n"], 0)
 
+	def _unbooked_session(self, *, days_ago=0, issue_status="Open", payment_entry=None):
+		# No reference document: several paid sessions for one reference would be refused.
+		psl = frappe.new_doc("Payment Session Log")
+		psl.payment_gateway = TEST_GATEWAY
+		psl.insert(ignore_permissions=True)
+		psl.transition("Paid")
+		if payment_entry:
+			frappe.db.set_value("Payment Session Log", psl.name, "payment_entry", payment_entry)
+		issue = frappe.get_doc(
+			{
+				"doctype": "Payment Reconciliation Issue",
+				"issue_type": "Booking Failure",
+				"status": issue_status,
+				"payment_session_log": psl.name,
+				"details": "Accounting Journal is missing",
+			}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value(
+			"Payment Reconciliation Issue",
+			issue.name,
+			"creation",
+			add_to_date(now_datetime(), days=-days_ago),
+			update_modified=False,
+		)
+		return psl
+
+	def test_patch_schedules_the_failed_bookings_still_inside_the_retry_window(self):
+		"""Sessions that failed before the retry existed have no next_poll_at: the patch sets it."""
+		from payments.patches.v2_0 import schedule_failed_booking_retries
+
+		recent = self._unbooked_session(days_ago=2)
+		too_old = self._unbooked_session(days_ago=8)
+		booked = self._unbooked_session(days_ago=2, payment_entry="PE-TEST-0053")
+		resolved = self._unbooked_session(days_ago=2, issue_status="Resolved")
+
+		scheduled, not_retried = schedule_failed_booking_retries.execute()
+
+		self.assertEqual(scheduled, [recent.name])
+		self.assertEqual(not_retried, [too_old.name])
+		for psl in (recent, too_old, booked, resolved):
+			psl.reload()
+		self.assertTrue(recent.next_poll_at)
+		self.assertLessEqual(get_datetime(recent.next_poll_at), now_datetime())
+		self.assertFalse(too_old.next_poll_at)
+		self.assertFalse(booked.next_poll_at)
+		self.assertFalse(resolved.next_poll_at)
+
 	def test_redelivered_event_of_an_unbooked_payment_is_processed_again(self):
 		"""Resending the event from the gateway dashboard must book the payment, not be a duplicate."""
 		from payments import webhooks

@@ -6,3 +6,4 @@ payments.patches.v2_0.cancel_duplicate_payment_entries
 payments.patches.v2_0.fix_stancer_fees
 payments.patches.v2_0.migrate_payment_sessions_to_psl
 payments.patches.v2_0.fix_paypal_gateway_settings
+payments.patches.v2_0.schedule_failed_booking_retries
