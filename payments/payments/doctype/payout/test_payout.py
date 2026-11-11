@@ -229,6 +229,7 @@ class TestPayout(FrappeTestCase):
 		controller = StripeController(payout.payment_gateway, settings=settings)
 
 		with (
+			patch.object(controller, "_payout_floor", return_value=1700000000),
 			patch.object(controller, "_fetch_payout", return_value={"gateway_payout_id": "po_once_1"}),
 			patch("payments.payouts.create_payout_from_data", return_value=payout.name),
 		):
@@ -243,3 +244,107 @@ class TestPayout(FrappeTestCase):
 			"Journal Entry", filters={"cheque_no": "po_once_1", "docstatus": 1}, pluck="name"
 		)
 		self.assertEqual(booked, [payout.journal_entry])
+
+	def _by_account(self, journal_entry):
+		by_account = {}
+		for row in frappe.get_doc("Journal Entry", journal_entry).accounts:
+			amounts = by_account.setdefault(row.account, {"debit": 0.0, "credit": 0.0})
+			amounts["debit"] += flt(row.debit_in_account_currency)
+			amounts["credit"] += flt(row.credit_in_account_currency)
+		return by_account
+
+	def test_fee_vat_split_rounds_to_a_balanced_entry(self):
+		"""Regression for payments#53: 1.23 of fees at 20% split as 1.025 + 0.205 left the entry 0.01 off."""
+		payout = self._make_payout(
+			"po_round_1",
+			[
+				{
+					"gross_amount": 65.33,
+					"fee_amount": 1.23,
+					"net_amount": 64.10,
+					"gateway_reference": "ch_round_1",
+				}
+			],
+		)
+		payout.submit()
+
+		by_account = self._by_account(payout.journal_entry)
+		self.assertAlmostEqual(by_account[self.fee]["debit"] + by_account[self.tax]["debit"], 1.23)
+		self.assertAlmostEqual(flt(payout.total_fees) + flt(payout.total_tax), 1.23)
+
+	def test_failed_booking_leaves_a_draft_booked_on_the_next_run(self):
+		"""Regression for payments#53: a payout whose entry fails must be booked once the cause is gone."""
+		from payments.payouts import submit_payout
+
+		payout = self._make_payout(
+			"po_retry_1",
+			[{"gross_amount": 100, "fee_amount": 3, "net_amount": 97, "gateway_reference": "ch_retry_1"}],
+		)
+		with patch("payments.payouts.book_payout_journal_entry", side_effect=frappe.ValidationError):
+			self.assertFalse(submit_payout(payout))
+		self.assertEqual(frappe.db.get_value("Payout", payout.name, "docstatus"), 0)
+
+		payout = frappe.get_doc("Payout", payout.name)
+		self.assertTrue(submit_payout(payout))
+		self.assertEqual(frappe.db.get_value("Payout", payout.name, "status"), "Booked")
+		self.assertTrue(frappe.db.get_value("Payout", payout.name, "journal_entry"))
+
+	def test_payout_submitted_without_entry_is_booked_again(self):
+		"""A payout left submitted with no entry by the previous code is picked up again (payments#53)."""
+		from payments.payouts import rebook_unbooked_payouts
+
+		payout = self._make_payout(
+			"po_stuck_1",
+			[{"gross_amount": 100, "fee_amount": 3, "net_amount": 97, "gateway_reference": "ch_stuck_1"}],
+		)
+		with patch("payments.payouts.book_payout_journal_entry", return_value=None):
+			payout.submit()
+		payout.db_set({"status": "Draft", "journal_entry": None})
+
+		rebook_unbooked_payouts(self.gateway)
+
+		payout.reload()
+		self.assertEqual(payout.status, "Booked")
+		self.assertTrue(payout.journal_entry)
+
+	def test_payment_booked_on_the_bank_is_not_debited_twice(self):
+		"""Regression for payments#54: a payment booked on the bank, not the clearing account, must be
+		taken back from the bank, or the bank gets it twice."""
+		customer = "_Test Customer"
+		receivable = frappe.get_cached_value("Company", COMPANY, "default_receivable_account")
+		payment_entry = frappe.get_doc(
+			{
+				"doctype": "Payment Entry",
+				"payment_type": "Receive",
+				"company": COMPANY,
+				"party_type": "Customer",
+				"party": customer,
+				"paid_from": receivable,
+				"paid_to": self.bank_gl,
+				"paid_amount": 100,
+				"received_amount": 100,
+				"reference_no": "ch_bank_1",
+				"reference_date": frappe.utils.nowdate(),
+			}
+		)
+		payment_entry.insert(ignore_permissions=True)
+		payment_entry.submit()
+
+		payout = self._make_payout(
+			"po_bank_1",
+			[
+				{
+					"payment_entry": payment_entry.name,
+					"gross_amount": 100,
+					"fee_amount": 1.75,
+					"net_amount": 98.25,
+					"gateway_reference": "ch_bank_1",
+				}
+			],
+		)
+		payout.submit()
+
+		by_account = self._by_account(payout.journal_entry)
+		self.assertNotIn(self.clearing, by_account)
+		# The bank already has the 100 of the payment: the payout only takes the fee out of it.
+		self.assertAlmostEqual(by_account[self.bank_gl]["credit"] - by_account[self.bank_gl]["debit"], 1.75)
