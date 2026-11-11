@@ -110,6 +110,8 @@ class PaymentRefund:
 		self.return_doc = frappe._dict()
 		self.refund_doc = {}
 		self.refund_reference = None
+		# What the gateway is asked to refund: the whole allocation, unless a credit note limits it.
+		self.refund_amount = flt(self.doc.get("total_allocated_amount"))
 
 	def refund(self):
 		"""Validate everything that can be validated, ask the gateway to refund, then book the refund.
@@ -138,26 +140,18 @@ class PaymentRefund:
 			frappe.throw(_("This document is not available for refund."))
 
 	def validate_refund_amount(self):
-		"""Refuse a refund the credit note cannot carry, before the gateway moves any money.
+		"""Refund only what the credit note covers, and decide it before the gateway moves any money.
 
-		The credit note only returns what is not credited yet. When a credit note already covers part
-		of the invoice, it is smaller than the payment, and the refund entry for the full payment would
-		be refused once the gateway had already refunded it.
+		The credit note only returns what is not credited yet. When credit notes already cover part of
+		the invoice, it is smaller than the payment: the refund is then limited to it, so that what the
+		gateway refunds is what the refund entry books. The refund never exceeds the payment either.
 		"""
-		returnable = max(
-			abs(flt(self.return_doc.get("grand_total"))), abs(flt(self.return_doc.get("rounded_total")))
-		)
-		refund_amount = flt(self.doc.total_allocated_amount)
-		if refund_amount - returnable > 0.005:
+		returnable = abs(flt(self.return_doc.get("rounded_total") or self.return_doc.get("grand_total")))
+		self.refund_amount = min(flt(self.doc.total_allocated_amount), returnable)
+		if self.refund_amount <= 0:
 			frappe.throw(
-				_(
-					"This payment allocated {0} to {1}, but only {2} can still be credited on it: a credit "
-					"note already covers part of it. Refund this payment from the payment gateway, then "
-					"book the refund by hand."
-				).format(
-					frappe.bold(refund_amount),
-					frappe.bold(self.reference.reference_name),
-					frappe.bold(returnable),
+				_("Nothing is left to refund on {0}: credit notes already cover all of it.").format(
+					frappe.bold(self.reference.reference_name)
 				),
 				title=_("Refund not possible"),
 			)
@@ -171,7 +165,7 @@ class PaymentRefund:
 		details = _(
 			"The payment gateway refunded {0} for {1}, but the refund could not be booked. "
 			"Book it by hand."
-		).format(self.doc.total_allocated_amount, self.doc.name)
+		).format(self.refund_amount, self.doc.name)
 		error_log = frappe.log_error(_("Payment Refund Error"))
 		if self.is_v2 and self.psl:
 			from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
@@ -215,7 +209,7 @@ class PaymentRefund:
 
 		Only a full refund can be a void: cancelling the whole receipt for a partial one would be wrong.
 		"""
-		if flt(self.doc.total_allocated_amount) < flt(self.doc.paid_amount):
+		if flt(self.refund_amount) < flt(self.doc.paid_amount):
 			return False
 		if self.is_v2:
 			return self.controller._refund_is_void(self.refund_doc)
@@ -248,7 +242,7 @@ class PaymentRefund:
 
 	def _generate_stancer_refund(self):
 		self.refund_doc = self.stancer_settings.create_refund(
-			payment_id=self.doc.reference_no, amount=self.doc.total_allocated_amount
+			payment_id=self.doc.reference_no, amount=self.refund_amount
 		)
 		if self.refund_doc.get("error"):
 			frappe.throw(title=_("Stancer refund error"), msg=self.refund_doc.get("error"))
@@ -258,7 +252,7 @@ class PaymentRefund:
 		if not self.psl:
 			frappe.throw(_("No payment session is linked to this payment; it cannot be refunded."))
 		self.controller.psl = self.psl
-		self.refund_doc = self.controller._refund(self.psl, amount=self.doc.total_allocated_amount) or {}
+		self.refund_doc = self.controller._refund(self.psl, amount=self.refund_amount) or {}
 		# The gateway's refund transaction id, recorded on the reverse Payment Entry for audit.
 		self.refund_reference = self.refund_doc.get("uuid") or self.refund_doc.get("id")
 
@@ -268,7 +262,7 @@ class PaymentRefund:
 		later notification only re-asserts the state we set here."""
 		if not self.psl:
 			return
-		fully_refunded = flt(self.doc.total_allocated_amount) >= flt(self.psl.amount)
+		fully_refunded = flt(self.refund_amount) >= flt(self.psl.amount)
 		state = SessionStates.REFUNDED if fully_refunded else SessionStates.PARTIALLY_REFUNDED
 		# "user" — the refund was triggered from the desk; the message records that it was a refund.
 		self.psl.transition(state, source="user", message=_("Refund issued through {0}").format(self.gateway))
@@ -280,7 +274,7 @@ class PaymentRefund:
 			payment_entry = get_payment_entry(
 				dt=self.return_doc.doctype,
 				dn=self.return_doc.name,
-				party_amount=self.doc.total_allocated_amount * -1,
+				party_amount=self.refund_amount * -1,
 			)
 			payment_entry.payment_type = "Pay"
 
