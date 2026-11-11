@@ -56,7 +56,7 @@ def handle(gateway: str):
 	event_id, gateway_reference, _decoded = controller._parse_webhook_event(request)
 	log.db_set({"event_id": event_id, "gateway_reference": gateway_reference})
 
-	if _seen(gateway, event_id, log.name):
+	if _seen(gateway, event_id, log.name) and not _retries_booking(gateway, event_id, log.name):
 		log.db_set("status", "Duplicate")
 		return {"status": "duplicate"}
 
@@ -100,6 +100,29 @@ def _seen(gateway, event_id, current_log):
 			},
 		)
 	)
+
+
+def _retries_booking(gateway, event_id, current_log):
+	"""Does this redelivered event belong to a paid session whose booking failed?
+
+	Then it is not dropped: processing it again books the payment. That is what an operator does when
+	they resend the event from the gateway's dashboard after fixing the cause. ``on_paid`` creates at
+	most one Payment Entry per session, so a second delivery cannot book twice.
+	"""
+	from payments.reconcile import awaiting_booking
+
+	sessions = frappe.get_all(
+		"Payment Webhook Log",
+		filters={
+			"gateway": gateway,
+			"event_id": event_id,
+			"name": ["!=", current_log],
+			"payment_session_log": ["is", "set"],
+		},
+		pluck="payment_session_log",
+		distinct=True,
+	)
+	return any(awaiting_booking(name) for name in sessions)
 
 
 def process(log: str, trusted: bool = True):

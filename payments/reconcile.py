@@ -7,7 +7,7 @@ Every non-terminal Payment Session Log carries a ``next_poll_at``. ``poll_pendin
 short cron) re-queries the gateway for each due session with exponential backoff; once a per-flow-type
 deadline passes, the session is escalated to ``Error`` and a visible ``Payment Reconciliation Issue``
 is raised rather than left as a silent log line. ``sweep_stale_sessions`` abandons sessions that never
-left the earliest states. No v2 gateway exists yet, so in practice these no-op until Phase 2.
+left the earliest states. ``retry_failed_bookings`` books again the paid sessions whose booking failed.
 """
 
 import frappe
@@ -31,6 +31,10 @@ ESCALATION_HOURS = {
 	"Refund": 72,
 }
 DEFAULT_ESCALATION_HOURS = 72
+
+# How long a failed booking is retried, counted from the issue that reports it. Past this, the
+# cause is not a transient one and the open issue is left for an operator.
+BOOKING_RETRY_DAYS = 7
 
 _SAVEPOINT = "reconcile_session"
 
@@ -146,3 +150,96 @@ def sweep_stale_sessions():
 				reference_doctype="Payment Session Log",
 				reference_name=name,
 			)
+
+
+def awaiting_booking(psl_name) -> bool:
+	"""Is this session paid at the gateway, unbooked, and still reported as a booking failure?
+
+	The open "Booking Failure" issue is part of the condition on purpose. It is how an operator says
+	"I booked it by hand" (by resolving or ignoring the issue), and a retry after that would book the
+	payment twice.
+	"""
+	if not psl_name:
+		return False
+	status, payment_entry = frappe.db.get_value(
+		"Payment Session Log", psl_name, ["status", "payment_entry"]
+	) or (None, None)
+	return status == SessionStates.PAID.value and not payment_entry and bool(_open_booking_failure(psl_name))
+
+
+def _open_booking_failure(psl_name):
+	return frappe.db.get_value(
+		"Payment Reconciliation Issue",
+		{"payment_session_log": psl_name, "issue_type": "Booking Failure", "status": "Open"},
+		["name", "creation"],
+		as_dict=True,
+	)
+
+
+def schedule_booking_retry(name):
+	"""Schedule the next booking attempt of a paid session, with the poller's backoff.
+
+	A paid session is terminal, so ``next_poll_at`` is free: the poller only selects non-terminal
+	sessions. The first failure restarts the backoff, so the poll attempts made before the payment
+	do not push its first retry hours away.
+	"""
+	if not frappe.db.get_value("Payment Session Log", name, "next_poll_at"):
+		frappe.db.set_value("Payment Session Log", name, "poll_attempts", 0, update_modified=False)
+	_schedule_next(name)
+
+
+def sessions_awaiting_booking_query():
+	"""Paid sessions without a Payment Entry that still have an open "Booking Failure" issue.
+
+	Returns the two tables and the query, without a ``select``, so callers add the columns and the
+	filters they need.
+	"""
+	log = frappe.qb.DocType("Payment Session Log")
+	issue = frappe.qb.DocType("Payment Reconciliation Issue")
+	query = (
+		frappe.qb.from_(log)
+		.join(issue)
+		.on(issue.payment_session_log == log.name)
+		.where(log.status == SessionStates.PAID.value)
+		.where(log.payment_entry.isnull() | (log.payment_entry == ""))
+		.where(issue.issue_type == "Booking Failure")
+		.where(issue.status == "Open")
+	)
+	return log, issue, query
+
+
+def retry_failed_bookings():
+	"""Book again the paid sessions whose booking failed, once their retry is due.
+
+	A failed booking leaves the session ``Paid`` without a Payment Entry and opens a "Booking Failure"
+	issue. Nothing else runs the booking again: the poller skips terminal sessions, and the webhook
+	ingress drops the gateway's next delivery of the same event as a duplicate. On success, ``_settle``
+	resolves the issue and clears ``next_poll_at``; on failure, it schedules the next attempt.
+	"""
+	log, _issue, query = sessions_awaiting_booking_query()
+	names = query.select(log.name).distinct().where(log.next_poll_at <= now_datetime()).run(pluck=True)
+	for name in names:
+		try:
+			_retry_booking(name)
+		except Exception:
+			frappe.db.rollback()
+			_schedule_next(name)
+			frappe.log_error(
+				"Payment booking retry error",
+				reference_doctype="Payment Session Log",
+				reference_name=name,
+			)
+		# _settle commits on its own; this makes the error path durable too.
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+
+def _retry_booking(name):
+	issue = _open_booking_failure(name)
+	if not issue or now_datetime() > add_to_date(get_datetime(issue.creation), days=BOOKING_RETRY_DAYS):
+		frappe.db.set_value("Payment Session Log", name, "next_poll_at", None, update_modified=False)
+		return
+
+	psl = frappe.get_doc("Payment Session Log", name)
+	controller = PaymentController.for_gateway(psl.payment_gateway)
+	controller.psl = psl
+	controller.on_paid(psl)

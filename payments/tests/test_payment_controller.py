@@ -1,11 +1,11 @@
 # Copyright (c) 2025, Dokos SAS and contributors
 # For license information, please see license.txt
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.logging import get_log_db
 
 from payments.controllers import PaymentController
@@ -301,6 +301,206 @@ class TestPaymentControllerAndV2Detection(FrappeTestCase):
 				{"payment_session_log": psl.name, "issue_type": "Booking Failure", "status": "Open"},
 			)
 		)
+
+	# ---- failed booking retry (#51) ------------------------------------
+	def _fail_booking(self, psl, controller):
+		class _FailingRef:
+			def on_payment_paid(self, _psl):
+				raise frappe.ValidationError("Accounting Journal is missing")
+
+		with patch.object(controller, "_reference_document", return_value=_FailingRef()):
+			controller.on_paid(psl)
+
+	def _make_retry_due(self, psl):
+		frappe.db.set_value(
+			"Payment Session Log", psl.name, "next_poll_at", add_to_date(now_datetime(), minutes=-1)
+		)
+
+	def _run_retry(self, controller, ref):
+		from payments import reconcile
+
+		with (
+			patch.object(PaymentController, "for_gateway", return_value=controller),
+			patch.object(controller, "_reference_document", return_value=ref),
+		):
+			reconcile.retry_failed_bookings()
+
+	def _open_booking_issue(self, psl):
+		return frappe.db.get_value(
+			"Payment Reconciliation Issue",
+			{"payment_session_log": psl.name, "issue_type": "Booking Failure", "status": "Open"},
+		)
+
+	def test_failed_booking_is_retried_once_the_cause_is_fixed(self):
+		"""The poller skips paid sessions, so without a retry the payment is never booked."""
+		psl = self.make_paid_session()
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+
+		class _WorkingRef:
+			def on_payment_paid(self, _psl):
+				return "PE-TEST-0051"
+
+		with settlement_in_transaction():
+			self._fail_booking(psl, controller)
+			psl.reload()
+			self.assertTrue(psl.next_poll_at, "a failed booking must schedule a retry")
+			self.assertEqual(psl.poll_attempts, 1)
+
+			# Not due yet: nothing happens.
+			self._run_retry(controller, _WorkingRef())
+			psl.reload()
+			self.assertFalse(psl.payment_entry)
+
+			self._make_retry_due(psl)
+			self._run_retry(controller, _WorkingRef())
+
+		psl.reload()
+		self.assertEqual(psl.payment_entry, "PE-TEST-0051")
+		self.assertFalse(psl.next_poll_at)
+		self.assertFalse(self._open_booking_issue(psl))
+
+	def test_a_booking_that_keeps_failing_backs_off_then_stops(self):
+		psl = self.make_paid_session()
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+		calls = {"n": 0}
+
+		class _FailingRef:
+			def on_payment_paid(self, _psl):
+				calls["n"] += 1
+				raise frappe.ValidationError("Accounting Journal is missing")
+
+		with settlement_in_transaction():
+			self._fail_booking(psl, controller)
+			self._make_retry_due(psl)
+			self._run_retry(controller, _FailingRef())
+			psl.reload()
+			self.assertEqual(calls["n"], 1)
+			self.assertEqual(psl.poll_attempts, 2)
+			self.assertGreater(get_datetime(psl.next_poll_at), now_datetime())
+
+			# Past the retry window, the issue is left for an operator and the retries stop.
+			issue = self._open_booking_issue(psl)
+			frappe.db.set_value(
+				"Payment Reconciliation Issue",
+				issue,
+				"creation",
+				add_to_date(now_datetime(), days=-8),
+				update_modified=False,
+			)
+			self._make_retry_due(psl)
+			self._run_retry(controller, _FailingRef())
+
+		psl.reload()
+		self.assertEqual(calls["n"], 1)
+		self.assertFalse(psl.next_poll_at)
+		self.assertTrue(self._open_booking_issue(psl))
+
+	def test_no_retry_once_the_issue_is_resolved_by_hand(self):
+		"""Resolving the issue says "booked by hand": a retry would book the payment twice."""
+		psl = self.make_paid_session()
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+		calls = {"n": 0}
+
+		class _WorkingRef:
+			def on_payment_paid(self, _psl):
+				calls["n"] += 1
+				return "PE-TEST-0052"
+
+		with settlement_in_transaction():
+			self._fail_booking(psl, controller)
+			frappe.db.set_value(
+				"Payment Reconciliation Issue", self._open_booking_issue(psl), "status", "Resolved"
+			)
+			self._make_retry_due(psl)
+			self._run_retry(controller, _WorkingRef())
+
+		self.assertEqual(calls["n"], 0)
+
+	def _unbooked_session(self, *, days_ago=0, issue_status="Open", payment_entry=None):
+		# No reference document: several paid sessions for one reference would be refused.
+		psl = frappe.new_doc("Payment Session Log")
+		psl.payment_gateway = TEST_GATEWAY
+		psl.insert(ignore_permissions=True)
+		psl.transition("Paid")
+		if payment_entry:
+			frappe.db.set_value("Payment Session Log", psl.name, "payment_entry", payment_entry)
+		issue = frappe.get_doc(
+			{
+				"doctype": "Payment Reconciliation Issue",
+				"issue_type": "Booking Failure",
+				"status": issue_status,
+				"payment_session_log": psl.name,
+				"details": "Accounting Journal is missing",
+			}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value(
+			"Payment Reconciliation Issue",
+			issue.name,
+			"creation",
+			add_to_date(now_datetime(), days=-days_ago),
+			update_modified=False,
+		)
+		return psl
+
+	def test_patch_schedules_the_failed_bookings_still_inside_the_retry_window(self):
+		"""Sessions that failed before the retry existed have no next_poll_at: the patch sets it."""
+		from payments.patches.v2_0 import schedule_failed_booking_retries
+
+		recent = self._unbooked_session(days_ago=2)
+		too_old = self._unbooked_session(days_ago=8)
+		booked = self._unbooked_session(days_ago=2, payment_entry="PE-TEST-0053")
+		resolved = self._unbooked_session(days_ago=2, issue_status="Resolved")
+
+		scheduled, not_retried = schedule_failed_booking_retries.execute()
+
+		self.assertEqual(scheduled, [recent.name])
+		self.assertEqual(not_retried, [too_old.name])
+		for psl in (recent, too_old, booked, resolved):
+			psl.reload()
+		self.assertTrue(recent.next_poll_at)
+		self.assertLessEqual(get_datetime(recent.next_poll_at), now_datetime())
+		self.assertFalse(too_old.next_poll_at)
+		self.assertFalse(booked.next_poll_at)
+		self.assertFalse(resolved.next_poll_at)
+
+	def test_redelivered_event_of_an_unbooked_payment_is_processed_again(self):
+		"""Resending the event from the gateway dashboard must book the payment, not be a duplicate."""
+		from payments import webhooks
+
+		psl = self.make_paid_session()
+		controller = _FakeController(TEST_GATEWAY, settings=None)
+		controller._verify_webhook_signature = lambda request: True
+		event_id = f"evt_{frappe.generate_hash(length=10)}"
+		controller._parse_webhook_event = lambda request: (event_id, "gw_ref_123", {})
+
+		frappe.get_doc(
+			{
+				"doctype": "Payment Webhook Log",
+				"gateway": TEST_GATEWAY,
+				"event_id": event_id,
+				"status": "Processed",
+				"payment_session_log": psl.name,
+			}
+		).insert(ignore_permissions=True)
+
+		request = MagicMock()
+		request.headers = {}
+		request.get_data.side_effect = lambda as_text=False: "{}" if as_text else b"{}"
+
+		def deliver():
+			with (
+				patch.object(PaymentController, "for_gateway", return_value=controller),
+				patch("frappe.request", request),
+				patch("frappe.enqueue"),
+			):
+				return webhooks.handle(TEST_GATEWAY)
+
+		with settlement_in_transaction():
+			# Booked fine: a redelivery is a plain duplicate.
+			self.assertEqual(deliver()["status"], "duplicate")
+
+			self._fail_booking(psl, controller)
+			self.assertEqual(deliver()["status"], "queued")
 
 	def test_failed_notification_failure_also_raises_an_issue(self):
 		"""``on_failed`` gets the same guard: a raising reference document is not a silent loss."""

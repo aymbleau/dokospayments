@@ -168,8 +168,10 @@ class PaymentController:
 			failure_issue_type="Booking Failure",
 			failure_details=_(
 				"The payment settled at the gateway but could not be booked: no Payment Entry exists "
-				"for it. Fix the cause below, then book it by hand."
+				"for it. Fix the cause below: the booking is retried automatically while this issue is "
+				"open. If you book it by hand, resolve this issue first."
 			),
+			retry=True,
 		)
 		return self._proceeded(psl)
 
@@ -188,7 +190,9 @@ class PaymentController:
 		)
 		return self._proceeded(psl)
 
-	def _settle(self, psl, side_effect, *, failure_issue_type: str, failure_details: str) -> None:
+	def _settle(
+		self, psl, side_effect, *, failure_issue_type: str, failure_details: str, retry: bool = False
+	) -> None:
 		"""Run a settlement side-effect where it cannot undo the state that triggered it.
 
 		The session's money state is the PSP's truth, so it is committed *before* the side-effect
@@ -201,6 +205,11 @@ class PaymentController:
 		The exception is deliberately not re-raised: re-raising is what *loses* the money state, and
 		by this point the event genuinely has been processed. A savepoint would not do the job
 		either, because ``PaymentRequest.set_as_paid`` commits partway through, which destroys one.
+
+		With ``retry``, a failure also schedules the side-effect to run again (see
+		``payments.reconcile.retry_failed_bookings``). The session is terminal, so the poller no longer
+		looks at it, and the gateway sends each event once: without this, nothing ever runs the
+		side-effect again once its cause is fixed.
 		"""
 		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		try:
@@ -209,6 +218,8 @@ class PaymentController:
 			frappe.db.rollback()
 			psl.reload()
 			self._open_settlement_issue(psl, failure_issue_type, f"{failure_details}\n\n{exception}")
+			if retry:
+				self._schedule_settlement_retry(psl)
 		else:
 			# A later delivery of the same event can succeed where the first failed. Close the issue it
 			# opened, or an operator books by hand a payment that is already in the books.
@@ -218,6 +229,23 @@ class PaymentController:
 				"status",
 				"Resolved",
 			)
+			if retry and psl.next_poll_at:
+				psl.db_set("next_poll_at", None, update_modified=False)
+
+	def _schedule_settlement_retry(self, psl) -> None:
+		"""Schedule the next attempt of a failed settlement. Like the issue, this may not raise."""
+		from payments.reconcile import schedule_booking_retry
+
+		try:
+			schedule_booking_retry(psl.name)
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				"Payment booking retry could not be scheduled",
+				reference_doctype="Payment Session Log",
+				reference_name=psl.name,
+			)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
 	def _open_settlement_issue(self, psl, issue_type: str, details: str) -> None:
 		"""Record a failed side-effect. This is a last-resort handler, so nothing here may raise.

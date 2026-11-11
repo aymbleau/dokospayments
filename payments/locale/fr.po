@@ -2975,9 +2975,9 @@ msgstr "Le paiement a échoué. Veuillez vérifier l'application SumUp."
 msgid "The payment gateway is not configured correctly. Please contact us."
 msgstr "La passerelle de paiement n'est pas configuré correctement. Veuillez nous contacter."
 
-#: payments/controllers/payment_controller.py:164
-msgid "The payment settled at the gateway but could not be booked: no Payment Entry exists for it. Fix the cause below, then book it by hand."
-msgstr "Le paiement a été réglé à la passerelle mais n'a pas pu être réservé : aucune écriture de paiement n'existe pour lui. Corrigez la cause ci-dessous, puis réservez-le manuellement."
+#: payments/controllers/payment_controller.py:169
+msgid "The payment settled at the gateway but could not be booked: no Payment Entry exists for it. Fix the cause below: the booking is retried automatically while this issue is open. If you book it by hand, resolve this issue first."
+msgstr "Le paiement a été réglé à la passerelle mais n'a pas pu être comptabilisé : aucune écriture de paiement n'existe pour lui. Corrigez la cause ci-dessous : la comptabilisation est retentée automatiquement tant que ce problème est ouvert. Si vous la saisissez à la main, résolvez d'abord ce problème."
 
 #: payments/payment_gateways/doctype/lyra_settings/lyra_settings.py:497
 msgid "The payout Journal Entry has its accounts."
