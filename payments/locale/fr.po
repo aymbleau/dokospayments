@@ -1131,8 +1131,8 @@ msgid "The payment gateway refunded {0} for {1}, but the refund could not be boo
 msgstr "La passerelle de paiement a remboursé {0} pour {1}, mais le remboursement n'a pas pu être comptabilisé. Comptabilisez-le manuellement."
 
 #: payments/overrides/payment_entry.py
-msgid "This payment allocated {0} to {1}, but only {2} can still be credited on it: a credit note already covers part of it. Refund this payment from the payment gateway, then book the refund by hand."
-msgstr "Ce paiement affecte {0} à {1}, mais seuls {2} peuvent encore être crédités : un avoir en couvre déjà une partie. Remboursez ce paiement depuis la passerelle de paiement, puis comptabilisez le remboursement manuellement."
+msgid "Nothing is left to refund on {0}: credit notes already cover all of it."
+msgstr "Il ne reste rien à rembourser sur {0} : des avoirs le couvrent déjà entièrement."
 
 #. Header text in the Payment Analytics Workspace
 #. Label of a Workspace Sidebar Item

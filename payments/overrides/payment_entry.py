@@ -61,6 +61,8 @@ class PaymentRefund:
 		self.reference = frappe._dict()
 		self.return_doc = frappe._dict()
 		self.refund_doc = {}
+		# What Stancer is asked to refund: the whole allocation, unless a credit note limits it.
+		self.refund_amount = flt(self.doc.get("total_allocated_amount"))
 
 	def refund(self):
 		"""Validate everything that can be validated, ask Stancer to refund, then book the refund.
@@ -87,26 +89,18 @@ class PaymentRefund:
 			frappe.throw(_("This document is not available for refund."))
 
 	def validate_refund_amount(self):
-		"""Refuse a refund the credit note cannot carry, before Stancer moves any money.
+		"""Refund only what the credit note covers, and decide it before Stancer moves any money.
 
-		The credit note only returns what is not credited yet. When a credit note already covers part
-		of the invoice, it is smaller than the payment, and the refund entry for the full payment would
-		be refused once Stancer had already refunded it.
+		The credit note only returns what is not credited yet. When credit notes already cover part of
+		the invoice, it is smaller than the payment: the refund is then limited to it, so that what
+		Stancer refunds is what the refund entry books. The refund never exceeds the payment either.
 		"""
-		returnable = max(
-			abs(flt(self.return_doc.get("grand_total"))), abs(flt(self.return_doc.get("rounded_total")))
-		)
-		refund_amount = flt(self.doc.total_allocated_amount)
-		if refund_amount - returnable > 0.005:
+		returnable = abs(flt(self.return_doc.get("rounded_total") or self.return_doc.get("grand_total")))
+		self.refund_amount = min(flt(self.doc.total_allocated_amount), returnable)
+		if self.refund_amount <= 0:
 			frappe.throw(
-				_(
-					"This payment allocated {0} to {1}, but only {2} can still be credited on it: a credit "
-					"note already covers part of it. Refund this payment from the payment gateway, then "
-					"book the refund by hand."
-				).format(
-					frappe.bold(refund_amount),
-					frappe.bold(self.reference.reference_name),
-					frappe.bold(returnable),
+				_("Nothing is left to refund on {0}: credit notes already cover all of it.").format(
+					frappe.bold(self.reference.reference_name)
 				),
 				title=_("Refund not possible"),
 			)
@@ -116,7 +110,7 @@ class PaymentRefund:
 		details = _(
 			"The payment gateway refunded {0} for {1}, but the refund could not be booked. "
 			"Book it by hand."
-		).format(self.doc.total_allocated_amount, self.doc.name)
+		).format(self.refund_amount, self.doc.name)
 		frappe.log_error(_("Payment Refund Error"))
 		# Durable on its own: the error raised below rolls back the rest of the request.
 		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
@@ -145,7 +139,7 @@ class PaymentRefund:
 
 		Only a full refund can be a void: cancelling the whole receipt for a partial one would be wrong.
 		"""
-		if flt(self.doc.total_allocated_amount) < flt(self.doc.paid_amount):
+		if flt(self.refund_amount) < flt(self.doc.paid_amount):
 			return False
 		return self.stancer_settings.payment_was_voided(self.doc.reference_no)
 
@@ -172,7 +166,7 @@ class PaymentRefund:
 	def generate_refund(self):
 		self.refund_doc = self.stancer_settings.create_refund(
 			payment_id=self.doc.reference_no,
-			amount=self.doc.total_allocated_amount
+			amount=self.refund_amount
 		)
 
 		if self.refund_doc.get("error"):
@@ -184,7 +178,7 @@ class PaymentRefund:
 			payment_entry = get_payment_entry(
 				dt=self.return_doc.doctype,
 				dn=self.return_doc.name,
-				party_amount=self.doc.total_allocated_amount * -1
+				party_amount=self.refund_amount * -1
 			)
 			payment_entry.payment_type = "Pay"
 

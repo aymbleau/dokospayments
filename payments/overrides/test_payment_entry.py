@@ -135,14 +135,52 @@ class TestPaymentRefund(FrappeTestCase):
 
 		refund.stancer_settings.payment_was_voided.assert_called_once_with("paym_1")
 
-	def test_refund_larger_than_the_credit_note_is_refused_before_stancer(self):
-		"""A credit note already covers part of the invoice: the new one is 80, the payment is 100."""
+	def test_full_credit_note_refunds_the_whole_payment(self):
+		refund = self._refund(is_void=False)
+
+		booked = self._run(refund, returnable=100.0)
+
+		self._assert_refunded(refund, booked, 100.0)
+
+	def test_partial_credit_note_refunds_only_what_the_new_credit_note_covers(self):
+		"""A credit note of 20 already covers part of a 100 invoice: the new one covers 80."""
+		refund = self._refund(is_void=True)
+
+		booked = self._run(refund, returnable=80.0)
+
+		self._assert_refunded(refund, booked, 80.0)
+		# A partial refund is never a void, whatever Stancer reports.
+		refund.stancer_settings.payment_was_voided.assert_not_called()
+		booked.original_payment.cancel.assert_not_called()
+
+	def test_second_partial_credit_note_refunds_only_the_rest(self):
+		"""Credit notes of 20 and 30 already cover part of a 100 invoice: the new one covers 50."""
+		refund = self._refund(is_void=False)
+
+		booked = self._run(refund, returnable=50.0)
+
+		self._assert_refunded(refund, booked, 50.0)
+
+	def test_refund_never_exceeds_the_payment(self):
+		"""The credit note covers 120 (the invoice was not fully paid): only the 100 paid go back."""
+		refund = self._refund(is_void=False)
+
+		booked = self._run(refund, returnable=120.0)
+
+		self._assert_refunded(refund, booked, 100.0)
+
+	def test_nothing_left_to_refund_is_refused_before_stancer(self):
 		refund = self._refund(is_void=False)
 
 		with self.assertRaises(frappe.ValidationError):
-			self._run(refund, returnable=80.0)
+			self._run(refund, returnable=0.0)
 
 		refund.stancer_settings.create_refund.assert_not_called()
+
+	def _assert_refunded(self, refund, booked, amount: float):
+		refund.stancer_settings.create_refund.assert_called_once_with(payment_id="paym_1", amount=amount)
+		self.assertEqual(booked.get_payment_entry.call_args.kwargs["party_amount"], -amount)
+		booked.refund_entry.submit.assert_called_once()
 
 	def test_failure_before_stancer_is_shown_and_moves_no_money(self):
 		refund = self._refund(is_void=False)
@@ -186,6 +224,7 @@ class TestPaymentRefund(FrappeTestCase):
 		refund.reference = frappe._dict()
 		refund.return_doc = frappe._dict()
 		refund.refund_doc = {}
+		refund.refund_amount = allocated
 		return refund
 
 	def _run(
