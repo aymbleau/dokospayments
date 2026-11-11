@@ -88,9 +88,7 @@ class TestStripeController(FrappeTestCase):
 		settings.get.return_value = None
 		controller = StripeController(GATEWAY, settings=settings)
 
-		tx = TxData(
-			amount=500, currency="JPY", reference_doctype="User", reference_docname="Administrator"
-		)
+		tx = TxData(amount=500, currency="JPY", reference_doctype="User", reference_docname="Administrator")
 		controller._initiate(self._psl(), tx)
 
 		kwargs = settings.stripe.checkout.Session.create.call_args.kwargs
@@ -124,7 +122,7 @@ class TestStripeController(FrappeTestCase):
 
 	def test_fetch_payout_normalizes_balance_transactions(self):
 		settings = MagicMock()
-		settings.stripe.Payout.retrieve.return_value = {"currency": "eur"}
+		settings.stripe.Payout.retrieve.return_value = {"currency": "eur", "amount": 9700}
 		settings.stripe.BalanceTransaction.list.return_value = {
 			"data": [
 				{"type": "charge", "amount": 10000, "fee": 300, "net": 9700, "source": {"id": "ch_1"}},
@@ -146,7 +144,7 @@ class TestStripeController(FrappeTestCase):
 	def test_fetch_payout_reads_amounts_in_the_payout_currency(self):
 		# Dividing a zero-decimal payout by 100 would book a hundredth of what actually landed.
 		settings = MagicMock()
-		settings.stripe.Payout.retrieve.return_value = {"currency": "jpy"}
+		settings.stripe.Payout.retrieve.return_value = {"currency": "jpy", "amount": 9700}
 		settings.stripe.BalanceTransaction.list.return_value = {
 			"data": [{"type": "charge", "amount": 10000, "fee": 300, "net": 9700, "source": {"id": "ch_1"}}]
 		}
@@ -225,6 +223,7 @@ class TestStripeController(FrappeTestCase):
 			return doc
 
 		with (
+			patch.object(controller, "_payout_floor", return_value=1700000000),
 			patch.object(controller, "_fetch_payout", side_effect=lambda pid: {"gateway_payout_id": pid}),
 			patch(
 				"payments.payouts.create_payout_from_data",
@@ -245,6 +244,7 @@ class TestStripeController(FrappeTestCase):
 		controller = StripeController(GATEWAY, settings=settings)
 
 		with (
+			patch.object(controller, "_payout_floor", return_value=1700000000),
 			patch.object(controller, "_fetch_payout") as fetch,
 			patch("frappe.db.exists", return_value=True),  # already submitted
 		):
@@ -260,3 +260,164 @@ class TestStripeController(FrappeTestCase):
 
 		data = controller._fetch_payout("po_test")
 		self.assertIsNotNone(data["payout_date"])
+
+	# ---- payout lines, pages and amounts (payments#55, #54) --------------
+
+	def _payout_controller(self, payout, pages):
+		"""A controller whose Stripe returns ``payout`` and its balance transactions in ``pages``."""
+		settings = MagicMock()
+		settings.stripe.Payout.retrieve.return_value = payout
+		settings.stripe.BalanceTransaction.list.side_effect = [
+			{"data": page, "has_more": index < len(pages) - 1} for index, page in enumerate(pages)
+		]
+		return StripeController(GATEWAY, settings=settings), settings
+
+	def test_fetch_payout_keeps_refund_dispute_and_fee_lines(self):
+		payout = {"id": "po_mixed", "currency": "eur", "amount": 3125}
+		controller, _settings = self._payout_controller(
+			payout,
+			[
+				[
+					{
+						"id": "txn_1",
+						"type": "charge",
+						"amount": 10000,
+						"fee": 175,
+						"net": 9825,
+						"source": {"id": "ch_mixed"},
+					},
+					{
+						"id": "txn_2",
+						"type": "refund",
+						"amount": -2000,
+						"fee": 0,
+						"net": -2000,
+						"source": {"id": "re_mixed", "charge": "ch_other"},
+					},
+					{
+						"id": "txn_3",
+						"type": "adjustment",
+						"amount": -3000,
+						"fee": 1500,
+						"net": -4500,
+						"source": {"id": "dp_mixed", "charge": "ch_other"},
+					},
+					{
+						"id": "txn_4",
+						"type": "stripe_fee",
+						"amount": -200,
+						"fee": 0,
+						"net": -200,
+						"source": None,
+					},
+					{
+						"id": "txn_5",
+						"type": "payout",
+						"amount": -3125,
+						"fee": 0,
+						"net": -3125,
+						"source": "po_mixed",
+					},
+				]
+			],
+		)
+		data = controller._fetch_payout("po_mixed")
+
+		types = [item["item_type"] for item in data["items"]]
+		self.assertEqual(types, ["Payment", "Refund", "Dispute", "Fees"])
+		self.assertAlmostEqual(data["net_amount"], 31.25)
+		self.assertAlmostEqual(data["declared_net_amount"], 31.25)
+		self.assertFalse(data["discrepancy"])
+		fees = data["items"][3]
+		self.assertEqual((fees["gross_amount"], fees["fee_amount"], fees["net_amount"]), (0.0, 2.0, -2.0))
+		self.assertEqual(data["items"][2]["issue"][0], "Chargeback")
+
+	def test_fetch_payout_reads_every_page(self):
+		first_page = [
+			{
+				"id": f"txn_{i}",
+				"type": "charge",
+				"amount": 1000,
+				"fee": 40,
+				"net": 960,
+				"source": {"id": f"ch_{i}"},
+			}
+			for i in range(100)
+		]
+		last_page = [
+			{
+				"id": "txn_100",
+				"type": "charge",
+				"amount": 10000,
+				"fee": 175,
+				"net": 9825,
+				"source": {"id": "ch_100"},
+			}
+		]
+		controller, settings = self._payout_controller(
+			{"id": "po_big", "currency": "eur", "amount": 105825}, [first_page, last_page]
+		)
+		data = controller._fetch_payout("po_big")
+
+		self.assertEqual(len(data["items"]), 101)
+		self.assertAlmostEqual(data["net_amount"], 1058.25)
+		self.assertFalse(data["discrepancy"])
+		second_call = settings.stripe.BalanceTransaction.list.call_args_list[1].kwargs
+		self.assertEqual(second_call["starting_after"], "txn_99")
+
+	def test_fetch_payout_flags_a_gap_with_the_wired_amount(self):
+		controller, _settings = self._payout_controller(
+			{"id": "po_gap", "currency": "eur", "amount": 10000},
+			[
+				[
+					{
+						"id": "txn_1",
+						"type": "charge",
+						"amount": 10000,
+						"fee": 175,
+						"net": 9825,
+						"source": {"id": "ch_gap"},
+					}
+				]
+			],
+		)
+		data = controller._fetch_payout("po_gap")
+
+		self.assertTrue(data["discrepancy"])
+		self.assertAlmostEqual(data["net_amount"], 100.0)  # the bank gets what Stripe wired
+		adjustment = data["items"][-1]
+		self.assertEqual(adjustment["item_type"], "Adjustment")
+		self.assertAlmostEqual(adjustment["net_amount"], 1.75)
+		self.assertEqual(adjustment["issue"][0], "Payout Discrepancy")
+
+	def test_sync_payouts_lists_every_page_since_the_first_session(self):
+		settings = MagicMock()
+		settings.stripe.Payout.list.side_effect = [
+			{"data": [{"id": "po_page_1"}], "has_more": True},
+			{"data": [{"id": "po_page_2"}], "has_more": False},
+		]
+		controller = StripeController(GATEWAY, settings=settings)
+		psl = self._psl()
+
+		with (
+			patch("payments.payouts.rebook_unbooked_payouts"),
+			patch("frappe.db.exists", return_value=True),
+		):
+			controller.sync_payouts()
+
+		calls = settings.stripe.Payout.list.call_args_list
+		self.assertEqual(len(calls), 2)
+		floor = int(frappe.utils.get_datetime(psl.creation).timestamp())
+		self.assertEqual(calls[0].kwargs["created"], {"gte": floor})
+		self.assertEqual(calls[1].kwargs["starting_after"], "po_page_1")
+
+	def test_sync_payouts_lists_nothing_before_any_session(self):
+		"""On a site upgraded from v5, the old payouts settle payments booked without a clearing
+		account: they must not be booked a second time (payments#54)."""
+		settings = MagicMock()
+		controller = StripeController(GATEWAY, settings=settings)
+
+		with patch("payments.payouts.rebook_unbooked_payouts"):
+			controller.sync_payouts()
+
+		settings.stripe.Payout.list.assert_not_called()

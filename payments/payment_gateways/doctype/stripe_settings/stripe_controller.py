@@ -12,12 +12,16 @@ verification, unlike the v1 endpoint which only reconstructed the event object.
 
 from datetime import UTC, datetime
 
+import frappe
 import stripe
 from frappe import _
-from frappe.utils import get_url
+from frappe.utils import flt, fmt_money, get_datetime, get_url
 
 from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.stripe_settings.stripe_settings import PAYMENT_STATUSES
+from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
+	PaymentReconciliationIssue,
+)
 from payments.types import RemoteServerInitiationPayload, SessionStates
 from payments.utils.currency import from_minor_units, to_minor_units
 
@@ -50,6 +54,97 @@ def _subscription_payer(reference_doctype, reference_docname) -> str | None:
 	if not payer or not payer.subscription or payer.party_type != "Customer":
 		return None
 	return payer.party
+
+
+# Balance transactions that are the payout itself, not something it settles.
+_PAYOUT_SELF_TYPES = frozenset({"payout", "payout_cancel", "payout_failure"})
+_PAYMENT_TYPES = frozenset({"charge", "payment"})
+_REFUND_TYPES = frozenset({"refund", "payment_refund", "payment_failure_refund"})
+_FEE_TYPES = frozenset({"stripe_fee", "stripe_fx_fee", "tax"})
+
+
+def _list_all(list_method, **params) -> list:
+	"""Read every page of a Stripe list endpoint, not only the first 100 objects."""
+	objects, starting_after = [], None
+	while True:
+		page_params = {**params, "limit": 100}
+		if starting_after:
+			page_params["starting_after"] = starting_after
+		page = list_method(**page_params)
+		data = list(page.get("data") or [])
+		objects.extend(data)
+		if not page.get("has_more") or not data:
+			return objects
+		starting_after = data[-1].get("id")
+
+
+def _source_ids(bt) -> tuple[str | None, str | None]:
+	"""The balance transaction's source id, and the charge that source belongs to."""
+	source = bt.get("source")
+	if not isinstance(source, dict):
+		return source, source if bt.get("type") in _PAYMENT_TYPES else None
+	charge = source.get("charge")
+	if isinstance(charge, dict):
+		charge = charge.get("id")
+	if bt.get("type") in _PAYMENT_TYPES:
+		charge = source.get("id")
+	return source.get("id"), charge
+
+
+def _payout_item(bt, currency) -> dict:
+	"""One payout item for a Stripe balance transaction.
+
+	Amounts are signed as Stripe signs them: a refund or a dispute comes out negative, and takes back
+	from the clearing account what the payment put there.
+	"""
+	from payments.payouts import _match_payment_entry, _match_psl
+
+	btype = bt.get("type")
+	source_id, charge_id = _source_ids(bt)
+	amount, fee, net = (
+		from_minor_units(bt.get("amount") or 0, currency),
+		from_minor_units(bt.get("fee") or 0, currency),
+		from_minor_units(bt.get("net") or 0, currency),
+	)
+	item = {
+		"gateway_reference": source_id or bt.get("id"),
+		"gross_amount": amount,
+		"fee_amount": fee,
+		"net_amount": net,
+	}
+
+	if btype in _PAYMENT_TYPES:
+		item["item_type"] = "Payment"
+	elif btype in _REFUND_TYPES:
+		item["item_type"] = "Refund"
+		item["payment_session_log"] = _match_psl(charge_id)
+		# The refund's own entry, booked under the refund id, not the payment it refunds.
+		item["payment_entry"] = _match_payment_entry(source_id)
+		item["remarks"] = _("Refund of charge {0}").format(charge_id)
+	elif btype in _FEE_TYPES:
+		# Stripe's own fees: no gross, the whole amount is a fee.
+		item.update({"item_type": "Fees", "gross_amount": 0.0, "fee_amount": -net})
+		item["remarks"] = bt.get("description")
+	elif str(source_id or "").startswith("dp_") or btype == "adjustment":
+		is_dispute = str(source_id or "").startswith("dp_")
+		item["item_type"] = "Dispute" if is_dispute else "Adjustment"
+		item["payment_session_log"] = _match_psl(charge_id)
+		item["remarks"] = bt.get("description") or btype
+		if is_dispute:
+			item["issue"] = (
+				"Chargeback",
+				_(
+					"Stripe took back {0} for charge {1}, plus a fee of {2}. The payment is still booked: cancel or reverse it and collect the invoice again."
+				).format(
+					fmt_money(-amount, currency=currency),
+					charge_id,
+					fmt_money(fee, currency=currency),
+				),
+			)
+	else:
+		item["item_type"] = "Adjustment"
+		item["remarks"] = bt.get("description") or btype
+	return item
 
 
 def _arrival_date(payout):
@@ -260,44 +355,59 @@ class StripeController(PaymentController):
 	def _fetch_payout(self, gateway_payout_id) -> dict:
 		"""Normalise a Stripe payout into the gateway-agnostic dict create_payout_from_data expects.
 
-		Each balance transaction in the payout carries the real fee and net (payout-level numbers, not
-		the callback-time estimate), and its ``source`` is the charge that maps back to a payment.
+		Every balance transaction of the payout becomes an item: payments, refunds, disputes, Stripe's
+		own fees and anything else it nets. Each one carries the real fee and net (payout-level numbers,
+		not the callback-time estimate). The items must add up to the amount Stripe wired: when they do
+		not, the payout carries an adjustment line for the gap and is flagged as a discrepancy.
 		"""
 		self.settings.run_method("configure_stripe")
 		payout = self.settings.stripe.Payout.retrieve(gateway_payout_id)
 		currency = (payout.get("currency") or "").upper()
-		txns = self.settings.stripe.BalanceTransaction.list(
-			payout=gateway_payout_id, expand=["data.source"], limit=100
+		transactions = _list_all(
+			self.settings.stripe.BalanceTransaction.list, payout=gateway_payout_id, expand=["data.source"]
 		)
 
-		items, gross, fees, net = [], 0.0, 0.0, 0.0
-		for bt in txns.get("data", []):
-			if bt.get("type") not in ("charge", "payment"):
-				continue
-			source = bt.get("source")
-			charge_id = source.get("id") if isinstance(source, dict) else source
-			amount, fee, bt_net = (
-				from_minor_units(bt.get("amount"), currency),
-				from_minor_units(bt.get("fee"), currency),
-				from_minor_units(bt.get("net"), currency),
-			)
+		items = [
+			_payout_item(bt, currency) for bt in transactions if bt.get("type") not in _PAYOUT_SELF_TYPES
+		]
+		net_minor = sum(
+			int(bt.get("net") or 0) for bt in transactions if bt.get("type") not in _PAYOUT_SELF_TYPES
+		)
+		declared_minor = int(payout.get("amount") or 0)
+		gap_minor = declared_minor - net_minor
+		if gap_minor:
+			gap = from_minor_units(gap_minor, currency)
 			items.append(
 				{
-					"gateway_reference": charge_id,
-					"gross_amount": amount,
-					"fee_amount": fee,
-					"net_amount": bt_net,
+					"item_type": "Adjustment",
+					"gateway_reference": gateway_payout_id,
+					"gross_amount": gap,
+					"fee_amount": 0.0,
+					"net_amount": gap,
+					"remarks": _("Amount the payout carries on top of its balance transactions."),
+					"issue": (
+						"Payout Discrepancy",
+						_(
+							"Stripe payout {0} is {1} while its balance transactions add up to {2}. Check the difference of {3} in the Stripe dashboard."
+						).format(
+							gateway_payout_id,
+							fmt_money(from_minor_units(declared_minor, currency), currency=currency),
+							fmt_money(from_minor_units(net_minor, currency), currency=currency),
+							fmt_money(gap, currency=currency),
+						),
+					),
 				}
 			)
-			gross, fees, net = gross + amount, fees + fee, net + bt_net
 
 		return {
 			"gateway_payout_id": gateway_payout_id,
 			"currency": currency,
 			"payout_date": _arrival_date(payout),
-			"gross_amount": gross,
-			"total_fees": fees,
-			"net_amount": net,
+			"gross_amount": sum(flt(i["gross_amount"]) for i in items),
+			"total_fees": sum(flt(i["fee_amount"]) for i in items),
+			"net_amount": sum(flt(i["net_amount"]) for i in items),
+			"declared_net_amount": from_minor_units(declared_minor, currency),
+			"discrepancy": bool(gap_minor),
 			"items": items,
 			"raw": dict(payout),
 		}
@@ -306,31 +416,69 @@ class StripeController(PaymentController):
 		"""Ingest Stripe payouts that have actually landed, and book each one exactly once.
 
 		Driven by the scheduled ``ingest_payouts``. Only ``status=paid`` payouts are taken: an
-		in-transit payout has no settled bank movement to reconcile against yet. Booking is skipped
-		for a payout already booked, so re-running is safe.
-		"""
-		import frappe
+		in-transit payout has no settled bank movement to reconcile against yet. A payout already booked
+		is skipped, so re-running is safe. A payout whose booking failed stays a draft and is booked
+		again on the next run.
 
-		from payments.payouts import create_payout_from_data
+		Only payouts created since the gateway's first payment session are taken. Older payouts settle
+		payments booked before the payment sessions, without a clearing account: booking them again
+		would debit the bank a second time.
+		"""
+		from payments.payouts import create_payout_from_data, rebook_unbooked_payouts, submit_payout
+
+		rebook_unbooked_payouts(self.gateway)
+
+		since = self._payout_floor()
+		if not since:
+			return
 
 		self.settings.run_method("configure_stripe")
-		payouts = self.settings.stripe.Payout.list(status="paid", limit=100)
+		payouts = _list_all(self.settings.stripe.Payout.list, status="paid", created={"gte": since})
 
-		for remote in payouts.get("data", []):
+		for remote in payouts:
 			gateway_payout_id = remote.get("id")
 			if not gateway_payout_id:
 				continue
-			if frappe.db.exists("Payout", {"gateway_payout_id": gateway_payout_id, "docstatus": 1}):
+			if frappe.db.exists("Payout", {"gateway_payout_id": gateway_payout_id, "docstatus": ("!=", 0)}):
 				continue
 
 			data = self._fetch_payout(gateway_payout_id)
-			payout_name = create_payout_from_data(self.gateway, data)
-			payout = frappe.get_doc("Payout", payout_name)
-			if payout.docstatus != 0:
+			payout = frappe.get_doc("Payout", create_payout_from_data(self.gateway, data))
+			self._raise_payout_issues(payout, data)
+			if payout.docstatus != 0 or payout.status == "Discrepancy":
 				continue
 
 			# on_submit already books the clearing entry — booking here too would double it.
-			payout.submit()
+			submit_payout(payout)
+
+	def _payout_floor(self) -> int | None:
+		"""Unix time of the gateway's first payment session: the payouts to ingest start there."""
+		first = frappe.get_all(
+			"Payment Session Log",
+			filters={"payment_gateway": self.gateway},
+			fields=["creation"],
+			order_by="creation asc",
+			limit=1,
+		)
+		if not first:
+			return None
+		return int(get_datetime(first[0].creation).timestamp())
+
+	def _raise_payout_issues(self, payout, data: dict) -> None:
+		for item in data.get("items") or []:
+			if not item.get("issue"):
+				continue
+			issue_type, details = item["issue"]
+			PaymentReconciliationIssue.open_unique(
+				item.get("gateway_reference"),
+				issue_type,
+				details,
+				payment_gateway=self.gateway,
+				payment_session_log=item.get("payment_session_log"),
+				payout=payout.name,
+				amount=abs(flt(item.get("gross_amount"))),
+				currency=data.get("currency"),
+			)
 
 	# ---- reconciler poll ------------------------------------------------
 	def _fetch_remote_state(self, psl):

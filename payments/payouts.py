@@ -40,16 +40,21 @@ def book_payout_journal_entry(payout):
 
 	settlement_fees = _settlement_fees(payout)
 
+	precision = _amount_precision()
 	for item in payout.items:
 		defaults = _mode_defaults(item, company, payout.payment_gateway)
-		add(defaults.get("clearing_account"), defaults.get("cost_center"), credit=flt(item.gross_amount))
+		booked_account = _booked_account(item, company, defaults.get("clearing_account"))
+		if booked_account:
+			# The payment was booked on another account than the clearing account (the bank, when the
+			# mode had no clearing account yet): take it back from there, or the bank gets it twice.
+			add(booked_account, None, credit=flt(item.gross_amount))
+		else:
+			add(defaults.get("clearing_account"), defaults.get("cost_center"), credit=flt(item.gross_amount))
 
 		if settlement_fees is None:
 			# No settlement file (e.g. Stripe/PayPal): split each item's fee via the configured tax rate.
-			rate = flt(defaults.get("fee_tax_rate")) / 100.0
-			fee = flt(item.fee_amount)  # gross fee, VAT-inclusive
-			tax = (fee - fee / (1 + rate)) if rate else 0.0
-			add(defaults.get("fee_account"), defaults.get("cost_center"), debit=fee - tax)
+			fee_ex_vat, tax = split_fee(item.fee_amount, defaults.get("fee_tax_rate"), precision)
+			add(defaults.get("fee_account"), defaults.get("cost_center"), debit=fee_ex_vat)
 			add(defaults.get("tax_account"), defaults.get("cost_center"), debit=tax)
 
 	if settlement_fees is not None:
@@ -104,18 +109,59 @@ def book_payout_journal_entry(payout):
 	return journal_entry
 
 
+def split_fee(fee, fee_tax_rate, precision=2):
+	"""Split a VAT-inclusive fee into ``(fee ex-VAT, VAT)``, both rounded to ``precision``.
+
+	The VAT is rounded first and the ex-VAT part is what is left, so the two always add up to the fee.
+	Rounding both halves on their own can move the total by 0.01 (1.23 at 20% gives 1.025 + 0.205),
+	and the Journal Entry then refuses to balance.
+	"""
+	fee = flt(fee, precision)
+	rate = flt(fee_tax_rate) / 100.0
+	tax = flt(fee - fee / (1 + rate), precision) if rate else 0.0
+	return flt(fee - tax, precision), tax
+
+
+def _amount_precision():
+	return frappe.get_precision("Journal Entry Account", "debit_in_account_currency") or 2
+
+
+def _booked_account(item, company, clearing_account):
+	"""The account a payout item's Payment Entry was booked on, when it is not the clearing account.
+
+	Payments are booked on the clearing account of their mode, but only when the mode has one: a
+	payment taken before it was configured was booked straight on the mode's default account. A refund
+	is booked from the mode's default account as well. The payout must clear the account the entry
+	actually used. Returns None when the item books on the clearing account as usual.
+	"""
+	item_type = item.get("item_type") or "Payment"
+	if not item.payment_entry or item_type not in ("Payment", "Refund"):
+		return None
+	entry = frappe.db.get_value(
+		"Payment Entry",
+		item.payment_entry,
+		["payment_type", "paid_to", "paid_from", "company", "docstatus"],
+		as_dict=True,
+	)
+	if not entry or entry.docstatus != 1 or entry.company != company:
+		return None
+	expected_type = "Receive" if item_type == "Payment" else "Pay"
+	if entry.payment_type != expected_type:
+		return None
+	account = entry.paid_to if expected_type == "Receive" else entry.paid_from
+	return account if account and account != clearing_account else None
+
+
 def _positive_sides(debit, credit):
-	"""Move a negative amount to the other side of the entry.
+	"""Net an account's debit and credit into one positive side of the entry.
 
 	A payout is not always money coming in: rejected direct debits and refunds are netted in it, so the
 	clearing credit, or the bank debit itself when the gateway takes money back, can come out negative.
+	An account can also be on both sides: the bank receives the payout and gives back a payment that
+	was booked on it directly.
 	"""
-	debit, credit = flt(debit), flt(credit)
-	if debit < 0:
-		debit, credit = 0.0, credit - debit
-	if credit < 0:
-		debit, credit = debit - credit, 0.0
-	return debit, credit
+	balance = flt(debit) - flt(credit)
+	return (balance, 0.0) if balance > 0 else (0.0, -balance)
 
 
 def create_payout_from_data(gateway, data):
@@ -171,6 +217,45 @@ def create_payout_from_data(gateway, data):
 
 	payout.insert(ignore_permissions=True)
 	return payout.name
+
+
+def submit_payout(payout) -> bool:
+	"""Submit a draft payout, which books it. On failure, leave it a draft for the next run.
+
+	Without the savepoint, a failed Journal Entry leaves the payout submitted with nothing booked, and
+	no later run looks at it again. Returns True when the payout was booked.
+	"""
+	frappe.db.savepoint("payout_booking")
+	try:
+		payout.submit()
+	except Exception:
+		frappe.db.rollback(save_point="payout_booking")
+		frappe.log_error("Payout booking error", reference_doctype="Payout", reference_name=payout.name)
+		return False
+	return True
+
+
+def rebook_unbooked_payouts(gateway):
+	"""Book the payouts that were submitted while their Journal Entry failed.
+
+	Before ``submit_payout``, such a payout stayed submitted, in the Draft status, with no Journal Entry.
+	"""
+	for name in frappe.get_all(
+		"Payout",
+		filters={
+			"payment_gateway": gateway,
+			"docstatus": 1,
+			"status": "Draft",
+			"journal_entry": ("is", "not set"),
+		},
+		pluck="name",
+	):
+		frappe.db.savepoint("payout_booking")
+		try:
+			frappe.get_doc("Payout", name).book()
+		except Exception:
+			frappe.db.rollback(save_point="payout_booking")
+			frappe.log_error("Payout booking error", reference_doctype="Payout", reference_name=name)
 
 
 def _gateway_company(gateway):
@@ -307,12 +392,12 @@ def fee_tax_totals(payout, company):
 		return flt(settlement.get("ht")), flt(settlement.get("vat"))
 
 	fee_ex_vat = tax = 0.0
+	precision = _amount_precision()
 	for item in payout.items:
-		rate = flt(_mode_defaults(item, company, payout.payment_gateway).get("fee_tax_rate")) / 100.0
-		fee = flt(item.fee_amount)  # gross fee, VAT-inclusive
-		item_tax = (fee - fee / (1 + rate)) if rate else 0.0
+		rate = _mode_defaults(item, company, payout.payment_gateway).get("fee_tax_rate")
+		item_fee, item_tax = split_fee(item.fee_amount, rate, precision)
 		tax += item_tax
-		fee_ex_vat += fee - item_tax
+		fee_ex_vat += item_fee
 	return fee_ex_vat, tax
 
 

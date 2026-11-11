@@ -19,6 +19,10 @@ class Payout(Document):
 		self.total_fees, self.total_tax = fee_tax_totals(self, self.company)
 
 	def on_submit(self):
+		self.book()
+
+	def book(self):
+		"""Book the Journal Entry that clears this payout and link its sessions to it."""
 		from payments.payouts import book_payout_journal_entry
 
 		journal_entry = book_payout_journal_entry(self)
