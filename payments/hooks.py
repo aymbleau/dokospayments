@@ -146,7 +146,10 @@ scheduler_events = {
 	"cron": {
 		# v2 reconciler: re-query non-terminal Payment Session Logs that are due (no-op until a
 		# gateway is migrated to the v2 controller flow).
-		"*/5 * * * *": ["payments.reconcile.poll_pending_sessions"],
+		"*/5 * * * *": [
+			"payments.reconcile.poll_pending_sessions",
+			"payments.reconcile.retry_failed_bookings",
+		],
 	},
 	"hourly": ["payments.reconcile.sweep_stale_sessions"],
 	"daily": [
