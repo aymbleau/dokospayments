@@ -142,6 +142,47 @@ class TestPaymentRefund(FrappeTestCase):
 		booked.original_payment.cancel.assert_called_once()
 		booked.get_payment_entry.assert_not_called()
 
+	def test_refund_larger_than_the_credit_note_is_refused_before_the_gateway(self):
+		"""A credit note already covers part of the invoice: the new one is 80, the payment is 100."""
+		refund = self._refund(is_void=False)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._run(refund, returnable=80.0)
+
+		refund.controller._refund.assert_not_called()
+		refund.psl.transition.assert_not_called()
+
+	def test_failure_before_the_gateway_is_shown_and_moves_no_money(self):
+		refund = self._refund(is_void=False)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._run(refund, return_error=frappe.ValidationError("nothing left to return"))
+
+		refund.controller._refund.assert_not_called()
+
+	def test_booking_failure_after_the_gateway_refund_is_raised_and_recorded(self):
+		refund = self._refund(is_void=False)
+		booking_error = frappe.ValidationError("Allocated Amount cannot be greater than outstanding amount")
+
+		with (
+			patch(
+				"payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue."
+				"PaymentReconciliationIssue.open_for_session"
+			) as open_issue,
+			patch(f"{MODULE}.frappe.db.commit") as commit,
+		):
+			with self.assertRaises(frappe.ValidationError) as raised:
+				self._run(refund, booking_error=booking_error)
+
+		refund.controller._refund.assert_called_once()
+		self.assertIn("could not be booked", str(raised.exception))
+		# The money is gone at the gateway: the session says so, and an operator gets an issue.
+		refund.psl.transition.assert_called_once()
+		self.assertEqual(refund.psl.transition.call_args.args[0].value, "Refunded")
+		open_issue.assert_called_once()
+		self.assertEqual(open_issue.call_args.kwargs["issue_type"], "Refund Booking Failure")
+		commit.assert_called_once()
+
 	def test_lyra_tells_a_void_from_a_refund(self):
 		void = {"operationType": "DEBIT", "detailedStatus": "CANCELLED"}
 		credit = {"operationType": "CREDIT", "detailedStatus": "AUTHORISED"}
@@ -177,7 +218,14 @@ class TestPaymentRefund(FrappeTestCase):
 		refund.refund_reference = None
 		return refund
 
-	def _run(self, refund: PaymentRefund, cancel_error: Exception | None = None) -> frappe._dict:
+	def _run(
+		self,
+		refund: PaymentRefund,
+		cancel_error: Exception | None = None,
+		returnable: float = 100.0,
+		return_error: Exception | None = None,
+		booking_error: Exception | None = None,
+	) -> frappe._dict:
 		booked = frappe._dict(
 			original_payment=MagicMock(),
 			refund_entry=MagicMock(paid_amount=100.0, received_amount=100.0),
@@ -186,7 +234,10 @@ class TestPaymentRefund(FrappeTestCase):
 		booked.get_payment_entry.return_value = booked.refund_entry
 		if cancel_error:
 			booked.original_payment.cancel.side_effect = cancel_error
+		if booking_error:
+			booked.get_payment_entry.side_effect = booking_error
 		return_doc = MagicMock(doctype="Sales Invoice", name="SINV-RET-0001")
+		return_doc.get = {"grand_total": -returnable, "rounded_total": 0}.get
 		real_get_doc = frappe.get_doc
 
 		def get_doc(doctype, *args, **kwargs):
@@ -201,6 +252,7 @@ class TestPaymentRefund(FrappeTestCase):
 			patch(
 				"erpnext.controllers.sales_and_purchase_return.make_return_doc",
 				return_value=return_doc,
+				side_effect=return_error,
 			),
 			patch(
 				"erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry",
@@ -214,7 +266,6 @@ class TestPaymentRefund(FrappeTestCase):
 			refund.refund()
 
 		if not cancel_error:
-			# refund() swallows errors into the log; a silent failure must not pass as success.
 			self.assertFalse(log_error.called, "\n".join(_record_traceback.seen))
 			rollback.assert_not_called()
 		else:
@@ -225,7 +276,7 @@ class TestPaymentRefund(FrappeTestCase):
 
 
 def _record_traceback(*args, **kwargs):
-	"""Keep the traceback refund() swallows, so a failing assertion shows the real error."""
+	"""Keep the traceback of a logged error, so a failing assertion shows the real error."""
 	_record_traceback.seen.append(traceback.format_exc())
 
 
