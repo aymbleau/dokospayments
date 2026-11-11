@@ -3419,3 +3419,23 @@ msgstr "{0} n’a aucune carte enregistrée auprès de {1}, ce paiement ne peut 
 msgid "📲Payment Providers"
 msgstr "📲Fournisseurs de paiement"
 
+
+#: payments/payments/doctype/payment_session_log/payment_session_log.py:168
+#, python-brace-format
+msgid "Paid after the attempt was closed as {0}"
+msgstr "Payé après la clôture de la tentative (statut : {0})"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:139
+#, python-brace-format
+msgid "Stripe: the card of {0} cannot be saved for the renewals"
+msgstr "Stripe : la carte de {0} ne peut pas être enregistrée pour les renouvellements"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:253
+#, python-brace-format
+msgid "Stripe: the card of {0} could not be saved for the renewals"
+msgstr "Stripe : la carte de {0} n’a pas pu être enregistrée pour les renouvellements"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:478
+#, python-brace-format
+msgid "Stripe: the customer of {0} could not be read"
+msgstr "Stripe : le client de {0} n’a pas pu être lu"

@@ -57,8 +57,21 @@ class TestPaymentSessionLog(FrappeTestCase):
 		psl = _make_psl()
 		psl.transition("Failed")
 		self.assertTrue(psl.terminal)
-		self.assertFalse(psl.transition("Paid"))
+		self.assertFalse(psl.transition("Processing"))
+		self.assertFalse(psl.transition("Refunded"))
 		self.assertEqual(psl.status, "Failed")
+
+	def test_a_closed_attempt_still_accepts_a_payment(self):
+		"""Failed, Error and Abandoned are our conclusions, not the gateway's: a payer can still pay a
+		Checkout page after a declined card, or pay from the e-mailed link once the session was swept.
+		Refusing the payment there left money taken with nothing booked."""
+		for closed in ("Failed", "Error", "Abandoned"):
+			psl = _make_psl()
+			psl.transition(closed)
+			self.assertTrue(psl.transition("Paid"), closed)
+			self.assertEqual(psl.status, "Paid")
+			self.assertTrue(psl.terminal)
+			self.assertIn(closed, psl.loglines[-1].message)
 
 	def test_refund_after_paid_allowed(self):
 		psl = _make_psl()

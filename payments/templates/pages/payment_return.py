@@ -16,7 +16,7 @@ Two flows land here:
 import frappe
 from frappe import _
 
-from payments.types import SessionStates
+from payments.types import LATE_PAYABLE_STATES, SessionStates
 from payments.utils.utils import get_payment_gateway_controller
 
 no_cache = True
@@ -77,9 +77,11 @@ def _v2_return(correlation_id: str):
 	try:
 		controller = PaymentController.for_gateway(psl.payment_gateway)
 		controller.psl = psl
-		if not psl.terminal:
+		if not psl.terminal or psl.status in LATE_PAYABLE_STATES:
 			# Already-terminal sessions (settled by the webhook while the payer was still on the
 			# gateway) need no poll — and polling one would be a wasted round-trip on every refresh.
+			# A session we closed ourselves is the exception: the payer may have paid it since — after
+			# a declined card on the same Checkout page, or from the e-mailed link once it was swept.
 			controller.reconcile(psl, source="redirect")
 			state_is_authoritative = True
 		psl.reload()
