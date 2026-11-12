@@ -11,6 +11,115 @@
  "editable_grid": 1,
  "fields": [
   {
+   "fieldname": "rest_api_section",
+   "fieldtype": "Section Break",
+   "label": "REST API (Orders v2)"
+  },
+  {
+   "fieldname": "client_id",
+   "fieldtype": "Data",
+   "label": "Client ID",
+   "description": "OAuth2 client ID for the PayPal REST API. Required for the v2 flow."
+  },
+  {
+   "fieldname": "client_secret",
+   "fieldtype": "Password",
+   "label": "Client Secret"
+  },
+  {
+   "fieldname": "plan_id",
+   "fieldtype": "Data",
+   "label": "Subscription Plan ID",
+   "description": "Billing plan used when a zero-amount transaction authorises a payment method (Subscriptions v2)."
+  },
+  {
+   "fieldname": "column_break_rest",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "webhook_url",
+   "fieldtype": "Small Text",
+   "label": "Webhook URL",
+   "read_only": 1,
+   "description": "Add this URL as a webhook in your PayPal REST app, with the PAYMENT.CAPTURE.*, CHECKOUT.ORDER.* and BILLING.SUBSCRIPTION.* events. Then copy the webhook ID below."
+  },
+  {
+   "fieldname": "webhook_id",
+   "fieldtype": "Data",
+   "label": "Webhook ID",
+   "description": "The PayPal webhook ID, used to authenticate incoming events via verify-webhook-signature. Without it, every event is rejected."
+  },
+  {
+   "fieldname": "settings_section",
+   "fieldtype": "Section Break",
+   "label": "Settings"
+  },
+  {
+   "allow_on_submit": 0,
+   "bold": 0,
+   "collapsible": 0,
+   "columns": 0,
+   "description": "Check this if you are testing your payment using the Sandbox API",
+   "fieldname": "paypal_sandbox",
+   "fieldtype": "Check",
+   "hidden": 0,
+   "ignore_user_permissions": 0,
+   "ignore_xss_filter": 0,
+   "in_filter": 0,
+   "in_list_view": 0,
+   "in_standard_filter": 0,
+   "label": "Use Sandbox",
+   "length": 0,
+   "no_copy": 0,
+   "permlevel": 0,
+   "precision": "",
+   "print_hide": 0,
+   "print_hide_if_no_value": 0,
+   "read_only": 0,
+   "remember_last_selected_value": 0,
+   "report_hide": 0,
+   "reqd": 0,
+   "search_index": 0,
+   "set_only_once": 0,
+   "unique": 0
+  },
+  {
+   "allow_on_submit": 0,
+   "bold": 0,
+   "collapsible": 0,
+   "columns": 0,
+   "description": "Mention transaction completion page URL",
+   "fieldname": "redirect_to",
+   "fieldtype": "Data",
+   "hidden": 0,
+   "ignore_user_permissions": 0,
+   "ignore_xss_filter": 0,
+   "in_filter": 0,
+   "in_list_view": 0,
+   "in_standard_filter": 0,
+   "label": "Redirect To",
+   "length": 0,
+   "no_copy": 0,
+   "permlevel": 0,
+   "precision": "",
+   "print_hide": 0,
+   "print_hide_if_no_value": 0,
+   "read_only": 0,
+   "remember_last_selected_value": 0,
+   "report_hide": 0,
+   "reqd": 0,
+   "search_index": 0,
+   "set_only_once": 0,
+   "unique": 0
+  },
+  {
+   "fieldname": "legacy_nvp_section",
+   "fieldtype": "Section Break",
+   "label": "Legacy (NVP / Express Checkout)",
+   "collapsible": 1,
+   "description": "Only needed for payment links and recurring profiles created with the v1 flow."
+  },
+  {
    "allow_on_submit": 0,
    "bold": 0,
    "collapsible": 0,
@@ -93,97 +202,6 @@
    "set_only_once": 0,
    "unique": 0,
    "description": "Legacy NVP / Express Checkout credential (deprecated). Only needed while this gateway is still on the v1 flow."
-  },
-  {
-   "allow_on_submit": 0,
-   "bold": 0,
-   "collapsible": 0,
-   "columns": 0,
-   "description": "Check this if you are testing your payment using the Sandbox API",
-   "fieldname": "paypal_sandbox",
-   "fieldtype": "Check",
-   "hidden": 0,
-   "ignore_user_permissions": 0,
-   "ignore_xss_filter": 0,
-   "in_filter": 0,
-   "in_list_view": 0,
-   "in_standard_filter": 0,
-   "label": "Use Sandbox",
-   "length": 0,
-   "no_copy": 0,
-   "permlevel": 0,
-   "precision": "",
-   "print_hide": 0,
-   "print_hide_if_no_value": 0,
-   "read_only": 0,
-   "remember_last_selected_value": 0,
-   "report_hide": 0,
-   "reqd": 0,
-   "search_index": 0,
-   "set_only_once": 0,
-   "unique": 0
-  },
-  {
-   "allow_on_submit": 0,
-   "bold": 0,
-   "collapsible": 0,
-   "columns": 0,
-   "description": "Mention transaction completion page URL",
-   "fieldname": "redirect_to",
-   "fieldtype": "Data",
-   "hidden": 0,
-   "ignore_user_permissions": 0,
-   "ignore_xss_filter": 0,
-   "in_filter": 0,
-   "in_list_view": 0,
-   "in_standard_filter": 0,
-   "label": "Redirect To",
-   "length": 0,
-   "no_copy": 0,
-   "permlevel": 0,
-   "precision": "",
-   "print_hide": 0,
-   "print_hide_if_no_value": 0,
-   "read_only": 0,
-   "remember_last_selected_value": 0,
-   "report_hide": 0,
-   "reqd": 0,
-   "search_index": 0,
-   "set_only_once": 0,
-   "unique": 0
-  },
-  {
-   "fieldname": "rest_api_section",
-   "fieldtype": "Section Break",
-   "idx": 1,
-   "label": "REST API (Orders v2)"
-  },
-  {
-   "fieldname": "client_id",
-   "fieldtype": "Data",
-   "idx": 2,
-   "label": "Client ID",
-   "description": "OAuth2 client ID for the PayPal REST API. Required for the v2 flow."
-  },
-  {
-   "fieldname": "client_secret",
-   "fieldtype": "Password",
-   "idx": 3,
-   "label": "Client Secret"
-  },
-  {
-   "fieldname": "webhook_id",
-   "fieldtype": "Data",
-   "idx": 4,
-   "label": "Webhook ID",
-   "description": "The PayPal webhook id, used to authenticate incoming events via verify-webhook-signature."
-  },
-  {
-   "fieldname": "plan_id",
-   "fieldtype": "Data",
-   "idx": 5,
-   "label": "Subscription Plan ID",
-   "description": "Billing plan used when a zero-amount transaction authorises a payment method (Subscriptions v2)."
   }
  ],
  "hide_heading": 0,
@@ -195,7 +213,7 @@
  "issingle": 1,
  "istable": 0,
  "max_attachments": 0,
- "modified": "2022-07-24 14:40:31.574789",
+ "modified": "2026-11-12 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Payment Gateways",
  "name": "PayPal Settings",
@@ -230,5 +248,21 @@
  "sort_field": "modified",
  "sort_order": "DESC",
  "track_changes": 1,
- "track_seen": 0
+ "track_seen": 0,
+ "field_order": [
+  "rest_api_section",
+  "client_id",
+  "client_secret",
+  "plan_id",
+  "column_break_rest",
+  "webhook_url",
+  "webhook_id",
+  "settings_section",
+  "paypal_sandbox",
+  "redirect_to",
+  "legacy_nvp_section",
+  "api_username",
+  "api_password",
+  "signature"
+ ]
 }
