@@ -67,15 +67,22 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import frappe
+import requests  # @dokos
 from frappe import _
 from frappe.integrations.utils import create_request_log, make_post_request
 from frappe.model.document import Document
 from frappe.utils import call_hook_method, cint, get_datetime, get_url
 from frappe.utils.data import get_system_timezone
 
+from payments.payment_gateways.doctype.paypal_settings.paypal_api import PayPalAPI  # @dokos
 from payments.utils import create_payment_gateway
 
 api_path = "/api/method/payments.payment_gateways.doctype.paypal_settings.paypal_settings"
+
+
+# @dokos
+def get_webhook_url() -> str:
+	return get_url("/api/method/payments.webhooks.handle") + "?gateway=PayPal"
 
 
 class PayPalSettings(Document):
@@ -122,10 +129,49 @@ class PayPalSettings(Document):
 		create_payment_gateway("PayPal", settings="PayPal Settings")
 		call_hook_method("payment_gateway_enabled", gateway="PayPal")
 		if not self.flags.ignore_mandatory:
+			self.validate_credentials()  # @dokos
+
+	# @dokos: the v2 flow only needs the REST credentials. Check them with an OAuth2 token call, and
+	# run the legacy NVP check only when the NVP credentials are filled in.
+	def validate_credentials(self):
+		has_rest = self.has_rest_credentials()
+		has_nvp = self.has_nvp_credentials()
+
+		if not has_rest and not has_nvp:
+			frappe.throw(_("Enter the PayPal REST API client ID and client secret."))
+
+		if has_rest:
+			self.validate_rest_credentials()
+		if has_nvp:
 			self.validate_paypal_credentails()
 
+	def has_rest_credentials(self) -> bool:
+		client_id = self.client_id
+		client_secret = self.get_password("client_secret", raise_exception=False)
+		if bool(client_id) != bool(client_secret):
+			frappe.throw(_("Enter both the PayPal REST API client ID and client secret."))
+		return bool(client_id and client_secret)
+
+	def has_nvp_credentials(self) -> bool:
+		return bool(
+			self.api_username
+			or self.signature
+			or self.get_password(fieldname="api_password", raise_exception=False)
+		)
+
+	def validate_rest_credentials(self):
+		try:
+			PayPalAPI(self).access_token()
+		except requests.HTTPError:
+			frappe.throw(_("Invalid PayPal REST API client ID or client secret."))
+		except requests.RequestException as e:
+			frappe.throw(_("PayPal could not be reached to check the REST API credentials: {0}").format(e))
+
 	def on_update(self):
-		pass
+		# @dokos: show the URL to declare as a webhook in the PayPal app.
+		webhook_url = get_webhook_url()
+		if self.webhook_url != webhook_url:
+			self.db_set("webhook_url", webhook_url)
 
 	def validate_transaction_currency(self, currency):
 		if currency not in self.supported_currencies:
