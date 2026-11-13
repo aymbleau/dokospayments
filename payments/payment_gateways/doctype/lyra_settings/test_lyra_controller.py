@@ -162,7 +162,7 @@ class TestLyraController(FrappeTestCase):
 		)
 		if not asset or not expense:
 			# Fail here rather than insert a half-built row: the sweep tests would otherwise all fail
-			# as "Skipped != Completed" and point at the sweep instead of at the fixture.
+			# as "Captured != Completed" and point at the sweep instead of at the fixture.
 			raise AssertionError(
 				f"Company {company} has no leaf Asset and Expense account to build the settlement fixture"
 			)
@@ -884,18 +884,20 @@ class TestLyraController(FrappeTestCase):
 					"username": "john.doe",
 					"auth_method": "Password",
 					"remote_path": "/log",
-					"schedule_type": "Interval",
+					"transport_only": 1,
 				}
 			).insert(ignore_permissions=True)
 		return title
 
-	def _inbound_file(self, status: str = "Skipped", connection: str | None = None) -> str:
-		"""A real DDH Inbound File row, as DDH's own poll would leave it."""
+	def _inbound_file(self, status: str = "Captured", connection: str | None = None) -> str:
+		"""A real DDH Inbound File row, as DDH's capture stage leaves one on a transport-only connection."""
 		file_name = f"{frappe.generate_hash(length=8)}_JRFI_001.csv"
 		doc = frappe.get_doc(
 			{
 				"doctype": "DDH Inbound File",
-				"ddh_connection": connection or self._ddh_connection(),
+				"source_doctype": "DDH Connection",
+				"source_name": connection or self._ddh_connection(),
+				"source_identity": frappe.generate_hash(length=20),
 				"file_name": file_name,
 				"remote_file_path": f"/log/{file_name}",
 				"fetched_at": frappe.utils.now_datetime(),
@@ -956,12 +958,12 @@ class TestLyraController(FrappeTestCase):
 		with _sweep_kept_in_the_test_transaction():
 			self._controller().sync_payouts()
 
-		self.assertEqual(self._status_of(inbound_file), "Skipped")
+		self.assertEqual(self._status_of(inbound_file), "Captured")
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_sync_payouts_leaves_files_skipped_when_the_accounts_are_not_set(self):
 		"""Without a Mode of Payment Account there is nowhere to book, and booking each file anyway
-		would turn every wire into a Failed file and its own reconciliation issue. Left Skipped they
+		would turn every wire into a Failed file and its own reconciliation issue. Left Captured they
 		queue for the first sweep that has the accounts — which is what lets the connection be created
 		enabled before anyone has configured them."""
 		inbound_file = self._inbound_file()
@@ -975,7 +977,7 @@ class TestLyraController(FrappeTestCase):
 			controller.sync_payouts()
 
 		ingest.assert_not_called()
-		self.assertEqual(self._status_of(inbound_file), "Skipped")
+		self.assertEqual(self._status_of(inbound_file), "Captured")
 		self.assertEqual(self._open_issues_for(inbound_file), [])
 		# Nothing raised yet: a fresh file is the documented state between steps 3 and 4 of the setup.
 		self.assertEqual(self._open_issues_for_connection(controller.settings.ddh_connection), [])
@@ -993,13 +995,13 @@ class TestLyraController(FrappeTestCase):
 		with _sweep_kept_in_the_test_transaction():
 			controller.sync_payouts()
 
-		self.assertEqual(self._status_of(inbound_file), "Skipped")
+		self.assertEqual(self._status_of(inbound_file), "Captured")
 		self.assertEqual(len(self._open_issues_for_connection(connection)), 1)
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_sync_payouts_fails_an_unreadable_file_past_the_plain_window(self):
 		"""Lyra serves a journal uncompressed for a week only, so no retry can succeed after that. The
-		sweep takes the oldest files first, so left Skipped it would block every newer file behind it."""
+		sweep takes the oldest files first, so left Captured it would block every newer file behind it."""
 		inbound_file = self._inbound_file()
 		self._age_file(inbound_file, days=_PLAIN_FILE_DAYS + 1)
 		controller = self._controller(ddh_connection=self._ddh_connection())
@@ -1029,7 +1031,7 @@ class TestLyraController(FrappeTestCase):
 
 		self.assertEqual(ingest.call_count, 1)
 		self.assertEqual(self._status_of(pending), "Completed")
-		self.assertEqual(self._status_of(someone_elses), "Skipped")
+		self.assertEqual(self._status_of(someone_elses), "Captured")
 		self.assertEqual(self._status_of(already_mapped), "Completed")
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
@@ -1079,8 +1081,8 @@ class TestLyraController(FrappeTestCase):
 			with _sweep_kept_in_the_test_transaction():
 				controller.sync_payouts()
 
-		# Repaired and retried: DDH puts the file back to Skipped, and the next sweep fails anew.
-		frappe.db.set_value("DDH Inbound File", inbound_file, "status", "Skipped")
+		# Repaired and retried: DDH puts the file back to Captured, and the next sweep fails anew.
+		frappe.db.set_value("DDH Inbound File", inbound_file, "status", "Captured")
 
 		with (
 			_patch_file_stream(),
@@ -1098,7 +1100,7 @@ class TestLyraController(FrappeTestCase):
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
 	def test_sync_payouts_leaves_an_unreadable_file_skipped(self):
 		"""An SFTP outage is not a bad file: parking it in Failed would take a manual DDH retry to
-		clear, while Skipped is picked up again by the next nightly sweep on its own."""
+		clear, while Captured is picked up again by the next nightly sweep on its own."""
 		inbound_file = self._inbound_file()
 		controller = self._controller(ddh_connection=self._ddh_connection())
 
@@ -1106,7 +1108,7 @@ class TestLyraController(FrappeTestCase):
 			with _sweep_kept_in_the_test_transaction():
 				controller.sync_payouts()
 
-		self.assertEqual(self._status_of(inbound_file), "Skipped")
+		self.assertEqual(self._status_of(inbound_file), "Captured")
 		self.assertEqual(self._open_issues_for(inbound_file), [])
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
@@ -1132,7 +1134,7 @@ class TestLyraController(FrappeTestCase):
 			with _sweep_kept_in_the_test_transaction():
 				controller.sync_payouts()
 
-		self.assertEqual(self._status_of(first), "Skipped")
+		self.assertEqual(self._status_of(first), "Captured")
 		self.assertEqual(self._status_of(second), "Completed")
 
 	@unittest.skipUnless(_CAN_SWEEP, _SWEEP_REQUIREMENTS)
@@ -1281,8 +1283,8 @@ class TestLyraController(FrappeTestCase):
 		self.assertTrue(waiting["ok"])
 		self.assertIn("ddh-inbound-file", waiting["link"]["href"])
 		# Scoped to this connection, or the link lands on every gateway's feed.
-		self.assertIn(f"ddh_connection={quote(connection)}", waiting["link"]["href"])
-		self.assertIn("status=Skipped", waiting["link"]["href"])
+		self.assertIn(f"source_name={quote(connection)}", waiting["link"]["href"])
+		self.assertIn("status=Captured", waiting["link"]["href"])
 
 	@unittest.skipUnless(_COMPANY, "no Company on this site")
 	def test_ingest_jrfi_submits_a_draft_left_by_an_earlier_manual_import(self):
