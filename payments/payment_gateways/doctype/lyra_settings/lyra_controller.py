@@ -33,6 +33,7 @@ from frappe.utils import (
 from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.lyra_settings.api import LyraAPIError
 from payments.payment_gateways.doctype.lyra_settings.lyra_settings import (
+	settlement_file_filters,
 	_PLAIN_FILE_DAYS,
 	parse_ipn_body,
 	verify_kr_hash,
@@ -420,18 +421,19 @@ class LyraController(PaymentController):
 
 	# ---- payout reconciliation (JRFI): scheduled pull via Dokos Data Hub -
 	def sync_payouts(self):
-		"""Book every JRFI file Dokos Data Hub fetched but did not map (status ``Skipped``).
+		"""Book every JRFI file Dokos Data Hub fetched and captured (status ``Captured``).
 
-		DDH is transport only: no DDH Mapping is configured for the Lyra connection, so each fetched
-		file stops at ``Skipped`` and this sweep is what turns it into a Payout. Sites without DDH keep
-		the manual "Import settlement file (JRFI)" button as their path.
+		DDH is transport only here: the Lyra connection is flagged Transport Only and its mapping has
+		no target DocType, so each fetched file stops at ``Captured`` and this sweep is what turns it
+		into a Payout, then closes it as ``Completed`` so it is never read twice. Sites without DDH
+		keep the manual "Import settlement file (JRFI)" button as their path.
 		"""
 		connection = self.settings.get("ddh_connection")
 		if not connection or not frappe.db.exists("DocType", "DDH Inbound File"):
 			return
 
 		if not settlement_accounts_ready(self.gateway):
-			# Nowhere to book: every file would go Failed and raise its own issue. Left Skipped they
+			# Nowhere to book: every file would go Failed and raise its own issue. Left Captured they
 			# queue, and the first sweep that has the accounts books the lot — which is why the
 			# connection can be created enabled before the accounts exist. The wait is not free
 			# though, so say so somewhere the merchant will actually look.
@@ -440,7 +442,7 @@ class LyraController(PaymentController):
 
 		pending = frappe.get_all(
 			"DDH Inbound File",
-			filters={"ddh_connection": connection, "status": "Skipped"},
+			filters=settlement_file_filters(connection, "Captured"),
 			order_by="fetched_at asc",
 			pluck="name",
 			limit=_MAX_FILES_PER_SWEEP,
@@ -450,7 +452,7 @@ class LyraController(PaymentController):
 				self._ingest_settlement_file(inbound_file)
 			except Exception:
 				# The per-file handler itself failed (stale doc, dropped connection). Keep the sweep
-				# going: an untouched file stays Skipped and the next sweep retries it.
+				# going: an untouched file stays Captured and the next sweep retries it.
 				frappe.db.rollback()
 				frappe.log_error(
 					"Lyra settlement sweep error",
@@ -464,10 +466,10 @@ class LyraController(PaymentController):
 			with inbound.get_file_stream() as stream:
 				raw = stream.read()
 		except Exception:
-			# Transport failure, not a bad file: leave it Skipped so the next sweep picks it up, rather
+			# Transport failure, not a bad file: leave it Captured so the next sweep picks it up, rather
 			# than parking it in Failed, which only a manual DDH retry clears. Past the window Lyra
 			# serves it uncompressed no retry can succeed, and since the sweep takes the oldest files
-			# first, leaving it Skipped would block every newer file behind it.
+			# first, leaving it Captured would block every newer file behind it.
 			error = frappe.get_traceback()
 			if time_diff_in_hours(now_datetime(), inbound.fetched_at) > _PLAIN_FILE_DAYS * 24:
 				inbound.set_status("Failed", error_message=error)
@@ -533,7 +535,7 @@ class LyraController(PaymentController):
 		"""
 		oldest = frappe.db.get_value(
 			"DDH Inbound File",
-			{"ddh_connection": connection, "status": "Skipped"},
+			settlement_file_filters(connection, "Captured"),
 			"fetched_at",
 			order_by="fetched_at asc",
 		)

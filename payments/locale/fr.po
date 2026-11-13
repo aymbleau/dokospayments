@@ -602,8 +602,8 @@ msgstr "La connexion DDH {0} s'authentifie avec une clé SSH, donc un mot de pas
 
 #: payments/payment_gateways/doctype/lyra_settings/lyra_settings.py:397
 #, python-brace-format
-msgid "DDH Connection {0} has an enabled mapping ({1}), which would consume the settlement files before they can be booked. The settlement pull needs a connection of its own, with no mapping."
-msgstr "La connexion DDH {0} possède un mappage activé ({1}), qui consommerait les fichiers de règlement avant qu'ils ne puissent être réservés. La récupération des règlements nécessite une connexion dédiée, sans mappage."
+msgid "DDH Connection {0} has an enabled import mapping ({1}), which would consume the settlement files before they can be booked. The settlement pull needs a connection of its own, whose mappings have no target DocType."
+msgstr "La connexion DDH {0} possède un mappage d'import activé ({1}), qui consommerait les fichiers de règlement avant qu'ils ne puissent être réservés. La récupération des règlements nécessite une connexion dédiée, dont les mappages n'ont pas de DocType cible."
 
 #. Label of a Workspace Sidebar Item
 #: payments/workspace_sidebar/payment_gateways.json
@@ -1531,12 +1531,12 @@ msgid "No file failed to book."
 msgstr "Aucun fichier n'a échoué à être réservé."
 
 #: payments/payment_gateways/doctype/lyra_settings/lyra_settings.py:473
-msgid "No mapping"
-msgstr "Aucun mappage"
+msgid "No import mapping"
+msgstr "Aucun mappage d'import"
 
 #: payments/payment_gateways/doctype/lyra_settings/lyra_settings.py:475
-msgid "No mapping consumes these files, so the sweep can book them."
-msgstr "Aucun mappage ne consomme ces fichiers, donc le balayage peut les réserver."
+msgid "No import mapping consumes these files, so the sweep can book them."
+msgstr "Aucun mappage d'import ne consomme ces fichiers, donc le balayage peut les réserver."
 
 #: payments/payment_gateways/doctype/gocardless_settings/webhook_events/gocardless.py:138
 #, python-brace-format

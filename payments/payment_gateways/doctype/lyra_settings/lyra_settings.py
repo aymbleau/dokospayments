@@ -52,18 +52,30 @@ _SETTLEMENT_CONNECTION_DEFAULTS = {
 	"remote_path": "/log",
 	"archive_path": None,
 	"error_path": None,
-	"s3_storage": None,
 	"auto_delete_files": 0,
-	# Never "*": once a journal is gzipped it no longer matches, which is what keeps a .gz — and the
-	# aborted poll it would cause on a connection with no S3 storage — out of the feed.
-	"file_pattern": "*_JRFI_*.csv",
-	# Files land from ~21:00 Lyra time; the daily `ingest_payouts` books them a few hours later.
-	"schedule_type": "Cron",
-	"cron_expression": "0 22 * * *",
+	# The files are consumed by the Lyra sweep, not imported by DDH: DDH only fetches and captures them.
+	"transport_only": 1,
 	# Enabled from the start: `settlement_accounts_ready` holds the sweep back until the accounts
 	# exist, so polling early only builds a backlog the first complete sweep books in one go.
 	"enabled": 1,
 }
+
+# The capture-only mapping that makes DDH poll the connection. It has no target DocType, so files stop
+# at Captured, which is what the sweep reads.
+_SETTLEMENT_MAPPING_DEFAULTS = {
+	"source_doctype": "DDH Connection",
+	"source_path": "/log",
+	# Files land from ~21:00 Lyra time; the daily `ingest_payouts` books them a few hours later.
+	"schedule_type": "Cron",
+	"cron_expression": "0 22 * * *",
+	# Never a bare ".*": once a journal is gzipped it no longer matches, which is what keeps a .gz out
+	# of the feed.
+	"file_name_pattern": r"_JRFI_.*\.csv$",
+	"enabled": 1,
+}
+# DDH keeps the retained copy of a captured file in a storage; a local one is enough for a file the
+# sweep reads once.
+_SETTLEMENT_STORAGE_TITLE = "Lyra settlement files"
 
 # One poll a night, plus room for a late scheduler run.
 _STALE_POLL_HOURS = 26
@@ -291,7 +303,7 @@ class LyraSettings(PaymentGatewayController):
 
 		if linked:
 			connection = frappe.get_doc("DDH Connection", linked)
-			self._assert_no_mapping(connection)
+			self._assert_no_import_mapping(connection)
 			self._assert_password_is_used(connection, password)
 		else:
 			connection = self._new_connection()
@@ -305,8 +317,11 @@ class LyraSettings(PaymentGatewayController):
 		if password:
 			connection.password = password
 
+		connection.transport_only = 1
 		self._assert_sftp_reachable(connection)
+		self._ensure_capture_storage(connection)
 		connection.save(ignore_permissions=False)
+		self._ensure_capture_mapping(connection)
 
 		if not linked:
 			# `update_modified=False` keeps the open form's copy valid, so the panel can re-render
@@ -382,23 +397,52 @@ class LyraSettings(PaymentGatewayController):
 		if not frappe.db.exists("DocType", "DDH Connection"):
 			frappe.throw(_("The settlement pull requires the Dokos Data Hub app on this site."))
 
-	def _assert_no_mapping(self, connection) -> None:
-		"""Refuse a connection whose files another mapping already consumes.
+	def _assert_no_import_mapping(self, connection) -> None:
+		"""Refuse a connection whose files an import mapping already consumes.
 
-		DDH leaves a file ``Skipped`` when no mapping matched, and ``Skipped`` is exactly what the
-		sweep books. An enabled mapping takes the file to ``Completed`` instead and settlement stops
-		with no error anywhere — and since an empty file name pattern matches everything, a catch-all
-		is the default shape of a lazily-configured mapping, not a hypothetical.
+		A mapping with a target DocType takes the file to ``Completed`` and settlement stops with no
+		error anywhere — and since an empty file name pattern matches everything, a catch-all is the
+		default shape of a lazily-configured mapping, not a hypothetical. DDH refuses such a mapping on a
+		Transport Only connection, but a connection created by hand may carry one from before.
 		"""
-		mapping = frappe.db.get_value("DDH Mapping", {"ddh_connection": connection.name, "enabled": 1})
+		mapping = _import_mapping(connection.name)
 		if mapping:
 			frappe.throw(
 				_(
-					"DDH Connection {0} has an enabled mapping ({1}), which would consume the settlement "
-					"files before they can be booked. The settlement pull needs a connection of its own, "
-					"with no mapping."
+					"DDH Connection {0} has an enabled import mapping ({1}), which would consume the "
+					"settlement files before they can be booked. The settlement pull needs a connection of "
+					"its own, whose mappings have no target DocType."
 				).format(connection.name, mapping)
 			)
+
+	def _ensure_capture_storage(self, connection) -> None:
+		"""Give the connection a local storage to retain captured files in, unless it has one."""
+		if connection.get("s3_storage"):
+			return
+		if not frappe.db.exists("DDH S3 Storage", _SETTLEMENT_STORAGE_TITLE):
+			frappe.has_permission("DDH S3 Storage", "create", throw=True)
+			frappe.get_doc(
+				{
+					"doctype": "DDH S3 Storage",
+					"title": _SETTLEMENT_STORAGE_TITLE,
+					"storage_provider": "Local Filesystem",
+				}
+			).insert()
+		connection.s3_storage = _SETTLEMENT_STORAGE_TITLE
+
+	def _ensure_capture_mapping(self, connection) -> None:
+		"""Create the capture-only mapping that makes DDH poll the connection, once."""
+		if frappe.db.exists("DDH Mapping", {"source_doctype": "DDH Connection", "source_name": connection.name}):
+			return
+		frappe.has_permission("DDH Mapping", "create", throw=True)
+		frappe.get_doc(
+			{
+				"doctype": "DDH Mapping",
+				"title": f"{connection.title} — capture",
+				"source_name": connection.name,
+				**_SETTLEMENT_MAPPING_DEFAULTS,
+			}
+		).insert()
 
 	def _assert_password_is_used(self, connection, password: str | None) -> None:
 		"""Refuse a password the connection would store and never use.
@@ -435,13 +479,13 @@ class LyraSettings(PaymentGatewayController):
 	def _settlement_signals(self, connection) -> list[dict]:
 		"""The health of the pull, one row per thing that silently stops it."""
 		gateway = "Lyra-" + self._stored_gateway_name()
-		mapping = frappe.db.get_value("DDH Mapping", {"ddh_connection": connection.name, "enabled": 1})
-		pending_filters = {"ddh_connection": connection.name, "status": "Skipped"}
+		mapping = _import_mapping(connection.name)
+		pending_filters = settlement_file_filters(connection.name, "Captured")
 		pending = frappe.db.count("DDH Inbound File", pending_filters)
 		oldest_pending = frappe.db.get_value(
 			"DDH Inbound File", pending_filters, "fetched_at", order_by="fetched_at asc"
 		)
-		failed = frappe.db.count("DDH Inbound File", {"ddh_connection": connection.name, "status": "Failed"})
+		failed = frappe.db.count("DDH Inbound File", settlement_file_filters(connection.name, "Failed"))
 		# Scoped to the settlement issues `_raise_settlement_issue` opens, so a chargeback on a payment
 		# session does not read as a settlement failure.
 		issues = frappe.db.count(
@@ -470,9 +514,9 @@ class LyraSettings(PaymentGatewayController):
 				else _("Never polled."),
 			),
 			_signal(
-				_("No mapping"),
+				_("No import mapping"),
 				not mapping,
-				_("No mapping consumes these files, so the sweep can book them."),
+				_("No import mapping consumes these files, so the sweep can book them."),
 				_("Mapping {0} is enabled on this connection and swallows the settlement files.").format(
 					mapping
 				),
@@ -485,7 +529,7 @@ class LyraSettings(PaymentGatewayController):
 					pending, pretty_date(oldest_pending)
 				),
 				link={
-					"href": f"/app/ddh-inbound-file?status=Skipped&ddh_connection={quote(connection.name)}",
+					"href": f"/app/ddh-inbound-file?status=Captured&source_name={quote(connection.name)}",
 					"label": _("View the waiting files"),
 				}
 				if pending
@@ -519,6 +563,33 @@ class LyraSettings(PaymentGatewayController):
 				else None,
 			),
 		]
+
+
+def _import_mapping(connection: str) -> str | None:
+	"""An enabled mapping on the connection that imports files into a DocType, if any."""
+	return frappe.db.get_value(
+		"DDH Mapping",
+		{
+			"source_doctype": "DDH Connection",
+			"source_name": connection,
+			"enabled": 1,
+			"target_doctype": ("is", "set"),
+		},
+	)
+
+
+def settlement_file_filters(connection: str, status: str) -> dict:
+	"""Filters for the inbound files of a transport-only settlement connection.
+
+	DDH captures those files without importing them, so they carry no target DocType. The source is
+	matched, not a link field: DDH Inbound File points at its connection through ``source_name``.
+	"""
+	return {
+		"source_doctype": "DDH Connection",
+		"source_name": connection,
+		"status": status,
+		"target_doctype": ("is", "not set"),
+	}
 
 
 @frappe.whitelist()
