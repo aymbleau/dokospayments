@@ -25,7 +25,7 @@ storage), and this sweep is what turns it into a Payout through the same `ingest
 import button uses, then closes it as `Completed` so it is never read twice. Sites without DDH installed keep that button as their only path — `ddh_connection`
 simply stays empty. The sweep also checks once that the gateway's Mode of Payment Account is configured
 at all, and does nothing when it is not: without it every file would fail to book, so leaving them
-`Skipped` queues them for the first sweep that can settle them.
+`Captured` queues them for the first sweep that can settle them.
 
 Per merchant, once the Lyra Collect contract is live:
 
