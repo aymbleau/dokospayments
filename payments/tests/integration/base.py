@@ -114,7 +114,7 @@ GATEWAY_FIXTURES = {
 		"webhooks": True,
 		"can_sign": True,
 		"redirect_return": False,  # returns to its own gocardless_return endpoint
-		"payouts": False,  # sync_payouts not implemented yet (MR4)
+		"payouts": True,
 		"mandate": True,
 		"sync_sale": False,
 	},

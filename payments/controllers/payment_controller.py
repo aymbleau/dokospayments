@@ -19,6 +19,7 @@ import dataclasses
 
 import frappe
 from frappe import _
+from frappe.utils import flt, get_datetime
 
 from payments.payments.doctype.payment_reconciliation_issue.payment_reconciliation_issue import (
 	PaymentReconciliationIssue,
@@ -466,6 +467,35 @@ class PaymentController:
 
 	def _fetch_payout(self, gateway_payout_id) -> dict:
 		raise NotImplementedError
+
+	def _payout_floor(self) -> int | None:
+		"""Unix time of the gateway's first payment session: the payouts to ingest start there."""
+		first = frappe.get_all(
+			"Payment Session Log",
+			filters={"payment_gateway": self.gateway},
+			fields=["creation"],
+			order_by="creation asc",
+			limit=1,
+		)
+		if not first:
+			return None
+		return int(get_datetime(first[0].creation).timestamp())
+
+	def _raise_payout_issues(self, payout, data: dict) -> None:
+		for item in data.get("items") or []:
+			if not item.get("issue"):
+				continue
+			issue_type, details = item["issue"]
+			PaymentReconciliationIssue.open_unique(
+				item.get("gateway_reference"),
+				issue_type,
+				details,
+				payment_gateway=self.gateway,
+				payment_session_log=item.get("payment_session_log"),
+				payout=payout.name,
+				amount=abs(flt(item.get("gross_amount"))),
+				currency=data.get("currency"),
+			)
 
 	def _render_failure_message(self, psl) -> str | None:
 		return None
