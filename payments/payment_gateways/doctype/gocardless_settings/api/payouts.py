@@ -8,3 +8,7 @@ class GoCardlessPayouts:
 
 	def get_list(self, **kwargs):
 		return self.client.payouts.list(params=kwargs)
+
+	def list_all(self, **kwargs):
+		"""Every payout matching the filters, page after page."""
+		return self.client.payouts.all(params=kwargs)
