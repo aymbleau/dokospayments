@@ -1,1 +1,3 @@
-__version__ = "16.0.0"
+import frappe
+
+__version__ = "3.12.0"

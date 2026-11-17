@@ -9,6 +9,11 @@ Coverage catalog — every identified specificity and where it is guarded.
 "HERE" = a test in this module; otherwise the existing test file that exercises it,
 or "inline // @dokos in <path>" for JS/Vue/HTML behaviour that has no Python test.
 
+Release versioning (payments/__init__.py)
+- __version__ follows the dokos release line (3.x), set by the
+  dokos release bot; an upstream "set version to 16.0.0" port
+  must not overwrite it (frappe/payments#299)                    -> HERE (TestDokosReleaseVersion)
+
 Braintree checkout (templates/pages/braintree_checkout.*, templates/includes/braintree_checkout.js)
 - Client SDK (braintree-web v3) with SRI, no Drop-In             -> HERE (TestDokosBraintreeCheckout)
 - 3D Secure 2 with the billing address; accept only if the
@@ -45,6 +50,17 @@ from frappe.tests.utils import FrappeTestCase
 
 def _read_template(relative_path):
 	return Path(frappe.get_app_path("payments", "templates", relative_path)).read_text()
+
+
+class TestDokosReleaseVersion(FrappeTestCase):
+	"""@dokos: the app version comes from the dokos release bot, not from upstream version commits."""
+
+	def test_version_stays_on_the_dokos_release_line(self):
+		import payments
+
+		major = int(payments.__version__.split(".")[0])
+		# upstream payments is numbered after Frappe (16.x); dokos payments is on its own 3.x line
+		self.assertLess(major, 15, f"upstream version {payments.__version__} overwrote the dokos one")
 
 
 class TestDokosStripeSettings(FrappeTestCase):
