@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 import frappe
 import stripe
 from frappe import _
-from frappe.utils import flt, fmt_money, get_datetime, get_url
+from frappe.utils import flt, fmt_money, get_url
 
 from payments.controllers.payment_controller import PaymentController
 from payments.payment_gateways.doctype.stripe_settings.stripe_settings import PAYMENT_STATUSES
@@ -450,35 +450,6 @@ class StripeController(PaymentController):
 
 			# on_submit already books the clearing entry — booking here too would double it.
 			submit_payout(payout)
-
-	def _payout_floor(self) -> int | None:
-		"""Unix time of the gateway's first payment session: the payouts to ingest start there."""
-		first = frappe.get_all(
-			"Payment Session Log",
-			filters={"payment_gateway": self.gateway},
-			fields=["creation"],
-			order_by="creation asc",
-			limit=1,
-		)
-		if not first:
-			return None
-		return int(get_datetime(first[0].creation).timestamp())
-
-	def _raise_payout_issues(self, payout, data: dict) -> None:
-		for item in data.get("items") or []:
-			if not item.get("issue"):
-				continue
-			issue_type, details = item["issue"]
-			PaymentReconciliationIssue.open_unique(
-				item.get("gateway_reference"),
-				issue_type,
-				details,
-				payment_gateway=self.gateway,
-				payment_session_log=item.get("payment_session_log"),
-				payout=payout.name,
-				amount=abs(flt(item.get("gross_amount"))),
-				currency=data.get("currency"),
-			)
 
 	# ---- reconciler poll ------------------------------------------------
 	def _fetch_remote_state(self, psl):

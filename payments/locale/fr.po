@@ -3485,3 +3485,27 @@ msgstr "ID client ou secret client de l'API REST PayPal invalide."
 
 msgid "PayPal could not be reached to check the REST API credentials: {0}"
 msgstr "PayPal n'a pas pu être contacté pour vérifier les identifiants de l'API REST : {0}"
+
+msgid "GoCardless payout {0} could not be ingested"
+msgstr "Le virement GoCardless {0} n'a pas pu être importé"
+
+msgid "GoCardless fee on payment {0}"
+msgstr "Frais GoCardless sur le paiement {0}"
+
+msgid "Refund of payment {0}"
+msgstr "Remboursement du paiement {0}"
+
+msgid "{0} on payment {1}"
+msgstr "{0} sur le paiement {1}"
+
+msgid "GoCardless took back {0} for payment {1}. The payment is still booked: cancel or reverse it and collect the invoice again."
+msgstr "GoCardless a repris {0} pour le paiement {1}. Le paiement est toujours enregistré : annulez-le ou contre-passez-le, puis encaissez à nouveau la facture."
+
+msgid "Amount the payout carries on top of its payout items."
+msgstr "Montant du virement en plus de ses lignes."
+
+msgid "GoCardless payout {0} is {1} while its payout items add up to {2}. Check the difference of {3} in the GoCardless dashboard."
+msgstr "Le virement GoCardless {0} est de {1} alors que ses lignes totalisent {2}. Vérifiez l'écart de {3} dans le tableau de bord GoCardless."
+
+msgid "GoCardless payout: the payment entry of payment {0} could not be created"
+msgstr "Virement GoCardless : l'écriture de paiement du paiement {0} n'a pas pu être créée"
