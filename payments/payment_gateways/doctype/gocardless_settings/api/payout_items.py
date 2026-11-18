@@ -5,3 +5,7 @@ class GoCardlessPayoutItems:
 
 	def get_list(self, payout, **kwargs):
 		return self.client.payout_items.list(params=dict({"payout": payout}, **kwargs))
+
+	def list_all(self, payout, **kwargs):
+		"""Every item of a payout, page after page."""
+		return self.client.payout_items.all(params=dict({"payout": payout}, **kwargs))

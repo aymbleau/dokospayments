@@ -20,6 +20,9 @@ from frappe import _
 from frappe.utils import fmt_money, get_url
 
 from payments.controllers.payment_controller import PaymentController
+from payments.payment_gateways.doctype.gocardless_settings.gocardless_payout_sync import (
+	GoCardlessPayoutSync,
+)
 from payments.payment_gateways.doctype.gocardless_settings.webhook_events.gocardless import (
 	PAYMENTS_STATUS,
 )
@@ -54,7 +57,7 @@ def _event(decoded) -> dict:
 	return events[0] or {}
 
 
-class GoCardlessController(PaymentController):
+class GoCardlessController(GoCardlessPayoutSync, PaymentController):
 	def _should_have_mandate(self, tx_data):
 		return True
 
