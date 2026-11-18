@@ -1967,3 +1967,71 @@ msgstr "Paramètres {0} introuvables"
 msgid "📲Payment Providers"
 msgstr "📲Fournisseurs de paiement"
 
+
+#: payments/payments/doctype/payment_session_log/payment_session_log.py:168
+#, python-brace-format
+msgid "Paid after the attempt was closed as {0}"
+msgstr "Payé après la clôture de la tentative (statut : {0})"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:139
+#, python-brace-format
+msgid "Stripe: the card of {0} cannot be saved for the renewals"
+msgstr "Stripe : la carte de {0} ne peut pas être enregistrée pour les renouvellements"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_controller.py:253
+#, python-brace-format
+msgid "Stripe: the card of {0} could not be saved for the renewals"
+msgstr "Stripe : la carte de {0} n’a pas pu être enregistrée pour les renouvellements"
+
+#: payments/payment_gateways/doctype/stripe_settings/stripe_settings.py:478
+#, python-brace-format
+msgid "Stripe: the customer of {0} could not be read"
+msgstr "Stripe : le client de {0} n’a pas pu être lu"
+
+msgid "Add this URL as a webhook in your PayPal REST app, with the PAYMENT.CAPTURE.*, CHECKOUT.ORDER.* and BILLING.SUBSCRIPTION.* events. Then copy the webhook ID below."
+msgstr "Ajoutez cette URL comme webhook dans votre application REST PayPal, avec les événements PAYMENT.CAPTURE.*, CHECKOUT.ORDER.* et BILLING.SUBSCRIPTION.*. Copiez ensuite l'ID du webhook ci-dessous."
+
+msgid "The PayPal webhook ID, used to authenticate incoming events via verify-webhook-signature. Without it, every event is rejected."
+msgstr "L'ID du webhook PayPal, utilisé pour authentifier les événements reçus via verify-webhook-signature. Sans cet ID, tous les événements sont rejetés."
+
+msgid "Legacy (NVP / Express Checkout)"
+msgstr "Ancienne API (NVP / Express Checkout)"
+
+msgid "Only needed for payment links and recurring profiles created with the v1 flow."
+msgstr "Nécessaire uniquement pour les liens de paiement et les profils récurrents créés avec le flux v1."
+
+msgid "Enter the PayPal REST API client ID and client secret."
+msgstr "Saisissez l'ID client et le secret client de l'API REST PayPal."
+
+msgid "Enter both the PayPal REST API client ID and client secret."
+msgstr "Saisissez à la fois l'ID client et le secret client de l'API REST PayPal."
+
+msgid "Invalid PayPal REST API client ID or client secret."
+msgstr "ID client ou secret client de l'API REST PayPal invalide."
+
+msgid "PayPal could not be reached to check the REST API credentials: {0}"
+msgstr "PayPal n'a pas pu être contacté pour vérifier les identifiants de l'API REST : {0}"
+
+msgid "GoCardless payout {0} could not be ingested"
+msgstr "Le virement GoCardless {0} n'a pas pu être importé"
+
+msgid "GoCardless fee on payment {0}"
+msgstr "Frais GoCardless sur le paiement {0}"
+
+msgid "Refund of payment {0}"
+msgstr "Remboursement du paiement {0}"
+
+msgid "{0} on payment {1}"
+msgstr "{0} sur le paiement {1}"
+
+msgid "GoCardless took back {0} for payment {1}. The payment is still booked: cancel or reverse it and collect the invoice again."
+msgstr "GoCardless a repris {0} pour le paiement {1}. Le paiement est toujours enregistré : annulez-le ou contre-passez-le, puis encaissez à nouveau la facture."
+
+msgid "Amount the payout carries on top of its payout items."
+msgstr "Montant du virement en plus de ses lignes."
+
+msgid "GoCardless payout {0} is {1} while its payout items add up to {2}. Check the difference of {3} in the GoCardless dashboard."
+msgstr "Le virement GoCardless {0} est de {1} alors que ses lignes totalisent {2}. Vérifiez l'écart de {3} dans le tableau de bord GoCardless."
+
+msgid "GoCardless payout: the payment entry of payment {0} could not be created"
+msgstr "Virement GoCardless : l'écriture de paiement du paiement {0} n'a pas pu être créée"
