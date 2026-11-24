@@ -316,6 +316,7 @@ def make_payment_request(reference_doctype=None, reference_name=None):
 	payment_request = frappe.get_doc(
 		{
 			"doctype": "Payment Request",
+			"company": ref.company,
 			"grand_total": ref.grand_total,
 			"reference_doctype": reference_doctype,
 			"reference_name": reference_name,
