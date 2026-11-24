@@ -257,6 +257,26 @@ class TestStancerSettings(PaymentsTestSuite):
 			1,
 		)
 
+	def test_process_payment_records_the_failure_reason(self):
+		"""A refused payment writes Stancer's status and response code to the Payment Request."""
+		from payments.payment_gateways.doctype.stancer_settings.stancer_settings import StancerSettings
+
+		payment_request = self._make_test_payment_request()
+		payment = {"id": "paym_refused", "status": "refused", "response": "51"}
+		settings = frappe.get_doc("Stancer Settings", "Stancer")
+		with (
+			patch.object(StancerSettings, "get_processed_payment", return_value=payment),
+			patch.object(StancerPaymentsAPI, "get_list", return_value={"payments": [payment]}),
+			patch.object(StancerSettings, "register_customer"),
+			patch.object(type(payment_request), "on_payment_authorized", create=True),
+		):
+			status = settings.process_payment("Payment Request", payment_request.name)
+
+		self.assertEqual(status, "Failed")
+		failed_reason = frappe.db.get_value("Payment Request", payment_request.name, "failed_reason")
+		self.assertIn("refused", failed_reason)
+		self.assertIn("51", failed_reason)
+
 	def _make_successful_payment_session(self, payment_request):
 		return frappe.get_doc(
 			{
