@@ -29,6 +29,13 @@ Stripe (payment_gateways/doctype/stripe_settings) — a dokos rewrite, not upstr
   (frappe/payments#278, ported into payments/utils/utils.py)     -> HERE (TestDokosStripeSettings)
 - payment intents and payment-method updates                     -> HERE (TestDokosCheckoutEndpoints)
 
+Payment Web Form (overrides/payment_webform.py) — dispatched by Dodock's own accept()
+- No accept() override: Dodock binds the doctype and calls
+  webform_validate_doc / webform_accept_doc (upstream #308)     -> overrides/test_payment_webform.py
+- validate_payment runs once, after the core submission checks   -> overrides/test_payment_webform.py
+- get_payment_gateway_url: offline payments get a URL, payment
+  type, currency field and payer come from the document           -> HERE (TestDokosPaymentWebForm)
+
 Mpesa (payment_gateways/doctype/mpesa_settings)
 - STK callback re-queried with the STK Push Query API, also when
   the callback url token is valid (origin 9422beb)               -> test_mpesa_settings.py
@@ -117,3 +124,46 @@ class TestDokosCheckoutEndpoints(FrappeTestCase):
 
 		for name in ("make_payment_intent", "_update_payment_method"):
 			self.assertTrue(callable(getattr(checkout, name, None)), name)
+
+
+class TestDokosPaymentWebForm(FrappeTestCase):
+	"""@dokos: the payment page request keeps the fork's payment types and document fields."""
+
+	def get_payment_details(self, **web_form_values):
+		from payments.overrides.payment_webform import PaymentWebForm
+
+		web_form = PaymentWebForm(
+			{"doctype": "Web Form", "accept_payment": 1, "payment_gateway": "Gateway", **web_form_values}
+		)
+		doc = frappe._dict(
+			doctype="Event",
+			name="EV-0001",
+			email="payer@example.com",
+			full_name="Jane Payer",
+			paid_amount=25,
+			paid_currency="USD",
+		)
+		controller = frappe._dict(get_payment_url=lambda **details: details)
+		with patch(
+			"payments.overrides.payment_webform.get_payment_gateway_controller", return_value=controller
+		):
+			return web_form.get_payment_gateway_url(doc)
+
+	def test_automatic_payments_get_a_payment_url(self):
+		details = self.get_payment_details(payment_type="Automatic payments")
+		self.assertEqual(details["_payment_type"], "offline")
+		self.assertIsNone(details["amount"])
+
+	def test_amount_currency_and_payer_come_from_the_document(self):
+		details = self.get_payment_details(
+			amount_based_on_field=1,
+			amount_field="paid_amount",
+			currency_based_on_field=1,
+			currency_field="paid_currency",
+			currency="EUR",
+		)
+		self.assertEqual(details["_payment_type"], "immediate")
+		self.assertEqual(details["amount"], 25)
+		self.assertEqual(details["currency"], "USD")
+		self.assertEqual(details["payer_email"], "payer@example.com")
+		self.assertEqual(details["payer_name"], "Jane Payer")
