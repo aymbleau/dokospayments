@@ -102,6 +102,10 @@ class StancerController(PaymentController):
 		payment = self.settings.get_processed_payment(psl.gateway_reference) or {}
 		status = payment.get("status")
 		payload = {"_polled": True, "status": status, "payment_id": payment.get("id")}
+		# the poll replaces the stored payload: keep the bank's response code, the only record of why
+		# a card payment was refused (the Payments Hub shows it, and a retry depends on it)
+		if payment.get("response"):
+			payload["response"] = payment["response"]
 		if status in PAYMENT_STATUSES["success"]:
 			self._flag_duplicate_payments(psl, payment)
 			return SessionStates.PAID, payload
