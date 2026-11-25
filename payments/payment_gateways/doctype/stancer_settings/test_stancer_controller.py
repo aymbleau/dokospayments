@@ -113,3 +113,14 @@ class TestStancerController(FrappeTestCase):
 		psl.reload()
 		self.assertEqual(psl.status, "Paid")
 		self.assertTrue(psl.terminal)
+
+	def test_poll_keeps_the_refusal_code(self):
+		psl = self._psl(gateway_reference="paym_refused")
+		settings = MagicMock()
+		settings.get_processed_payment.return_value = {"id": "paym_refused", "status": "refused", "response": "51"}
+		controller = StancerController(GATEWAY, settings=settings)
+
+		state, payload = controller._fetch_remote_state(psl)
+
+		self.assertEqual(state, SessionStates.FAILED)
+		self.assertEqual(payload["response"], "51")
