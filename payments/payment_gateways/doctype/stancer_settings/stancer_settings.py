@@ -65,6 +65,17 @@ def pick_processed_payment(payments: list) -> dict:
 	return payments[-1]
 
 
+def describe_stancer_failure(payment: dict) -> str:
+	"""The reason Stancer gives for a failed payment, as text for the Payment Request."""
+	if not payment:
+		return _("Stancer has no payment for this request")
+
+	reason = _("Stancer status: {0}").format(payment.get("status") or _("unknown"))
+	if payment.get("response"):
+		reason += " - " + _("response code {0}").format(payment.get("response"))
+	return reason[:140]
+
+
 class StancerSettings(PaymentGatewayController):
 	currency_wise_minimum_charge_amount = {  # noqa: RUF012
 		"EUR": 0.50,
@@ -389,6 +400,10 @@ class StancerSettings(PaymentGatewayController):
 
 		elif not reference_no and payment_request_doc.get("reference_no"):
 			reference_no = payment_request_doc.reference_no
+
+		if status == "Failed" and payment_request_doc.status != "Failed":
+			# Before the status changes, so the "Payment Request Failed" notification can show it.
+			payment_request_doc.db_set("failed_reason", describe_stancer_failure(payment))
 
 		try:
 			self.update_payment_session(payment_request_doc, status, reference_no, payment)

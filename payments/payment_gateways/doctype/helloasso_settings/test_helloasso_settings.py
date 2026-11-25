@@ -49,6 +49,7 @@ class TestHelloAssoSettings(PaymentsTestSuite):
 		return frappe.get_doc(
 			{
 				"doctype": "Payment Request",
+				"company": so.company,
 				"grand_total": so.grand_total,
 				"reference_doctype": so.doctype,
 				"reference_name": so.name,
