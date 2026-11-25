@@ -1967,3 +1967,20 @@ msgstr "Paramètres {0} introuvables"
 msgid "📲Payment Providers"
 msgstr "📲Fournisseurs de paiement"
 
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py
+msgid "Stancer has no payment for this request"
+msgstr "Stancer n'a aucun paiement pour cette demande"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py
+#, python-format
+msgid "Stancer status: {0}"
+msgstr "Statut Stancer : {0}"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py
+#, python-format
+msgid "response code {0}"
+msgstr "code réponse {0}"
+
+#: payments/payment_gateways/doctype/stancer_settings/stancer_settings.py
+msgid "unknown"
+msgstr "inconnu"
