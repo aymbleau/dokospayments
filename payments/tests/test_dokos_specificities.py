@@ -36,13 +36,23 @@ Mpesa (payment_gateways/doctype/mpesa_settings)
 - STK callback re-queried with the STK Push Query on top of the
   upstream callback token (origin 5dfb1ed)                       -> HERE (TestDokosMpesaCallback)
                                                                     + test_mpesa_settings.test_forged_callback_rejected_when_query_unconfirmed
+
+Payment Web Form (overrides/payment_webform.py) — Dodock's Web Form accept() calls the
+webform_validate_doc / webform_accept_doc hooks; payments has no accept() wrapper
+- Payment is checked in webform_validate_doc, once, after the
+  core validate_submission (frappe/payments#313 port)            -> HERE (TestDokosPaymentWebForm)
+- get_payment_gateway_url sends _payment_type, the payer from
+  the document, the currency field, and a URL for the
+  "Automatic payments" (offline) type too                        -> HERE (TestDokosPaymentWebForm)
+- payments.overrides.payment_webform defines no accept()
+  (the payments accept hook stays off in hooks.py)               -> HERE (TestDokosPaymentWebForm)
 """
 
 import ast
 import inspect
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -154,3 +164,65 @@ class TestDokosMpesaCallback(FrappeTestCase):
 		names = [node.name for node in test_class.body if isinstance(node, ast.FunctionDef)]
 		self.assertIn("test_forged_callback_rejected_when_query_unconfirmed", names)
 		self.assertEqual(len(names), len(set(names)), "duplicate test method names shadow each other")
+
+
+class TestDokosPaymentWebForm(FrappeTestCase):
+	"""@dokos: Web Form payments go through the Dodock webform_* hooks, not an accept() wrapper."""
+
+	def _web_form(self, payment_type):
+		from payments.overrides.payment_webform import PaymentWebForm
+
+		return PaymentWebForm(
+			{
+				"doctype": "Web Form",
+				"accept_payment": 1,
+				"payment_type": payment_type,
+				"payment_gateway": "_Test Gateway",
+				"amount_based_on_field": 1,
+				"amount_field": "grand_total",
+				"currency_based_on_field": 1,
+				"currency_field": "currency",
+				"currency": "USD",
+				"route": "pay-form",
+			}
+		)
+
+	def _payment_details(self, payment_type):
+		doc = frappe._dict(
+			doctype="Event",
+			name="EV-0001",
+			grand_total=12,
+			currency="EUR",
+			email="payer@example.com",
+			full_name="Payer Name",
+		)
+		controller = SimpleNamespace(get_payment_url=lambda **kwargs: kwargs)
+		with patch(
+			"payments.overrides.payment_webform.get_payment_gateway_controller", return_value=controller
+		):
+			return self._web_form(payment_type).get_payment_gateway_url(doc)
+
+	def test_payment_details_keep_the_dokos_fields(self):
+		details = self._payment_details("Immediate payment")
+		self.assertEqual(details["_payment_type"], "immediate")
+		self.assertEqual(details["currency"], "EUR")
+		self.assertEqual(details["payer_email"], "payer@example.com")
+		self.assertEqual(details["payer_name"], "Payer Name")
+
+	def test_automatic_payments_type_still_gets_a_payment_url(self):
+		details = self._payment_details("Automatic payments")
+		self.assertIsInstance(details, dict)
+		self.assertEqual(details["_payment_type"], "offline")
+
+	def test_payment_is_validated_once(self):
+		doc = SimpleNamespace(doctype="Event", paid=0, flags=frappe._dict(), run_method=MagicMock())
+		web_form = self._web_form("Immediate payment")
+		web_form.flags.uploaded_fields = set()
+		with patch("frappe.get_meta", return_value=SimpleNamespace(has_field=lambda fieldname: False)):
+			web_form.webform_validate_doc(doc)
+		doc.run_method.assert_called_once_with("validate_payment")
+
+	def test_no_accept_wrapper(self):
+		from payments.overrides import payment_webform
+
+		self.assertFalse(hasattr(payment_webform, "accept"))
