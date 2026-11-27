@@ -4,9 +4,15 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.website.doctype.web_form.web_form import WebForm
+from frappe.website.doctype.web_form.web_form import WebForm, accept
 
-from payments.overrides.payment_webform import PaymentWebForm, accept
+from payments.overrides.payment_webform import PaymentWebForm
+
+# @dokos: upstream (frappe/payments#313) wraps Frappe's `accept` in a payments
+# `accept` and adds a `validate_submission` override. Dodock does not route Web Form
+# payments that way: its own `accept` reads the target doctype from the Web Form and
+# calls the `webform_validate_doc` / `webform_accept_doc` hooks that PaymentWebForm
+# overrides. These tests cover the same guarantees on the Dodock path.
 
 
 class TestPaymentWebForm(IntegrationTestCase):
@@ -56,81 +62,57 @@ class TestPaymentWebForm(IntegrationTestCase):
 			frappe.db.exists("ToDo", {"description": "Must be saved only as the configured Event"})
 		)
 
-	@patch("payments.overrides.payment_webform.frappe_web_form_accept")
-	def test_payment_redirect_wraps_frappe_accept(self, frappe_accept):
-		response_doc = MagicMock()
-		saved_doc = MagicMock()
-		saved_doc.get.return_value = False
-		frappe_accept.return_value = response_doc
-		payment_web_form = MagicMock()
-		payment_web_form.get.return_value = 1
-		payment_web_form.get_payment_gateway_url.return_value = "https://pay.example/checkout"
-
-		with (
-			patch.object(frappe, "flags", frappe._dict(web_form_doc=saved_doc)),
-			patch.object(frappe, "get_cached_doc", return_value=payment_web_form),
-		):
-			result = accept(
-				web_form="_Test Payment Form",
-				data={"doctype": "Event"},
-				web_form_request_key="request-key",
-				for_payment=False,
-			)
-
-		frappe_accept.assert_called_once_with(
-			web_form="_Test Payment Form",
-			data={"doctype": "Event"},
-			web_form_request_key="request-key",
-		)
-		payment_web_form.get_payment_gateway_url.assert_called_once_with(saved_doc)
-		self.assertEqual(result, "https://pay.example/checkout")
-
-	@patch("payments.overrides.payment_webform.frappe_web_form_accept")
-	def test_paid_document_skips_payment_redirect(self, frappe_accept):
-		response_doc = MagicMock()
-		saved_doc = MagicMock()
-		saved_doc.get.return_value = True
-		frappe_accept.return_value = response_doc
-		payment_web_form = MagicMock()
-		payment_web_form.get.return_value = 1
-
-		with (
-			patch.object(frappe, "flags", frappe._dict(web_form_doc=saved_doc)),
-			patch.object(frappe, "get_cached_doc", return_value=payment_web_form),
-		):
-			result = accept(web_form="_Test Payment Form", data={}, for_payment=True)
-
-		self.assertIs(result, response_doc)
-		payment_web_form.get_payment_gateway_url.assert_not_called()
-
-	@patch("payments.overrides.payment_webform.frappe_web_form_accept")
-	def test_non_payment_web_form_ignores_client_payment_flag(self, frappe_accept):
-		response_doc = MagicMock()
-		saved_doc = MagicMock()
-		saved_doc.get.return_value = False
-		frappe_accept.return_value = response_doc
-		payment_web_form = MagicMock()
-		payment_web_form.get.return_value = 0
-
-		with (
-			patch.object(frappe, "flags", frappe._dict(web_form_doc=saved_doc)),
-			patch.object(frappe, "get_cached_doc", return_value=payment_web_form),
-		):
-			result = accept(web_form="_Test Payment Form", data={}, for_payment=True)
-
-		self.assertIs(result, response_doc)
-		payment_web_form.get_payment_gateway_url.assert_not_called()
-
-	def test_payment_validation_runs_during_submission_validation(self):
+	def test_payment_redirect_on_accept(self):
 		web_form = PaymentWebForm({"doctype": "Web Form", "accept_payment": 1})
-		doc = MagicMock()
-		doc.get.return_value = False
+		doc = frappe._dict(doctype="Event", paid=0, flags=frappe._dict())
+
+		with (
+			patch.object(WebForm, "webform_accept_doc", autospec=True) as core_accept,
+			patch.object(web_form, "get_payment_gateway_url", return_value="https://pay.example/checkout"),
+		):
+			result = web_form.webform_accept_doc(doc)
+
+		core_accept.assert_called_once_with(web_form, doc)
+		self.assertEqual(result, {"redirect": "https://pay.example/checkout"})
+
+	def test_paid_document_skips_payment_redirect(self):
+		web_form = PaymentWebForm({"doctype": "Web Form", "accept_payment": 1})
+		doc = frappe._dict(doctype="Event", paid=1, flags=frappe._dict())
+
+		with (
+			patch("frappe.get_meta", return_value=MagicMock(has_field=lambda f: f == "paid")),
+			patch.object(WebForm, "webform_accept_doc", autospec=True, return_value=None),
+			patch.object(web_form, "get_payment_gateway_url") as get_url,
+		):
+			self.assertIsNone(web_form.webform_accept_doc(doc))
+
+		get_url.assert_not_called()
+
+	def test_non_payment_web_form_skips_payment_redirect(self):
+		web_form = PaymentWebForm({"doctype": "Web Form", "accept_payment": 0})
+		doc = frappe._dict(doctype="Event", paid=0, flags=frappe._dict())
+
+		with (
+			patch.object(WebForm, "webform_accept_doc", autospec=True, return_value=None),
+			patch.object(web_form, "get_payment_gateway_url") as get_url,
+		):
+			self.assertIsNone(web_form.webform_accept_doc(doc))
+
+		get_url.assert_not_called()
+
+	def test_payment_validation_runs_once_after_core_validation(self):
+		web_form = PaymentWebForm({"doctype": "Web Form", "accept_payment": 1})
+		doc = MagicMock(doctype="Event", paid=0)
 		events = []
 
-		with patch.object(WebForm, "validate_submission", autospec=True) as core_validation:
+		with (
+			patch("frappe.get_meta", return_value=MagicMock(has_field=lambda f: False)),
+			patch.object(WebForm, "validate_submission", autospec=True) as core_validation,
+		):
 			core_validation.side_effect = lambda *args, **kwargs: events.append("core")
 			doc.run_method.side_effect = lambda *args, **kwargs: events.append("payment")
-			web_form.validate_submission(doc, uploaded_fields={"attachment"})
+			web_form.flags.uploaded_fields = {"attachment"}
+			web_form.webform_validate_doc(doc)
 
 		core_validation.assert_called_once_with(web_form, doc, uploaded_fields={"attachment"})
 		doc.run_method.assert_called_once_with("validate_payment")
