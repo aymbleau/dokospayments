@@ -78,7 +78,9 @@ before_install = ["payments.utils.before_install", "payments.utils.validate_erpn
 after_install = "payments.utils.after_install"
 
 before_migrate = "payments.utils.validate_erpnext_compatibility"
-after_migrate = "payments.utils.make_payments_erpnext_custom_fields"
+after_migrate = "payments.utils.utils.after_migrate"
+# @dokos: ERPNext may be installed after payments.
+after_app_install = "payments.utils.utils.after_app_install"
 
 # Uninstallation
 # ------------

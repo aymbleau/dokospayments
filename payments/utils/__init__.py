@@ -2,6 +2,7 @@ from payments.utils.utils import (
 	add_payment_gateway_account_child_columns,
 	after_install,
 	before_install,
+	erpnext_app_import_guard,
 	create_missing_custom_fields,
 	create_payment_gateway,
 	delete_custom_fields,

@@ -35,6 +35,16 @@
    "label": "Gateway Controller",
    "options": "gateway_settings",
    "permlevel": 1
+  },
+  {
+   "fieldname": "column_break_4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "label": "Disabled"
   }
  ],
  "in_create": 1,

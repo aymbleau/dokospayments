@@ -36,6 +36,9 @@ Payment Web Form (overrides/payment_webform.py) — dispatched by Dodock's own a
 - get_payment_gateway_url: offline payments get a URL, payment
   type, currency field and payer come from the document           -> HERE (TestDokosPaymentWebForm)
 
+Ported gateway account model
+- Fork hooks, fields, helpers and migrations survive the port       -> HERE (TestDokosGatewayPort)
+
 Mpesa (payment_gateways/doctype/mpesa_settings)
 - STK callback re-queried with the STK Push Query API, also when
   the callback url token is valid (origin 9422beb)               -> test_mpesa_settings.py
@@ -43,6 +46,7 @@ Mpesa (payment_gateways/doctype/mpesa_settings)
 """
 
 from pathlib import Path
+from unittest import TestCase
 from unittest.mock import patch
 
 import frappe
@@ -167,3 +171,42 @@ class TestDokosPaymentWebForm(FrappeTestCase):
 		self.assertEqual(details["currency"], "USD")
 		self.assertEqual(details["payer_email"], "payer@example.com")
 		self.assertEqual(details["payer_name"], "Jane Payer")
+
+
+class TestDokosGatewayPort(TestCase):
+	"""@dokos: preserve payment infrastructure alongside the gateway account port."""
+
+	def test_gateway_helpers_and_subscription_validation_survive(self):
+		from payments.utils import erpnext_app_import_guard
+		from payments.utils import utils
+		from payments.payments.doctype.payment_gateway.payment_gateway import PaymentGateway
+
+		self.assertTrue(callable(erpnext_app_import_guard))
+		for name in ("can_make_immediate_payment", "update_payment_request_status",
+			"update_payment_requests_statuses", "alert_on_stale_immediate_payments",
+			"after_app_uninstall", "safe_redirect_url"):
+			self.assertTrue(callable(getattr(utils, name)))
+		self.assertTrue(callable(PaymentGateway.validate_subscription_plan))
+		self.assertEqual(utils.safe_redirect_url("https://example.com"), "/")
+
+	def test_hooks_keep_fork_and_upstream_fields(self):
+		from payments.utils import utils
+
+		with patch.object(utils, "make_custom_fields") as fork_fields, patch.object(
+			utils, "make_payments_erpnext_custom_fields"
+		) as upstream_fields:
+			utils.after_migrate()
+			fork_fields.assert_called_once()
+			upstream_fields.assert_called_once()
+
+	def test_gateway_disabled_field_and_patch_manifest(self):
+		import json
+
+		root = Path(__file__).resolve().parents[1]
+		meta = json.loads((root / "payments/doctype/payment_gateway/payment_gateway.json").read_text())
+		self.assertIn("disabled", {field["fieldname"] for field in meta["fields"]})
+		patches = (root / "patches.txt").read_text()
+		for patch_name in ("update_stripe_webhooks", "cancel_duplicate_payment_entries",
+			"fix_stancer_fees", "migrate_payment_sessions_to_psl", "fix_paypal_gateway_settings",
+			"schedule_failed_booking_retries", "migrate_payment_gateway_related_data"):
+			self.assertIn(patch_name, patches)

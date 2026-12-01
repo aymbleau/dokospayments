@@ -83,3 +83,11 @@ class PaymentGateway(Document):
 		if not row.payment_account:
 			return None
 		return frappe.get_cached_value("Account", row.payment_account, "account_currency")
+
+	def validate_subscription_plan(self, currency, plan=None):
+		# @dokos: subscriptions delegate validation to the gateway settings.
+		settings = frappe.get_doc(self.gateway_settings, self.gateway_controller)
+		if hasattr(settings, "validate_subscription_plan"):
+			settings.validate_subscription_plan(currency, plan)
+		else:
+			frappe.throw(_("Payment gateway {0} doesn't allow subscriptions").format(self.name))

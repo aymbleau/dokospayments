@@ -219,6 +219,521 @@ def create_payment_gateway(gateway, settings=None, controller=None):
 		payment_gateway.insert(ignore_permissions=True)
 
 
+def can_make_immediate_payment(payment_request, controller):
+	from payments.payment_gateways.doctype.stripe_settings.api.customer import StripeCustomer
+
+	if frappe.get_cached_value("Payment Gateway", payment_request.payment_gateway, "disabled"):
+		return
+
+	customer = payment_request.get_customer()
+	if not customer:
+		return
+
+	customer_doc = frappe.get_cached_doc("Customer", customer)
+	payment_gateway_references = customer_doc.get(
+		"payment_gateways_references", dict(payment_gateway=payment_request.payment_gateway), limit=1
+	)
+	if payment_request.payment_gateway and payment_gateway_references:
+		reference: PaymentGatewaysReferences = payment_gateway_references[0]
+
+		if controller.doctype == "Stripe Settings":
+			if reference.customer_id:
+				stripe_customer = StripeCustomer(controller).get(reference.customer_id)
+				has_default_source = bool(stripe_customer.get("default_source"))
+				has_default_payment_method = bool(
+					stripe_customer.get("invoice_settings", {}).get("default_payment_method")
+				)
+				return has_default_source or has_default_payment_method
+
+		elif controller.doctype == "GoCardless Settings":
+			return bool(controller.check_mandate_validity(payment_request.get_customer()))
+
+		elif controller.doctype == "Stancer Settings":
+			if reference.customer_id and reference.payment_method_id:
+				return True
+
+		else:
+			return bool(reference.payment_method_id)
+
+
+def get_customer_from_integration_id(payment_gateway, customer_id):
+	return frappe.db.get_value(
+		"Payment Gateways References",
+		dict(parenttype="Customer", payment_gateway=payment_gateway, customer_id=customer_id),
+		"parent",
+	)
+
+
+@frappe.whitelist()
+def update_payment_request_status(payment_request: str):
+	payment_request_doc = frappe.get_doc("Payment Request", payment_request)
+	gateway_controller = get_payment_gateway_controller(payment_request_doc.payment_gateway)
+	try:
+		gateway_controller.run_method(
+			"on_payment_success", payment_request_doctype="Payment Request", payment_request=payment_request
+		)
+	except frappe.exceptions.Redirect:
+		pass
+
+
+def update_payment_requests_statuses():
+	# The daily catch-up poll for gateways still on the v1 flow. A v2 gateway must NOT be listed here:
+	# its sessions are polled by payments.reconcile every 5 minutes with backoff and escalation, and
+	# running both would drive the same payment through two different state machines.
+	gateways_with_on_payment_success_method = ["Stancer Settings", "Sumup Settings"]
+	payment_gateways = frappe.get_all(
+		"Payment Gateway",
+		filters={"disabled": 0, "gateway_settings": ("in", gateways_with_on_payment_success_method)},
+		pluck="name",
+	)
+	pending_statuses = ["Requested", "Pending", "Failed"]
+	for pr in frappe.get_all(
+		"Payment Request",
+		filters={
+			"status": ("in", pending_statuses),
+			"payment_gateway": ("in", payment_gateways),
+			"creation": (">=", add_days(nowdate(), -7)),
+			"transaction_reference": ("is", "set"),
+		},
+	):
+		update_payment_request_status(pr.name)
+
+
+def gateways_supporting_immediate_payment() -> list[str]:
+	"""Enabled Payment Gateways whose settings controller can charge a stored payment method.
+
+	Derived from the controller classes rather than hard-coded, so a new gateway that implements
+	``immediate_payment_processing`` is covered without touching this list.
+	"""
+	from frappe.model.base_document import get_controller
+
+	gateways = []
+	for gateway in frappe.get_all(
+		"Payment Gateway", filters={"disabled": 0}, fields=["name", "gateway_settings"]
+	):
+		if not gateway.gateway_settings:
+			continue
+		try:
+			controller = get_controller(gateway.gateway_settings)
+		except Exception:
+			continue
+		if hasattr(controller, "immediate_payment_processing"):
+			gateways.append(gateway.name)
+
+	return gateways
+
+
+def alert_on_stale_immediate_payments():
+	"""Surface automatic payments that were never actually triggered.
+
+	When an off-session charge fails, the gateway controller logs the error and returns nothing;
+	the Payment Request simply stays ``Requested`` with no ``transaction_reference``, and callers
+	such as the Subscription scheduler swallow the resulting exception into an Error Log. Nothing
+	retries, and nothing tells anyone — a GoCardless type error once went unnoticed for five months
+	and 60 uncollected direct debits. This turns that silence into a daily alert.
+	"""
+	gateways = gateways_supporting_immediate_payment()
+	if not gateways:
+		return
+
+	stale = frappe.get_all(
+		"Payment Request",
+		filters={
+			"docstatus": 1,
+			"status": "Requested",
+			"payment_gateway": ("in", gateways),
+			"transaction_reference": ("is", "not set"),
+			# Below two days a charge may legitimately still be in flight; beyond thirty there is
+			# nothing actionable left, and re-alerting forever would only train people to ignore it.
+			"creation": ("between", [add_days(nowdate(), -30), add_days(nowdate(), -2)]),
+		},
+		fields=["name", "party", "grand_total", "currency", "payment_gateway"],
+		order_by="creation asc",
+	)
+	if not stale:
+		return
+
+	total = sum(flt(pr.grand_total) for pr in stale)
+	parties = sorted({pr.party for pr in stale if pr.party})
+	title = _("{0} automatic payments were never triggered").format(len(stale))
+	details = _("Total {0} across {1} customers: {2}").format(
+		frappe.utils.fmt_money(total, currency=stale[0].currency), len(parties), ", ".join(parties)
+	)
+
+	frappe.log_error(title=title, message=f"{details}\n\n" + "\n".join(pr.name for pr in stale))
+
+	from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+	from frappe.utils.user import get_users_with_role
+
+	users = get_users_with_role("Accounts Manager")
+	if not users:
+		return
+
+	enqueue_create_notification(
+		users,
+		{
+			"type": "Alert",
+			"subject": f"{title}. {details}",
+			"document_type": "Payment Request",
+			"document_name": stale[0].name,
+			"from_user": frappe.session.user,
+		},
+		# One alert per batch per day: the job is daily, and the oldest stale request is a stable key.
+		dedupe_on=["subject"],
+	)
+
+
+def after_migrate():
+	# @dokos: preserve fork fields as well as the new gateway account fields.
+	make_custom_fields()
+	make_payments_erpnext_custom_fields()
+
+
+def after_app_install(app_name: str):
+	"""Complete the ERPNext wiring the moment ERPNext shows up.
+
+	payments installs on bare Frappe, so at its own install time the ERPNext-owned targets (Payment
+	Request, Mode of Payment Account) may not exist yet and `make_custom_fields` correctly skips them.
+	Frappe fires this hook on every already-installed app whenever a new app is installed, which is
+	where that wiring gets completed — rather than lying dormant until somebody happens to run
+	`bench migrate`.
+
+	This is what makes "install payments, then install ERPNext" actually work, in that order, with no
+	extra step. It is idempotent, so re-installing an app is harmless.
+	"""
+	if app_name == "payments":
+		return  # already handled by after_install
+	make_custom_fields()
+	make_payments_erpnext_custom_fields()
+
+
+def after_app_uninstall(app_name: str):
+	"""Drop the Dokos Data Hub fields when DDH leaves the site.
+
+	Frappe fires this after the departing app's doctypes are dropped, so a surviving Link to
+	``DDH Connection`` would be exactly the dangling reference these fields are custom in order to
+	avoid: the desk link search on a missing doctype throws.
+
+	"""
+	if app_name == "payments" or frappe.db.exists("DocType", "DDH Connection"):
+		return
+	click.secho("* Removing the Dokos Data Hub fields from Lyra Settings")
+	frappe.db.delete("Custom Field", {"dt": "Lyra Settings", "fieldname": ("in", _DDH_CUSTOM_FIELDS)})
+	# Frappe commits the uninstall *before* firing this hook, so without this the deletion is rolled
+	# back at the end of the request.
+	frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+	frappe.clear_cache(doctype="Lyra Settings")
+
+
+def create_missing_custom_fields(fields_by_doctype: dict[str, list[dict]]):
+	"""Create only the custom fields the target doctypes do not already carry."""
+	missing = {
+		doctype: fields_to_add
+		for doctype, fields in fields_by_doctype.items()
+		if (
+			fields_to_add := [
+				field for field in fields if not frappe.get_meta(doctype).has_field(field["fieldname"])
+			]
+		)
+	}
+	if missing:
+		create_custom_fields(missing)
+
+
+def make_custom_fields():
+	# Web Form is a Frappe framework doctype (always present); the other targets (Payment Request,
+	# Mode of Payment Account, …) belong to ERPNext, which is an OPTIONAL dependency. Apply an entry
+	# only when its target doctype exists, so `install-app payments` succeeds on bare Frappe/Dodock
+	# and the ERPNext fields auto-wire on the migrate that follows `install-app erpnext`
+	# (after_migrate re-runs make_custom_fields; create_custom_fields is idempotent).
+	click.secho("* Updating Payment custom fields")
+	fields = {dt: df for dt, df in get_custom_fields().items() if frappe.db.exists("DocType", dt)}
+	create_custom_fields(fields)
+	frappe.clear_cache(doctype="Web Form")
+
+
+def get_custom_fields():
+	# For translations
+	__ = _("Payments")
+	__ = _("Accept Payment")
+	__ = _("Payment Gateway")
+	__ = _("Payment Type")
+	__ = _("Amount Based On Field")
+	__ = _("Amount Field")
+	__ = _("Amount")
+	__ = _("Currency Based On Field")
+	__ = _("Currency Field")
+	__ = _("Currency")
+	__ = _("Button Label")
+	__ = _("Button Help")
+
+	fields = {
+		"Web Form": [
+			{
+				"fieldname": "payments_tab",
+				"fieldtype": "Tab Break",
+				"label": "Payments",
+				"insert_after": "custom_css",
+			},
+			{
+				"default": "0",
+				"fieldname": "accept_payment",
+				"fieldtype": "Check",
+				"label": "Accept Payment",
+				"insert_after": "payments_tab",
+			},
+			# Payment options section
+			{
+				"depends_on": "accept_payment",
+				"fieldname": "payments_sb01",
+				"fieldtype": "Section Break",
+				"insert_after": "accept_payment",
+			},
+			{
+				"fieldname": "payment_gateway",
+				"fieldtype": "Link",
+				"label": "Payment Gateway",
+				"options": "Payment Gateway",
+				"insert_after": "payments_sb01",
+			},
+			{"fieldname": "payments_cb01", "fieldtype": "Column Break", "insert_after": "payment_gateway"},
+			{
+				"default": "Immediate payment",
+				"fieldname": "payment_type",
+				"fieldtype": "Select",
+				"label": "Payment Type",
+				"options": "Immediate payment\nAutomatic payments\nInitial payment followed by automatic payments",
+				"insert_after": "payments_cb01",
+				"translatable": "0",
+			},
+			# Amount and currency section
+			{
+				"depends_on": "eval:doc.accept_payment && (typeof doc.payment_type !== 'string' || doc.payment_type.match(/immediate|initial/i))",
+				"fieldname": "payments_amount_section",
+				"fieldtype": "Section Break",
+				"insert_after": "payment_type",
+			},
+			{
+				"default": "0",
+				"fieldname": "amount_based_on_field",
+				"fieldtype": "Check",
+				"label": "Amount Based On Field",
+				"insert_after": "payments_amount_section",
+			},
+			{
+				"depends_on": "eval:doc.amount_based_on_field",
+				"fieldname": "amount_field",
+				"fieldtype": "Select",
+				"label": "Amount Field",
+				"insert_after": "amount_based_on_field",
+				"translatable": "0",
+			},
+			{
+				"depends_on": "eval:!doc.amount_based_on_field",
+				"fieldname": "amount",
+				"fieldtype": "Currency",
+				"label": "Amount",
+				"insert_after": "amount_field",
+				"translatable": "0",
+			},
+			{"fieldname": "payments_cb02", "fieldtype": "Column Break", "insert_after": "amount"},
+			{
+				"default": "0",
+				"fieldname": "currency_based_on_field",
+				"fieldtype": "Check",
+				"label": "Currency Based On Field",
+				"insert_after": "payments_cb02",
+			},
+			{
+				"depends_on": "eval:doc.currency_based_on_field",
+				"fieldname": "currency_field",
+				"fieldtype": "Select",
+				"label": "Currency Field",
+				"insert_after": "currency_based_on_field",
+				"translatable": "0",
+			},
+			{
+				"depends_on": "eval:!doc.currency_based_on_field",
+				"fieldname": "currency",
+				"fieldtype": "Link",
+				"label": "Currency",
+				"options": "Currency",
+				"insert_after": "currency_field",
+				"translatable": "0",
+			},
+			# Misc section
+			{
+				"fieldname": "payments_misc_section",
+				"fieldtype": "Section Break",
+				"insert_after": "currency",
+			},
+			{
+				"default": "Pay now",
+				"depends_on": "accept_payment",
+				"fieldname": "payment_button_label",
+				"fieldtype": "Data",
+				"label": "Button Label",
+				"insert_after": "payment_gateway",
+				"translatable": "1",
+			},
+			{
+				"depends_on": "accept_payment",
+				"fieldname": "payment_button_help",
+				"fieldtype": "Text",
+				"label": "Button Help",
+				"insert_after": "payment_button_label",
+			},
+		],
+		# v2 flow: link a Payment Request to the authoritative Payment Session Log of its latest
+		# attempt. ERPNext sets this in _process_v2_gateway (guarded by hasattr).
+		"Payment Request": [
+			{
+				"fieldname": "payment_session_log",
+				"fieldtype": "Link",
+				"label": "Payment Session Log",
+				"options": "Payment Session Log",
+				"insert_after": "payment_gateway",
+				"read_only": 1,
+				"no_copy": 1,
+				"print_hide": 1,
+			},
+		],
+		# v2 fees-at-payout config. Payments OWNS these fields (not erpnext) so it stays self-contained;
+		# they are added only when Mode of Payment Account exists (erpnext installed). The payout
+		# Journal Entry books gross into clearing_account and splits the gross fee by fee_tax_rate.
+		"Mode of Payment Account": [
+			{
+				"fieldname": "clearing_account",
+				"fieldtype": "Link",
+				"label": "Clearing Account",
+				"options": "Account",
+				"insert_after": "default_account",
+				"description": "v2 payouts: Payment Entries book gross here; the payout Journal Entry clears it to Bank + Fees + VAT.",
+			},
+			{
+				"fieldname": "fee_tax_rate",
+				"fieldtype": "Percent",
+				"label": "Fee Tax Rate (%)",
+				"insert_after": "tax_account",
+				"description": "VAT rate applied to gateway fees; splits the gross fee into fee + tax at payout.",
+			},
+		],
+	}
+
+	# Lyra's settlement pull leans on Dokos Data Hub, an OPTIONAL app. These live here rather than in
+	# lyra_settings.json so a site without DDH never renders a Link to a doctype that is not there —
+	# the desk link search throws DoesNotExistError on it. The section break is gated with the link so
+	# the form does not grow an empty "Payouts" section either.
+	if frappe.db.exists("DocType", "DDH Connection"):
+		fields["Lyra Settings"] = [
+			{
+				"fieldname": "payouts_section",
+				"fieldtype": "Section Break",
+				"label": "Payouts",
+				"insert_after": "webhook_url",
+			},
+			{
+				"fieldname": "ddh_connection",
+				"fieldtype": "Link",
+				"label": "DDH Connection",
+				"options": "DDH Connection",
+				"insert_after": "payouts_section",
+				"description": "Dokos Data Hub connection that pulls the JRFI settlement files from Lyra's SFTP server.",
+			},
+		]
+
+	return fields
+
+
+_DDH_CUSTOM_FIELDS = ("payouts_section", "ddh_connection")
+
+
+def delete_custom_fields():
+	if not frappe.get_meta("Web Form").has_field("payments_tab"):
+		return
+
+	click.secho("* Uninstalling Payment Custom Fields from Web Form")
+	frappe.db.delete(
+		"Custom Field",
+		{
+			"dt": "Web Form",
+			"fieldname": (
+				"in",
+				(
+					"payments_tab",
+					"accept_payment",
+					"payment_gateway",
+					"payment_button_label",
+					"payment_button_help",
+					"payments_cb",
+					"amount_field",
+					"amount_based_on_field",
+					"amount",
+					"currency",
+				),
+			),
+		},
+	)
+
+	frappe.clear_cache(doctype="Web Form")
+
+
+def before_install():
+	# TODO: remove this
+	# This is done for erpnext CI patch test
+	#
+	# Since we follow a flow like install v14 -> restore v10 site
+	# -> migrate to v12, v13 and then v14 again
+	#
+	# This app fails installing when the site is restored to v10 as
+	# a lot of apis don;t exist in v10 and this is a (at the moment) required app for erpnext.
+	if not frappe.get_meta("Module Def").has_field("custom"):
+		return False
+
+
+@contextmanager
+def erpnext_app_import_guard():
+	gitlab_link = '<a href="https://gitlab.com/dokos/dokos">Gitlab</a>'
+	msg = _("Dokos app is not installed. Please install it from {0}").format(gitlab_link)
+	try:
+		yield
+	except ImportError:
+		frappe.throw(msg, title=_("Missing Dokos App"))
+
+
+def safe_redirect_url(url: str | None) -> str:
+	r"""Return ``url`` only if it points back into this site; otherwise ``/``.
+
+	The payment result pages take their "Continue" link straight from a query parameter, and they are
+	reachable by guests. That let an attacker hand a payer a crafted link:
+
+	- ``?redirect_to=javascript:...`` — the scheme lands verbatim in ``href`` and runs, in this site's
+	  origin, the moment the payer clicks Continue.
+	- ``?redirect_to=https://evil.tld`` — an open redirect *from a payment confirmation page*, which is
+	  about the most credible phishing hop there is. On payment-success it fires on a timer, with no
+	  click at all.
+
+	Jinja's autoescaping does not help: it stops an attacker breaking *out* of the attribute, but
+	``javascript:alert(1)`` contains nothing that needs escaping.
+
+	So only a site-relative path is allowed. ``//host`` (protocol-relative) and ``/\host`` (which some
+	browsers also treat as protocol-relative) are rejected along with every absolute URL and scheme.
+	"""
+	if not url:
+		return "/"
+
+	# Strip control characters and whitespace first: "\njavascript:..." would otherwise slip past a
+	# naive scheme check, and browsers ignore leading control chars in a URL.
+	cleaned = "".join(c for c in str(url) if c not in "\t\r\n").strip()
+
+	if not cleaned.startswith("/"):
+		return "/"
+	if cleaned.startswith(("//", "/\\", "/%2f", "/%5c")) or cleaned[:2].lower() in ("/\\",):
+		return "/"
+
+	return cleaned
+
+
 def after_install():
 	add_payment_gateway_account_child_columns()
 	make_custom_fields()
@@ -229,92 +744,6 @@ def add_payment_gateway_account_child_columns():
 	# an old ERPNext table has no child columns, and syncing a doctype doesn't add them to an existing table
 	frappe.get_doc("DocType", "Payment Gateway Account").add_child_table_fields()
 	frappe.db.updatedb("Payment Gateway Account")
-
-
-def make_custom_fields():
-	if not frappe.get_meta("Web Form").has_field("payments_tab"):
-		click.secho("* Installing Payment Custom Fields in Web Form")
-
-		create_custom_fields(
-			{
-				"Web Form": [
-					{
-						"fieldname": "payments_tab",
-						"fieldtype": "Tab Break",
-						"label": "Payments",
-						"insert_after": "custom_css",
-					},
-					{
-						"default": "0",
-						"fieldname": "accept_payment",
-						"fieldtype": "Check",
-						"label": "Accept Payment",
-						"insert_after": "payments",
-					},
-					{
-						"depends_on": "accept_payment",
-						"fieldname": "payment_gateway",
-						"fieldtype": "Link",
-						"label": "Payment Gateway",
-						"options": "Payment Gateway",
-						"insert_after": "accept_payment",
-					},
-					{
-						"default": "Buy Now",
-						"depends_on": "accept_payment",
-						"fieldname": "payment_button_label",
-						"fieldtype": "Data",
-						"label": "Button Label",
-						"insert_after": "payment_gateway",
-					},
-					{
-						"depends_on": "accept_payment",
-						"fieldname": "payment_button_help",
-						"fieldtype": "Text",
-						"label": "Button Help",
-						"insert_after": "payment_button_label",
-					},
-					{
-						"fieldname": "payments_cb",
-						"fieldtype": "Column Break",
-						"insert_after": "payment_button_help",
-					},
-					{
-						"default": "0",
-						"depends_on": "accept_payment",
-						"fieldname": "amount_based_on_field",
-						"fieldtype": "Check",
-						"label": "Amount Based On Field",
-						"insert_after": "payments_cb",
-					},
-					{
-						"depends_on": "eval:doc.accept_payment && doc.amount_based_on_field",
-						"fieldname": "amount_field",
-						"fieldtype": "Select",
-						"label": "Amount Field",
-						"insert_after": "amount_based_on_field",
-					},
-					{
-						"depends_on": "eval:doc.accept_payment && !doc.amount_based_on_field",
-						"fieldname": "amount",
-						"fieldtype": "Currency",
-						"label": "Amount",
-						"insert_after": "amount_field",
-					},
-					{
-						"depends_on": "accept_payment",
-						"fieldname": "currency",
-						"fieldtype": "Link",
-						"label": "Currency",
-						"options": "Currency",
-						"insert_after": "amount",
-					},
-				]
-			}
-		)
-	except frappe.exceptions.Redirect:
-		pass
-
 
 
 def make_payments_erpnext_custom_fields():
@@ -332,7 +761,7 @@ def make_payments_erpnext_custom_fields():
 		for field in fields:
 			field["module"] = module
 
-	create_custom_fields(custom_fields)
+	create_missing_custom_fields(custom_fields)
 
 
 def get_payments_erpnext_custom_fields():
@@ -459,59 +888,6 @@ def get_payments_erpnext_custom_fields():
 			},
 		],
 	}
-
-
-def delete_custom_fields():
-	if not frappe.get_meta("Web Form").has_field("payments_tab"):
-		return
-
-	click.secho("* Uninstalling Payment Custom Fields from Web Form")
-	frappe.db.delete(
-		"Custom Field",
-		{
-			"dt": "Web Form",
-			"fieldname": (
-				"in",
-				(
-					"payments_tab",
-					"accept_payment",
-					"payment_gateway",
-					"payment_button_label",
-					"payment_button_help",
-					"payments_cb",
-					"amount_field",
-					"amount_based_on_field",
-					"amount",
-					"currency",
-				),
-			),
-		},
-	)
-
-	frappe.clear_cache(doctype="Web Form")
-
-
-def before_install():
-	# TODO: remove this
-	# This is done for erpnext CI patch test
-	#
-	# Since we follow a flow like install v14 -> restore v10 site
-	# -> migrate to v12, v13 and then v14 again
-	#
-	# This app fails installing when the site is restored to v10 as
-	# a lot of apis don;t exist in v10 and this is a (at the moment) required app for erpnext.
-	if not frappe.get_meta("Module Def").has_field("custom"):
-		return False
-
-
-@contextmanager
-def erpnext_app_import_guard():
-	gitlab_link = '<a href="https://gitlab.com/dokos/dokos">Gitlab</a>'
-	msg = _("Dokos app is not installed. Please install it from {0}").format(gitlab_link)
-	try:
-		yield
-	except ImportError:
-		frappe.throw(msg, title=_("Missing ERPNext App"))
 
 
 def validate_erpnext_compatibility():
